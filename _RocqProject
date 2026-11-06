@@ -39,3 +39,14 @@ theories/Lem/Semantics/s3k_exec.v
 
 theories/Lem/Proofs/s3k_lem_conv.v
 theories/Lem/Proofs/s3k_lem_equiv.v
+
+theories/Verif2/Arith.v
+theories/Verif2/Wp.v
+theories/Verif2/WpTactics.v
+theories/Verif2/Gen.v
+theories/Verif2/S3KGen.v
+theories/Verif2/Abs.v
+theories/Verif2/CapAbs.v
+theories/Verif2/CapTactics.v
+theories/Verif2/MonAbs.v
+theories/Verif2/MonRefine.v

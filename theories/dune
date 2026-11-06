@@ -1,5 +1,5 @@
 (rocq.theory
  (name S3K)
- (theories Ltac2 Stdlib stdpp RecordUpdate VST.zlist Flocq compcert BarocqComp))
+ (theories Ltac2 Stdlib stdpp RecordUpdate VST.zlist Flocq compcert BarocqComp elpi))
 
 (include_subdirs qualified)
