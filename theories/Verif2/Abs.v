@@ -1,0 +1,64 @@
+From stdpp Require Import prelude.
+From compcert Require Import Integers.
+From S3K.Verif2 Require Import Wp.
+
+(** * Data-refinement combinators
+
+Abstraction functions from Barocq's concrete data to mathematical values, with
+the lemmas that let them commute with the concrete operations. Generic: nothing
+here depends on a particular Barocq program. *)
+
+(** ** Optional identifiers
+
+An optional index or identifier [n] is stored as the word [n + 1]; zero means
+none. *)
+
+Definition id_abs (w : int64) : option nat :=
+  if Int64.eq w Int64.zero then None else Some (Z.to_nat (Int64.unsigned w) - 1).
+
+Lemma id_abs_zero : id_abs Int64.zero = None.
+Proof. done. Qed.
+
+(** Identifiers are compared by their words. *)
+Lemma id_abs_inj w w' p :
+  id_abs w' = Some p -> id_abs w = Some p <-> w = w'.
+Proof.
+  unfold id_abs.
+  destruct (Int64.eq w' Int64.zero) eqn:E'; [done|].
+  intros [= <-]. split; [|by intros ->; rewrite E'].
+  destruct (Int64.eq w Int64.zero) eqn:E; [done|].
+  intros [= Hw].
+  rewrite eq_dec_bool in E, E'.
+  apply bool_decide_eq_false_1 in E, E'.
+  pose proof (unsigned_nonzero _ E). pose proof (unsigned_nonzero _ E').
+  pose proof (Int64.unsigned_range w). pose proof (Int64.unsigned_range w').
+  rewrite <- (Int64.repr_unsigned w), <- (Int64.repr_unsigned w').
+  f_equal; lia.
+Qed.
+
+(** A present identifier is not stored as zero. *)
+Lemma id_abs_Some_nonzero w p : id_abs w = Some p -> w <> Int64.zero.
+Proof. intros Hw ->. by rewrite id_abs_zero in Hw. Qed.
+
+(** ** Arrays
+
+A Barocq array is abstracted element-wise. *)
+
+Definition array_abs {A B} (f : A -> B) (t : list A) : list B := f <$> t.
+
+Section array_abs.
+
+Context {A B : Type} (f : A -> B).
+
+Lemma array_abs_length t : length (array_abs f t) = length t.
+Proof. apply length_fmap. Qed.
+
+Lemma array_abs_lookup t i : array_abs f t !! i = f <$> t !! i.
+Proof. apply list_lookup_fmap. Qed.
+
+(** Updating a concrete element updates the abstract array pointwise. *)
+Lemma array_abs_insert t i b :
+  array_abs f (<[ i := b ]> t) = <[ i := f b ]> (array_abs f t).
+Proof. apply list_fmap_insert. Qed.
+
+End array_abs.

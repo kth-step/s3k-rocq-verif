@@ -22,4 +22,7 @@ theories/Verif/refinements.v
 theories/Verif2/Arith.v
 theories/Verif2/Wp.v
 theories/Verif2/WpTactics.v
+theories/Verif2/Abs.v
+theories/Verif2/CapAbs.v
+theories/Verif2/MonAbs.v
 theories/Verif2/MonRefine.v
