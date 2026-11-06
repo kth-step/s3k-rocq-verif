@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif2 Require Import Wp Arith WpTactics Abs CapAbs.
+From S3K.Verif2 Require Import Wp Arith WpTactics Abs CapAbs CapTactics.
 (* Exported: the hooks and tactics below use the generated lemmas, which are
    only active where [S3KGen] is imported. *)
 From S3K.Verif2 Require Export Gen S3KGen.
@@ -23,7 +23,7 @@ Notation pid_abs := id_abs (only parsing).
   cr_owner := types_mon_t_owner;
   cr_free := types_mon_t_cfree;
   cr_size := types_mon_t_csize;
-  cr_data b := {| mpid := int64_to_nat b.(types_mon_t_pid) - 1 |};
+  cr_data b := {| mpid := w2n b.(types_mon_t_pid) - 1 |};
 |}.
 
 Notation mon_abs := (@cap_abs Types_mon_t mon_t mon_repr).
@@ -37,10 +37,11 @@ Ltac mon_repr_simpl := cbn [cr_owner cr_free cr_size cr_data mon_repr] in *.
 lemmas, leaving all other terms (in particular record updates) untouched. *)
 Ltac mon_fields := mon_repr_simpl; barocq_simpl "Types_mon_t".
 
-(** Side conditions mention the specification's [int64_to_nat], configured
-sizes (whose values are generated in [S3KGen]), and header projections. *)
+(** Side conditions mention header projections, the specification's
+[int64_to_nat] (read as [w2n]), and configured sizes (whose values are
+generated in [S3KGen]). *)
 Ltac wp_side_hook ::=
-  mon_repr_simpl; unfold int64_to_nat in *; barocq_simpl "words".
+  mon_repr_simpl; change int64_to_nat with w2n in *; barocq_simpl "words".
 
 (** Clearing a slot's owner and free extent empties it. *)
 Lemma mon_abs_cleared b :
@@ -93,5 +94,26 @@ Proof.
 Qed.
 
 End State.
+
+(** ** Final states *)
+
+(** Error codes: equal by computation, or the [repr] of an exact word
+subtraction. *)
+Ltac err_eq :=
+  rewrite ?I64_of_u64_id; mon_fields;
+  first [ reflexivity
+        | unfold err_success, nat_to_int64, Int64.sub; f_equal; wp_side ].
+
+(** Prove that a final concrete state corresponds to the abstract result:
+only the error code changed, or the monitor table was updated as well. *)
+Ltac rks_finish :=
+  lazymatch goal with
+  | |- Rks_err_opt _ (Some _) _ => intros ? [= <-]
+  | |- Rks_err_opt _ None _ => intros ? [=]
+  | |- _ => idtac
+  end;
+  cbn [fst snd];
+  first [ apply (Rks_err_errcode _); [assumption | err_eq]
+        | apply (Rks_err_mon_update _); [assumption | cap_table_eq ltac:(mon_fields) | err_eq] ].
 
 Arguments Rks_mon {_ _ _} _.

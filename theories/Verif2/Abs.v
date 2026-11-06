@@ -14,7 +14,7 @@ An optional index or identifier [n] is stored as the word [n + 1]; zero means
 none. *)
 
 Definition id_abs (w : int64) : option nat :=
-  if Int64.eq w Int64.zero then None else Some (Z.to_nat (Int64.unsigned w) - 1).
+  if Int64.eq w Int64.zero then None else Some (w2n w - 1).
 
 Lemma id_abs_zero : id_abs Int64.zero = None.
 Proof. done. Qed.
@@ -23,7 +23,7 @@ Proof. done. Qed.
 Lemma id_abs_inj w w' p :
   id_abs w' = Some p -> id_abs w = Some p <-> w = w'.
 Proof.
-  unfold id_abs.
+  unfold id_abs, w2n.
   destruct (Int64.eq w' Int64.zero) eqn:E'; [done|].
   intros [= <-]. split; [|by intros ->; rewrite E'].
   destruct (Int64.eq w Int64.zero) eqn:E; [done|].
@@ -39,6 +39,11 @@ Qed.
 (** A present identifier is not stored as zero. *)
 Lemma id_abs_Some_nonzero w p : id_abs w = Some p -> w <> Int64.zero.
 Proof. intros Hw ->. by rewrite id_abs_zero in Hw. Qed.
+
+(** ** Options *)
+
+Lemma fmap_Some_eq {A B} (f : A -> B) (x : A) : f <$> Some x = Some (f x).
+Proof. done. Qed.
 
 (** ** Arrays
 

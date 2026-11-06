@@ -64,13 +64,16 @@ End Wp.
 (** Barocq arrays are lists indexed by [usize]. *)
 Definition usize_to_nat (i : usize) : nat := Z.to_nat (Intsize.unsigned i).
 
+(** Unsigned 64-bit words as natural numbers. *)
+Definition w2n (w : int64) : nat := Z.to_nat (Int64.unsigned w).
+
 Local Transparent Archi.ptr64 Wordsize_Ptrofs.wordsize.
 
 (** On a 64-bit architecture, a 64-bit index converted to [usize] keeps its value. *)
 Lemma usize_to_nat_of_u64 (i : int64) :
-  usize_to_nat (USIZE.of_u64 i) = Z.to_nat (Int64.unsigned i).
+  usize_to_nat (USIZE.of_u64 i) = w2n i.
 Proof.
-  unfold usize_to_nat, USIZE.of_u64.
+  unfold usize_to_nat, USIZE.of_u64, w2n.
   f_equal.
   apply Ptrofs.unsigned_repr.
   replace Ptrofs.max_unsigned with Int64.max_unsigned by done.
@@ -151,9 +154,9 @@ values, so that conditions can be discharged by [lia] or matched against
 decisions of the abstract model. *)
 
 Lemma ltu_nat (a b : int64) :
-  Int64.ltu a b = bool_decide (Z.to_nat (Int64.unsigned a) < Z.to_nat (Int64.unsigned b)).
+  Int64.ltu a b = bool_decide (w2n a < w2n b).
 Proof.
-  unfold Int64.ltu.
+  unfold Int64.ltu, w2n.
   pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
   destruct (Coqlib.zlt _ _); symmetry; [apply bool_decide_eq_true | apply bool_decide_eq_false]; lia.
 Qed.
@@ -174,3 +177,26 @@ Proof. apply Int64.repr_unsigned. Qed.
 Lemma unsigned_nonzero (w : int64) :
   w <> Int64.zero -> Int64.unsigned w <> 0%Z.
 Proof. intros Hw Hz. apply Hw. by rewrite <- (Int64.repr_unsigned w), Hz. Qed.
+
+(** Addition of words that does not wrap is addition of their values. *)
+Lemma w2n_add (a b : int64) :
+  (Int64.unsigned a + Int64.unsigned b <= Int64.max_unsigned)%Z ->
+  w2n (Int64.add a b) = w2n a + w2n b.
+Proof.
+  intros. unfold w2n.
+  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
+  rewrite Int64.add_unsigned, Int64.unsigned_repr by lia.
+  apply Z2Nat.inj_add; lia.
+Qed.
+
+(** A sum of words that does not wrap is non-zero if a summand is. *)
+Lemma add_nonzero_l (a b : int64) :
+  (Int64.unsigned a + Int64.unsigned b <= Int64.max_unsigned)%Z ->
+  a <> Int64.zero -> Int64.add a b <> Int64.zero.
+Proof.
+  intros Hb Ha E. apply unsigned_nonzero in Ha.
+  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
+  apply (f_equal Int64.unsigned) in E.
+  rewrite Int64.add_unsigned, Int64.unsigned_repr in E by lia.
+  change (Int64.unsigned Int64.zero) with 0%Z in E. lia.
+Qed.

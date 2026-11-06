@@ -26,5 +26,6 @@ theories/Verif2/Gen.v
 theories/Verif2/S3KGen.v
 theories/Verif2/Abs.v
 theories/Verif2/CapAbs.v
+theories/Verif2/CapTactics.v
 theories/Verif2/MonAbs.v
 theories/Verif2/MonRefine.v

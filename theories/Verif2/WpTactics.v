@@ -42,7 +42,8 @@ Ltac wp_prepare :=
   autorewrite with wp_norm in *;
   wp_unfold_decisions;
   wp_lookup_bounds;
-  wp_side_hook.
+  wp_side_hook;
+  unfold w2n in *.
 
 (** Solve a side condition, or fail. *)
 Ltac wp_side :=
@@ -111,6 +112,18 @@ Ltac wp_apply spec :=
     | _ => wp_open H
     end
   end.
+
+(** ** Indices
+
+Normalize array indices computed by the concrete code: [usize] conversions
+become [w2n], and [w2n] of a sum becomes a sum where it cannot wrap. *)
+Ltac w2n_arith :=
+  repeat match goal with
+  | |- context[w2n (Int64.add ?a ?b)] => rewrite (w2n_add a b) by wp_side
+  | H : context[w2n (Int64.add ?a ?b)] |- _ => rewrite (w2n_add a b) in H by wp_side
+  end.
+
+Ltac idx_norm := rewrite ?usize_to_nat_of_u64 in *; w2n_arith.
 
 (** Run until every goal is a postcondition. *)
 Ltac wp_run :=

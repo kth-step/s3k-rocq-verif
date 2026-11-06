@@ -29,8 +29,8 @@ Context {B A : Type} `{!CapRepr B A}.
 Definition cap_abs (b : B) : option (cap_t A) :=
   if Int64.eq (cr_free b) Int64.zero then None
   else Some {| cowner := id_abs (cr_owner b);
-               cfree := int64_to_nat (cr_free b);
-               csize := int64_to_nat (cr_size b);
+               cfree := w2n (cr_free b);
+               csize := w2n (cr_size b);
                cdata := cr_data b |}.
 
 Definition cap_table_abs (t : list B) : cap_table_t A := array_abs cap_abs t.
@@ -38,16 +38,16 @@ Definition cap_table_abs (t : list B) : cap_table_t A := array_abs cap_abs t.
 (** ** Invariant *)
 
 Record cap_wf (sz : int64) (t : list B) : Prop := {
-  cap_wf_len : length t = int64_to_nat sz;
+  cap_wf_len : length t = w2n sz;
   cap_wf_empty : forall i b, t !! i = Some b ->
     cr_free b = Int64.zero -> cr_owner b = Int64.zero;
   (* The following follow from HOL's [ctable_wf] ([cap_get_bound] and nesting). *)
   cap_wf_range : forall i b, t !! i = Some b -> cr_free b <> Int64.zero ->
-    i + int64_to_nat (cr_size b) <= length t;
+    i + w2n (cr_size b) <= length t;
   cap_wf_child : forall i b bj, t !! i = Some b -> cr_free b <> Int64.zero ->
-    int64_to_nat (cr_free b) < int64_to_nat (cr_size b) ->
-    t !! (i + int64_to_nat (cr_free b)) = Some bj -> cr_free bj <> Int64.zero ->
-    int64_to_nat (cr_free b) + int64_to_nat (cr_free bj) <= int64_to_nat (cr_size b);
+    w2n (cr_free b) < w2n (cr_size b) ->
+    t !! (i + w2n (cr_free b)) = Some bj -> cr_free bj <> Int64.zero ->
+    w2n (cr_free b) + w2n (cr_free bj) <= w2n (cr_size b);
 }.
 
 (** ** Slots *)
@@ -60,8 +60,8 @@ Lemma cap_abs_Some b c :
   cap_abs b = Some c ->
   cr_free b <> Int64.zero /\
   c = {| cowner := id_abs (cr_owner b);
-         cfree := int64_to_nat (cr_free b);
-         csize := int64_to_nat (cr_size b);
+         cfree := w2n (cr_free b);
+         csize := w2n (cr_size b);
          cdata := cr_data b |}.
 Proof.
   unfold cap_abs. destruct (Int64.eq _ _) eqn:E; [done|].
@@ -96,7 +96,7 @@ Qed.
 Lemma cap_abs_set_free b b' c :
   cap_abs b = Some c -> cr_free b' <> Int64.zero ->
   cr_owner b' = cr_owner b -> cr_size b' = cr_size b -> cr_data b' = cr_data b ->
-  cap_abs b' = Some (c <| (@cfree A) := int64_to_nat (cr_free b') |>).
+  cap_abs b' = Some (c <| (@cfree A) := w2n (cr_free b') |>).
 Proof.
   intros Hc Hne' Ho Hs Hd. destruct (cap_abs_Some _ _ Hc) as [Hne ->].
   unfold cap_abs. rewrite Ho, Hs, Hd, eq_dec_bool, bool_decide_eq_false_2 by done.
