@@ -4,6 +4,9 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif2 Require Import Wp Arith WpTactics Abs CapAbs.
+(* Exported: the hooks and tactics below use the generated lemmas, which are
+   only active where [S3KGen] is imported. *)
+From S3K.Verif2 Require Export Gen S3KGen.
 
 (** * Abstraction of the monitor table and state correspondence
 
@@ -30,20 +33,20 @@ Notation mon_wf := (@cap_wf Types_mon_t mon_t mon_repr Config_mon_table_size).
 (** Read the generic header projections as the concrete record fields. *)
 Ltac mon_repr_simpl := cbn [cr_owner cr_free cr_size cr_data mon_repr] in *.
 
-(** The configured table size is small. *)
-Lemma mon_cfg_size : Int64.unsigned Config_mon_table_size = 32%Z.
-Proof. reflexivity. Qed.
+(** ...and simplify fields of updated monitor records with the generated
+lemmas, leaving all other terms (in particular record updates) untouched. *)
+Ltac mon_fields := mon_repr_simpl; barocq_simpl "Types_mon_t".
 
-(** Side conditions mention the specification's [int64_to_nat], the configured
-table size, and header projections. *)
+(** Side conditions mention the specification's [int64_to_nat], configured
+sizes (whose values are generated in [S3KGen]), and header projections. *)
 Ltac wp_side_hook ::=
-  mon_repr_simpl; unfold int64_to_nat in *; rewrite ?mon_cfg_size in *.
+  mon_repr_simpl; unfold int64_to_nat in *; barocq_simpl "words".
 
 (** Clearing a slot's owner and free extent empties it. *)
 Lemma mon_abs_cleared b :
   mon_abs (b <| types_mon_t_owner := Int64.repr 0 |> <| types_mon_t_cfree := Int64.repr 0 |>)
   = None.
-Proof. by apply cap_abs_empty. Qed.
+Proof. apply cap_abs_empty. by mon_fields. Qed.
 
 (** ** State correspondence *)
 

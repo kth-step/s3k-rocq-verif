@@ -67,7 +67,7 @@ Ltac mon_simpl Hmon :=
 Ltac mon_set_owner :=
   match goal with
   | Hc : mon_abs ?v = Some _ |- context[mon_abs (?v <| types_mon_t_owner := _ |>)] =>
-    rewrite (cap_abs_set_owner _ (v <| types_mon_t_owner := _ |>) _ Hc) by done
+    rewrite (cap_abs_set_owner _ (v <| types_mon_t_owner := _ |>) _ Hc) by (mon_fields; done)
   end.
 
 (** ** Delete and transfer *)
@@ -108,7 +108,7 @@ Proof.
   - (* authorized: the capability gets the new owner *)
     apply (Rks_err_mon_update _); [done | | done].
     unfold cap_set. rewrite cap_table_abs_insert. mon_set_owner.
-    by rewrite <- Htb.
+    mon_fields. by rewrite Htb.
   - (* not authorized *) by apply (Rks_err_errcode _).
 Qed.
 
@@ -187,10 +187,10 @@ Proof.
   apply (Rks_err_mon_update _); [done | |].
   - (* table: parent updated, child cleared *)
     unfold cap_set. rewrite !cap_table_abs_insert, mon_abs_cleared.
-    rewrite (cap_abs_set_free _ (v <| types_mon_t_cfree := _ |>) _ Hc) by done.
-    by rewrite <- Hadd.
+    rewrite (cap_abs_set_free _ (v <| types_mon_t_cfree := _ |>) _ Hc) by (mon_fields; done).
+    mon_fields. by rewrite Hadd.
   - (* error code: the remaining size, computed without wrap-around *)
-    rewrite I64_of_u64_id. simpl.
+    rewrite I64_of_u64_id. mon_fields.
     unfold err_success, nat_to_int64, Int64.sub. f_equal.
     wp_side.
 Qed.
