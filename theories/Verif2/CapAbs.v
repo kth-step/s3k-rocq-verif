@@ -42,6 +42,7 @@ Record cap_wf (sz : int64) (t : list B) : Prop := {
   cap_wf_empty : forall i b, t !! i = Some b ->
     cr_free b = Int64.zero -> cr_owner b = Int64.zero;
   (* The following follow from HOL's [ctable_wf] ([cap_get_bound] and nesting). *)
+  cap_wf_free_le : forall i b, t !! i = Some b -> w2n (cr_free b) <= w2n (cr_size b);
   cap_wf_range : forall i b, t !! i = Some b -> cr_free b <> Int64.zero ->
     i + w2n (cr_size b) <= length t;
   cap_wf_child : forall i b bj, t !! i = Some b -> cr_free b <> Int64.zero ->
@@ -54,6 +55,15 @@ Record cap_wf (sz : int64) (t : list B) : Prop := {
 
 Lemma cap_abs_empty b : cr_free b = Int64.zero -> cap_abs b = None.
 Proof. unfold cap_abs. intros ->. done. Qed.
+
+(** A non-empty slot is the capability given by its fields. *)
+Lemma cap_abs_nonempty b :
+  cr_free b <> Int64.zero ->
+  cap_abs b = Some {| cowner := id_abs (cr_owner b);
+                      cfree := w2n (cr_free b);
+                      csize := w2n (cr_size b);
+                      cdata := cr_data b |}.
+Proof. intros Hne. unfold cap_abs. by rewrite eq_dec_bool, bool_decide_eq_false_2. Qed.
 
 (** A non-empty slot and its abstract capability. *)
 Lemma cap_abs_Some b c :
@@ -133,6 +143,9 @@ Qed.
 (** Abstract lookups are abstractions of concrete lookups. *)
 Lemma cap_get_abs t i : cap_get (cap_table_abs t) i = cap_abs <$> t !! i.
 Proof. unfold cap_get, cap_table_abs. apply array_abs_lookup. Qed.
+
+Lemma cap_table_abs_size t : ctable_size (cap_table_abs t) = length t.
+Proof. apply array_abs_length. Qed.
 
 Lemma cap_table_abs_insert t i b :
   cap_table_abs (<[ i := b ]> t) = <[ i := cap_abs b ]> (cap_table_abs t).

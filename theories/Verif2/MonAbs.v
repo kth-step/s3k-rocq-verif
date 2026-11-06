@@ -37,11 +37,16 @@ Ltac mon_repr_simpl := cbn [cr_owner cr_free cr_size cr_data mon_repr] in *.
 lemmas, leaving all other terms (in particular record updates) untouched. *)
 Ltac mon_fields := mon_repr_simpl; barocq_simpl "Types_mon_t".
 
+(** The same in the goal only, for side conditions. *)
+Ltac mon_fields_goal :=
+  cbn [cr_owner cr_free cr_size cr_data mon_repr]; barocq_simpl "Types_mon_t" goal.
+
 (** Side conditions mention header projections, the specification's
 [int64_to_nat] (read as [w2n]), and configured sizes (whose values are
 generated in [S3KGen]). *)
 Ltac wp_side_hook ::=
-  mon_repr_simpl; change int64_to_nat with w2n in *; barocq_simpl "words".
+  mon_repr_simpl; barocq_simpl "Types_mon_t" goal;
+  change int64_to_nat with w2n in *; barocq_simpl "words".
 
 (** Clearing a slot's owner and free extent empties it. *)
 Lemma mon_abs_cleared b :
@@ -97,12 +102,12 @@ End State.
 
 (** ** Final states *)
 
-(** Error codes: equal by computation, or the [repr] of an exact word
-subtraction. *)
+(** Error codes: equal by computation, or a success code carrying a natural
+number equal to the value of the concrete word. *)
 Ltac err_eq :=
-  rewrite ?I64_of_u64_id; mon_fields;
+  rewrite ?I64_of_u64_id; mon_fields_goal;
   first [ reflexivity
-        | unfold err_success, nat_to_int64, Int64.sub; f_equal; wp_side ].
+        | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_side ].
 
 (** Prove that a final concrete state corresponds to the abstract result:
 only the error code changed, or the monitor table was updated as well. *)
@@ -114,6 +119,6 @@ Ltac rks_finish :=
   end;
   cbn [fst snd];
   first [ apply (Rks_err_errcode _); [assumption | err_eq]
-        | apply (Rks_err_mon_update _); [assumption | cap_table_eq ltac:(mon_fields) | err_eq] ].
+        | apply (Rks_err_mon_update _); [assumption | cap_table_eq ltac:(mon_fields_goal) | err_eq] ].
 
 Arguments Rks_mon {_ _ _} _.

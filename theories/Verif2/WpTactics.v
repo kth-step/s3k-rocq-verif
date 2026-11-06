@@ -13,9 +13,15 @@ The leaves are the postcondition applied to the final concrete result. *)
 
 (** ** Side conditions *)
 
-(** Normalize word comparisons and index conversions to natural numbers. *)
+(** Normalize word comparisons and index conversions to natural numbers.
+Comparisons with zero go first, as tests on values, before the general word
+equality. *)
+Create HintDb wp_norm0 discriminated.
+#[export] Hint Rewrite eq_zero_nat : wp_norm0.
 Create HintDb wp_norm discriminated.
-#[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat eq_dec_bool @length_insert I64_of_u64_id : wp_norm.
+#[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat cmpu_le_nat eq_dec_bool
+  @length_insert I64_of_u64_id : wp_norm.
+#[export] Hint Rewrite <- @bool_decide_or @bool_decide_and : wp_norm.
 
 (** Turn [bool_decide] equations in the context into the propositions they decide. *)
 Ltac wp_unfold_decisions :=
@@ -39,6 +45,7 @@ Ltac wp_side_hook := idtac.
 
 (** Prepare the context for side conditions. *)
 Ltac wp_prepare :=
+  autorewrite with wp_norm0 in *;
   autorewrite with wp_norm in *;
   wp_unfold_decisions;
   wp_lookup_bounds;
@@ -121,6 +128,8 @@ Ltac w2n_arith :=
   repeat match goal with
   | |- context[w2n (Int64.add ?a ?b)] => rewrite (w2n_add a b) by wp_side
   | H : context[w2n (Int64.add ?a ?b)] |- _ => rewrite (w2n_add a b) in H by wp_side
+  | |- context[w2n (Int64.sub ?a ?b)] => rewrite (w2n_sub a b) by wp_side
+  | H : context[w2n (Int64.sub ?a ?b)] |- _ => rewrite (w2n_sub a b) in H by wp_side
   end.
 
 Ltac idx_norm := rewrite ?usize_to_nat_of_u64 in *; w2n_arith.

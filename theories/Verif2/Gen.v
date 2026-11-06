@@ -23,6 +23,9 @@ Elpi Db barocq.db lp:{{
   % A generated rewriting lemma, tagged with what it is about: "words" for word
   % constants, the record or enumeration name otherwise.
   pred barocq.rewrite o:string, o:constant.
+  % The constants a lemma's left-hand side mentions: the lemma can only rewrite
+  % where they all occur.
+  pred barocq.mentions o:constant, o:list gref.
 }}.
 
 (** ** Word constants *)
@@ -46,7 +49,8 @@ Elpi Accumulate lp:{{
     coq.elaborate-skeleton {{ eq_refl }} Stmt Bo ok,
     Name is {coq.gref->id (const C)} ^ "_unsigned",
     coq.env.add-const Name Bo Stmt @opaque! L,
-    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.rewrite "words" L)).
+    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.rewrite "words" L)),
+    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.mentions L [const C])).
 
   % Derive the value of a module item if it is a constant named with the prefix.
   pred word-item i:string, i:module-item.
@@ -77,7 +81,8 @@ Elpi Accumulate lp:{{
     coq.elaborate-skeleton {{ fun _ _ => eq_refl }} Stmt1 Bo ok,
     Name is {coq.gref->id (const PI)} ^ "_set_" ^ {coq.gref->id (const PJ)},
     coq.env.add-const Name Bo Stmt1 @opaque! L,
-    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.rewrite Tag L)).
+    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.rewrite Tag L)),
+    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.mentions L [const PI, const PJ])).
 
   pred somes i:list (option constant), o:list constant.
   somes [] [].
@@ -117,6 +122,8 @@ Elpi Accumulate lp:{{
     coq.ltac.open (g\ gl\ coq.ltac.call "barocq_enum_roundtrip" [] g gl ok) G [],
     coq.env.add-const {calc (EName ^ "_of_Z_to_Z")} Bo1 Stmt @opaque! RT,
     coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.rewrite EName RT)),
+    OfZ = global OfZR, ToZ = global ToZR,
+    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.mentions RT [OfZR, ToZR])),
     % [E_to_Z_inj : forall a b, E_to_Z a = E_to_Z b -> a = b]
     coq.elaborate-skeleton {{ enum_to_Z_inj lp:ToZ lp:OfZ lp:{{ global (const RT) }} }} TyInj BoInj ok,
     coq.env.add-const {calc (EName ^ "_to_Z_inj")} BoInj TyInj @opaque! _.
@@ -125,29 +132,51 @@ Elpi Accumulate lp:{{
 (** ** Rewriting with the generated lemmas *)
 
 Ltac barocq_rw H := rewrite ?H in *.
+Ltac barocq_rw_goal H := rewrite ?H.
 
 (** [barocq_simpl] rewrites, in the goal and all hypotheses, with every lemma
-recorded in [barocq.db]; [barocq_simpl "tag"] only with those tagged [tag]. *)
+recorded in [barocq.db]; [barocq_simpl "tag"] only with those tagged [tag];
+[barocq_simpl "tag" goal] only in the goal, which is much cheaper. *)
 Elpi Tactic barocq_simpl.
 Elpi Accumulate Db barocq.db.
 Elpi Accumulate lp:{{
 
-  pred rewrite-all i:list constant, i:sealed-goal, o:list sealed-goal.
-  rewrite-all [] G [G].
-  rewrite-all [C|Cs] G GL :-
-    coq.ltac.open (g\ gl\ coq.ltac.call "barocq_rw" [trm (global (const C))] g gl ok) G [G1], !,
-    rewrite-all Cs G1 GL.
+  % [rewrite-all Tac Lemmas G GL] calls the Ltac rewriting tactic [Tac] with each lemma.
+  pred rewrite-all i:string, i:list constant, i:sealed-goal, o:list sealed-goal.
+  rewrite-all _ [] G [G].
+  rewrite-all Tac [C|Cs] G GL :-
+    coq.ltac.open (g\ gl\ coq.ltac.call Tac [trm (global (const C))] g gl ok) G [G1], !,
+    rewrite-all Tac Cs G1 GL.
 
-  solve (goal _ _ _ _ [str Tag] as G) GL :- !,
+  % [relevant Tag Where Cs]: the lemmas tagged [Tag] whose mentioned constants
+  % all occur in one of the terms [Where].
+  pred relevant i:string, i:list term, o:list constant.
+  relevant Tag Where Cs :-
+    std.map Where (w\ d\ coq.env.term-dependencies w d) Deps,
     std.findall (barocq.rewrite Tag _) Rs,
-    std.map Rs (r\ c\ r = barocq.rewrite _ c) Cs,
-    rewrite-all Cs (seal G) GL.
-  solve (goal _ _ _ _ [] as G) GL :-
-    std.findall (barocq.rewrite _ _) Rs,
-    std.map Rs (r\ c\ r = barocq.rewrite _ c) Cs,
-    rewrite-all Cs (seal G) GL.
+    std.map Rs (r\ c\ r = barocq.rewrite _ c) All,
+    std.filter All (c\ sigma Ms\ barocq.mentions c Ms,
+                       std.exists Deps (d\ std.forall Ms (m\ coq.gref.set.mem m d))) Cs.
+
+  pred hyp-types i:list prop, o:list term.
+  hyp-types [] [].
+  hyp-types [decl _ _ T|Ds] [T|Ts] :- !, hyp-types Ds Ts.
+  hyp-types [def _ _ T _|Ds] [T|Ts] :- !, hyp-types Ds Ts.
+  hyp-types [_|Ds] Ts :- hyp-types Ds Ts.
+
+  solve (goal _ _ Ty _ [str Tag, str "goal"] as G) GL :- !,
+    relevant Tag [Ty] Cs, rewrite-all "barocq_rw_goal" Cs (seal G) GL.
+  solve (goal Ctx _ Ty _ [str Tag] as G) GL :- !,
+    hyp-types Ctx Hs, relevant Tag [Ty|Hs] Cs, rewrite-all "barocq_rw" Cs (seal G) GL.
+  solve (goal Ctx _ Ty _ [] as G) GL :-
+    hyp-types Ctx Hs, relevant _ [Ty|Hs] Cs, rewrite-all "barocq_rw" Cs (seal G) GL.
 }}.
 
 (** Ltac entry points, so that users need not import Elpi themselves. *)
-Tactic Notation "barocq_simpl" := elpi barocq_simpl.
-Tactic Notation "barocq_simpl" string(tag) := elpi barocq_simpl ltac_string:(tag).
+(** Repeated until nothing changes: on nested record updates, rewriting the
+outer projection exposes the next one. *)
+Tactic Notation "barocq_simpl" := repeat progress (elpi barocq_simpl).
+Tactic Notation "barocq_simpl" string(tag) :=
+  repeat progress (elpi barocq_simpl ltac_string:(tag)).
+Tactic Notation "barocq_simpl" string(tag) "goal" :=
+  repeat progress (elpi barocq_simpl ltac_string:(tag) "goal").

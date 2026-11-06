@@ -200,3 +200,52 @@ Proof.
   rewrite Int64.add_unsigned, Int64.unsigned_repr in E by lia.
   change (Int64.unsigned Int64.zero) with 0%Z in E. lia.
 Qed.
+
+(** Subtraction of words that does not wrap is subtraction of their values. *)
+Lemma w2n_sub (a b : int64) :
+  (Int64.unsigned b <= Int64.unsigned a)%Z ->
+  w2n (Int64.sub a b) = w2n a - w2n b.
+Proof.
+  intros. unfold w2n, Int64.sub.
+  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
+  rewrite Int64.unsigned_repr by (unfold Int64.max_unsigned; lia).
+  rewrite Z2Nat.inj_sub by lia. done.
+Qed.
+
+(** A word with a non-zero value is non-zero. *)
+Lemma w2n_nonzero (w : int64) : w2n w <> 0 -> w <> Int64.zero.
+Proof. intros Hw ->. done. Qed.
+
+(** A difference of words that does not wrap is non-zero if it is positive. *)
+Lemma sub_nonzero (a b : int64) :
+  (Int64.unsigned b < Int64.unsigned a)%Z -> Int64.sub a b <> Int64.zero.
+Proof.
+  intros Hlt E. apply (f_equal Int64.unsigned) in E. unfold Int64.sub in E.
+  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
+  rewrite Int64.unsigned_repr in E by (unfold Int64.max_unsigned; lia).
+  change (Int64.unsigned Int64.zero) with 0%Z in E. lia.
+Qed.
+
+(** Unsigned comparison as a decision on values. *)
+Lemma cmpu_le_nat (a b : int64) :
+  Int64.cmpu Integers.Cle a b = bool_decide (w2n a <= w2n b).
+Proof.
+  unfold Int64.cmpu. rewrite ltu_nat.
+  destruct (bool_decide_reflect (w2n b < w2n a)); simpl; symmetry;
+    [apply bool_decide_eq_false_2 | apply bool_decide_eq_true_2]; lia.
+Qed.
+
+(** Comparison with zero as a decision on the value. *)
+Lemma eq_zero_nat (w : int64) :
+  Int64.eq w (Int64.repr 0) = bool_decide (w2n w = 0).
+Proof.
+  rewrite eq_dec_bool. apply bool_decide_ext. unfold w2n. split.
+  - by intros ->.
+  - intros H. pose proof (Int64.unsigned_range w).
+    rewrite <- (Int64.repr_unsigned w). f_equal. lia.
+Qed.
+
+(** A word given by its value, e.g. an error code built from an index. *)
+Lemma repr_of_unsigned (z : Z) (w : int64) :
+  z = Int64.unsigned w -> Int64.repr z = w.
+Proof. intros ->. apply Int64.repr_unsigned. Qed.

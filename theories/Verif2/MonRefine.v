@@ -42,6 +42,25 @@ Proof.
     by rewrite lookup_ge_None_2 by wp_side.
 Qed.
 
+(** [Mon_get_pid] returns the process controlled by an authorized monitor
+capability, and zero otherwise. *)
+Lemma Mon_get_pid_spec ks ob o i :
+  mon_wf ks.(types_kstate_mon_table) ->
+  pid_abs ob = Some o ->
+  wp (Mon_get_pid ks ob i) (fun p =>
+    let t := ks.(types_kstate_mon_table) in
+    match cap_owner_get (mon_table_abs t) o (w2n i) with
+    | Some c => exists v, t !! w2n i = Some v /\ mon_abs v = Some c /\
+                          p = v.(types_mon_t_pid)
+    | None => p = Int64.zero
+    end).
+Proof.
+  intros Hwf Hob.
+  unfold Mon_get_pid.
+  wp_apply (Mon_valid_access_spec _ _ _ i Hwf Hob).
+  all: wp_run; abs_sync; eauto.
+Qed.
+
 Section MonRefine.
 
 Context (Rrest : kernel_t -> Types_kstate -> Prop) `{!MonFrame Rrest}.
@@ -79,6 +98,39 @@ Proof.
   unfold Mon_transfer, exec_mon_transfer.
   wp_apply (Mon_valid_access_spec _ _ _ ib Hwf Hob).
   all: wp_run; abs_sync; rks_finish.
+Qed.
+
+(** ** Derive *)
+
+(** The concrete operation receives the owner of the new capability as an
+argument; the derive system call passes the caller itself. *)
+Theorem mon_derive_refine ka kb oa ob ia ib csa csb tb :
+  Rks ka kb ->
+  mon_wf kb.(types_kstate_mon_table) ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  w2n csb = csa ->
+  pid_abs tb = Some oa ->
+  wp (Mon_derive kb ob ib tb csb) (Rks_err_opt (exec_mon_derive ka oa ia csa)).
+Proof.
+  intros Hks Hwf Hob <- <- Htb.
+  pose proof (Rks_mon Hks) as Hmon.
+  pose proof (cap_wf_len _ _ Hwf).
+  unfold Mon_derive, exec_mon_derive.
+  wp_apply (Mon_valid_access_spec _ _ _ ib Hwf Hob).
+  all: cap_slot_facts Hwf; mon_repr_simpl; wp_run; mon_fields; abs_sync.
+  - (* invalid size *) rewrite decide_True by wp_side. rks_finish.
+  - (* the child is carved from the end of the parent's free extent *)
+    rewrite decide_False by wp_side. rewrite decide_True by wp_side.
+    rewrite <- Nat.add_sub_assoc by wp_side.
+    match goal with
+    | _ : types_kstate_mon_table kb !! w2n ib = Some ?v |- _ =>
+      assert (Int64.sub (types_mon_t_cfree v) csb <> Int64.zero)
+        by (apply sub_nonzero; wp_side)
+    end.
+    assert (csb <> Int64.zero) by (apply w2n_nonzero; wp_side).
+    rks_finish.
+  - (* not authorized *) rks_finish.
 Qed.
 
 (** ** Revoke *)

@@ -22,13 +22,13 @@ Ltac abs_sync :=
   repeat match goal with
   | H : ?x = cap_table_abs _ |- context[?x] => rewrite H
   end;
-  rewrite ?cap_get_abs;
+  rewrite ?cap_get_abs, ?cap_table_abs_size;
   repeat match goal with
   | H : cap_owner_get ?t ?o ?i = _ |- context[cap_owner_get ?t ?o ?i] => rewrite H
   | H : ?t !! ?i = Some _ |- context[?t !! ?i] => rewrite H
   end;
   rewrite ?fmap_Some_eq;
-  cbn [fst snd].
+  cbn [fst snd cowner cfree csize cdata].
 
 (** ** Table equations
 
@@ -36,7 +36,8 @@ Ltac abs_sync :=
 when both sides are the same table updated at the same indices: concrete
 inserts are pushed through the abstraction, and each updated slot is rewritten
 with the slot lemma matching what changed (emptied, owner set, free extent
-set). Side conditions of the slot lemmas are solved by [fields; done]. *)
+set, or entirely overwritten). Side conditions of the slot lemmas are solved
+by [fields; done]. *)
 Ltac cap_slot_step fields :=
   match goal with
   | |- context[cap_abs ?b'] =>
@@ -45,7 +46,8 @@ Ltac cap_slot_step fields :=
             | Hc : cap_abs ?b = Some _ |- _ =>
               first [ rewrite (cap_abs_set_owner b b' _ Hc) by (fields; done)
                     | rewrite (cap_abs_set_free b b' _ Hc) by (fields; done) ]
-            end ]
+            end
+          | rewrite (cap_abs_nonempty b') by (fields; done) ]
   end.
 
 Ltac cap_table_eq fields :=
@@ -58,3 +60,19 @@ Ltac cap_table_eq fields :=
   | H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H
   end;
   reflexivity.
+
+(** ** Slot facts
+
+For every concrete slot [v] found by a lookup [t !! i = Some v] whose
+abstraction is a capability [c] ([cap_abs v = Some c]), record what the
+invariant [Hwf : cap_wf sz t] says about it (non-empty, in range, free extent
+within size) and replace [c] by the capability given by the fields of [v]. *)
+Ltac cap_slot_facts Hwf :=
+  repeat match goal with
+  | Hv : ?t !! ?i = Some ?v, Hc : cap_abs ?v = Some ?c |- _ =>
+    is_var c;
+    let Hne := fresh "Hne" in
+    destruct (cap_abs_Some _ _ Hc) as [Hne ->];
+    pose proof (cap_wf_range _ _ Hwf _ _ Hv Hne);
+    pose proof (cap_wf_free_le _ _ Hwf _ _ Hv)
+  end.
