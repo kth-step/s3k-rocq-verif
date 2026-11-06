@@ -18,3 +18,8 @@ theories/Verif/refine_map.v
 theories/Verif/refine_tactics.v
 theories/Verif/bridge.v
 theories/Verif/refinements.v
+
+theories/Verif2/Arith.v
+theories/Verif2/Wp.v
+theories/Verif2/WpTactics.v
+theories/Verif2/MonRefine.v
