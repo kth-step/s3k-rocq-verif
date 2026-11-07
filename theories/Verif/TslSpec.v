@@ -90,3 +90,9 @@ Proof.
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - rewrite cap_abs_nonempty by done. cbn. by rewrite !nat_to_int64_w2n.
 Qed.
+
+(** The specifications above are used by [wp_run] on calls of the helpers. *)
+Elpi Barocq.spec "Tsl_valid_access_spec".
+Elpi Barocq.spec "Tsl_introspect_check_spec".
+Elpi Barocq.spec "Tsl_introspect_raw0_spec".
+Elpi Barocq.spec "Tsl_introspect_raw1_spec".

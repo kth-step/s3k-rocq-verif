@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics KernelAbs MonSpec.
+From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics KernelAbs KernelInv Refine MonSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -12,61 +12,48 @@ Local Open Scope nat_scope.
 (** * Refinement of monitor operations
 
 Each concrete operation refines its abstract counterpart, applied to the
-abstraction [kabs] of the concrete state, under the invariant of the monitor
-table. The helpers they call are specified in [MonSpec]. *)
+abstraction [kabs] of the concrete state, under the invariant [kinv]. The helpers they call are specified in [MonSpec]. *)
 
 (** ** Delete and transfer *)
 
 Theorem mon_delete_refine kb oa ob ia ib :
-  mon_wf kb.(types_kstate_mon_table) ->
+  kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  wp (Mon_delete kb ob ib) (Rks_err (exec_mon_delete (kabs kb) oa ia)).
+  refines (Mon_delete kb ob ib) (Some (exec_mon_delete (kabs kb) oa ia)).
 Proof.
-  intros Hwf Hob <-.
-  unfold Mon_delete, exec_mon_delete.
-  wp_apply (Mon_valid_access_spec _ _ _ ib Hwf Hob).
-  all: wp_run; abs_sync; ks_finish.
+  intros Hinv Hob <-. kinv_facts Hinv.
+  unfold refines, Mon_delete, exec_mon_delete.
+  wp_run; abs_step; ks_finish.
 Qed.
 
 Theorem mon_transfer_refine kb oa ob ia ib ta tb :
-  mon_wf kb.(types_kstate_mon_table) ->
+  kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   pid_abs tb = Some ta ->
-  wp (Mon_transfer kb ob ib tb) (Rks_err (exec_mon_transfer (kabs kb) oa ia ta)).
+  refines (Mon_transfer kb ob ib tb) (Some (exec_mon_transfer (kabs kb) oa ia ta)).
 Proof.
-  intros Hwf Hob <- Htb.
-  unfold Mon_transfer, exec_mon_transfer.
-  wp_apply (Mon_valid_access_spec _ _ _ ib Hwf Hob).
-  all: wp_run; abs_sync; ks_finish.
+  intros Hinv Hob <- Htb. kinv_facts Hinv.
+  unfold refines, Mon_transfer, exec_mon_transfer.
+  wp_run; abs_step; ks_finish.
 Qed.
 
 (** ** Derive *)
 
 (** The child is owned by the owner of its parent, that is, the caller. *)
 Theorem mon_derive_refine kb oa ob ia ib csa csb :
-  mon_wf kb.(types_kstate_mon_table) ->
+  kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   w2n csb = csa ->
-  wp (Mon_derive kb ob ib csb) (Rks_err_opt (exec_mon_derive (kabs kb) oa ia csa)).
+  refines (Mon_derive kb ob ib csb) (exec_mon_derive (kabs kb) oa ia csa).
 Proof.
-  intros Hwf Hob <- <-.
-  unfold Mon_derive, exec_mon_derive.
-  wp_apply (Mon_valid_access_spec _ _ _ ib Hwf Hob).
-  all: cap_slot_facts Hwf; cap_repr_simpl; wp_run; cap_fields; abs_sync.
-  - (* invalid size *) rewrite decide_True by wp_side. ks_finish.
-  - (* the child is carved from the end of the parent's free extent *)
-    rewrite decide_False by wp_side. rewrite decide_True by wp_side.
-    rewrite <- Nat.add_sub_assoc by wp_side.
-    (* the child takes the owner word of its parent, the caller *)
-    match goal with
-    | H : cap_owner_get _ _ _ = Some _ |- _ =>
-      pose proof (cap_owner_get_owner _ _ _ _ H) as Hown; cbn [cowner] in Hown
-    end.
-    ks_finish.
-  - (* not authorized *) ks_finish.
+  intros Hinv Hob <- <-. kinv_facts Hinv.
+  unfold refines, Mon_derive, exec_mon_derive.
+  wp_run; cap_slot_facts Hmon_wf; cap_fields; abs_step.
+  (* the child is carved from the end of the parent's free extent *)
+  all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
 Qed.
 
 (** ** Revoke *)
@@ -99,39 +86,35 @@ Proof. reflexivity. Qed.
 
 Lemma Mon_revoke_once_spec kb ib v c :
   mon_wf kb.(types_kstate_mon_table) ->
+  repr_wf kb ->
   kb.(types_kstate_mon_table) !! w2n ib = Some v ->
   mon_abs v = Some c ->
-  wp (Mon_revoke_once kb ib)
-     (Rks_err_opt (exec_mon_revoke_found (kabs kb) (w2n ib) c)).
+  refines (Mon_revoke_once kb ib) (exec_mon_revoke_found (kabs kb) (w2n ib) c).
 Proof.
-  intros Hwf Hv Hc.
+  intros Hwf Hrepr Hv Hc.
   destruct (cap_abs_Some _ _ Hc) as [Hne Hceq].
   cap_repr_simpl.
-  unfold Mon_revoke_once, exec_mon_revoke_found. subst c. cbn [cfree csize].
-  wp_run.
-  all: abs_sync.
-  2: { (* nothing to revoke *) rewrite decide_False by wp_side. ks_finish. }
-  (* revoke the next child [j = i + cfree] *)
-  rewrite decide_True by wp_side.
-  destruct (mon_abs v0) as [cj|] eqn:Hc0; [|ks_finish].
-  destruct (cap_abs_Some _ _ Hc0) as [Hne0 ->]. cbn [cfree].
-  (* the children of [v] fit in its extent *)
-  pose proof (cap_wf_child _ _ Hwf _ _ _ Hv Hne ltac:(wp_side) Hv0 Hne0).
-  ks_finish.
+  unfold refines, Mon_revoke_once, exec_mon_revoke_found. subst c. cbn [cfree csize].
+  wp_run; abs_step.
+  (* if there is a child to revoke, the most recent one [j = i + cfree] is not
+     empty, and the children of [v] fit in its extent *)
+  all: try (pose proof (cap_wf_child_nonempty _ _ Hwf _ _ _ Hv Hne ltac:(wp_side) Hv0) as Hne0;
+            rewrite (cap_abs_nonempty v0 Hne0); cbn [cfree];
+            pose proof (cap_wf_child _ _ Hwf _ _ _ Hv Hne ltac:(wp_side) Hv0 Hne0)).
+  all: ks_finish.
 Qed.
 
 Theorem mon_revoke_refine kb oa ob ia ib :
-  mon_wf kb.(types_kstate_mon_table) ->
+  kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  wp (Mon_revoke kb ob ib) (Rks_err_opt (exec_mon_revoke (kabs kb) oa ia)).
+  refines (Mon_revoke kb ob ib) (exec_mon_revoke (kabs kb) oa ia).
 Proof.
-  intros Hwf Hob <-.
-  unfold Mon_revoke. rewrite exec_mon_revoke_split.
-  wp_apply (Mon_valid_access_spec _ _ _ ib Hwf Hob); abs_sync.
+  intros Hinv Hob <-. kinv_facts Hinv.
+  unfold refines, Mon_revoke. rewrite exec_mon_revoke_split.
+  wp_apply (Mon_valid_access_spec _ _ _ ib Hmon_wf Hob); abs_sync.
   - (* authorized: continue with the callee's specification *)
     eapply Mon_revoke_once_spec; eassumption.
   - (* not authorized *)
     wp_run. ks_finish.
 Qed.
-

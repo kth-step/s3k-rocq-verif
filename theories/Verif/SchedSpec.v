@@ -34,3 +34,6 @@ Lemma Sched_set_spec (s : list (list Types_frame_t)) hart begin pid len hs f :
      (fun s' => s' = <[w2n hart := <[w2n begin :=
         f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]> s).
 Proof. intros Hh Hb. unfold Sched_set. wp_run. idx_norm. congruence. Qed.
+
+(** The specifications above are used by [wp_run] on calls of the helpers. *)
+Elpi Barocq.spec "Sched_set_spec".

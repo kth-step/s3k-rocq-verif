@@ -99,6 +99,19 @@ Ltac repr_elim :=
     rewrite (Int64.unsigned_repr z) in H by rep_lia
   end.
 
+(** The same, in the goal only: much cheaper when the context has many words
+computed by additions, which side conditions rarely need. *)
+Ltac repr_elim_goal :=
+  repeat match goal with
+  | |- context[Int64.unsigned (Int64.repr ?z)] =>
+    rewrite (Int64.unsigned_repr z) by rep_lia
+  end.
+
+Ltac word_lia_goal :=
+  unfold Int64.add, Int64.sub;
+  repr_elim_goal;
+  rep_lia.
+
 (** Solve a linear goal over machine words: expose additions and subtractions
 as [repr] of their exact values, remove [repr] where in range, then [rep_lia]. *)
 Ltac word_lia :=

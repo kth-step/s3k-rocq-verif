@@ -48,6 +48,27 @@ Ltac abs_sync :=
   rewrite ?fmap_Some_eq;
   cbn [fst snd cowner cfree csize cdata].
 
+(** [abs_step] goes further: an authorized capability is owned by the caller
+([cap_owner_get_owner]), and the decisions of the specification whose
+condition the side condition solver can prove or refute are taken. *)
+Ltac abs_owner :=
+  repeat match goal with
+  | H : cap_owner_get ?t ?o ?i = Some ?c |- _ =>
+    let ow := eval cbn [cowner] in c.(cowner) in
+    lazymatch goal with
+    | _ : ow = Some o |- _ => fail
+    | _ => let Ho := fresh "Hown" in
+           assert (Ho : ow = Some o) by exact (cap_owner_get_owner _ _ _ _ H)
+    end
+  end.
+
+Ltac abs_decide :=
+  repeat match goal with
+  | |- context[decide ?P] =>
+    first [ rewrite (decide_True (P:=P)) by wp_side
+          | rewrite (decide_False (P:=P)) by wp_side ]
+  end.
+
 (** ** Bounds
 
 The fields of the capabilities are bounded by the size of the table
@@ -68,6 +89,14 @@ Ltac cap_bounds :=
     lazymatch goal with
     | _ : length t = w2n sz |- _ => fail
     | _ => pose proof (cap_wf_len _ _ Hwf)
+    end
+  end;
+  (* a slot with an abstraction is not empty *)
+  repeat match goal with
+  | Hc : cap_abs ?v = Some _ |- _ =>
+    lazymatch goal with
+    | _ : cr_free v <> Int64.zero |- _ => fail
+    | _ => pose proof (proj1 (cap_abs_Some _ _ Hc))
     end
   end.
 
@@ -134,3 +163,5 @@ Ltac cap_slot_facts Hwf :=
     destruct (cap_abs_Some _ _ Hc) as [Hne ->]
   end;
   cap_bounds.
+
+Ltac abs_step := abs_sync; abs_owner; abs_decide.

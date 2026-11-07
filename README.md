@@ -51,6 +51,7 @@ The verification work is structured as follows:
  ├── SchedAbs.v          # Abstraction of the schedule
  ├── KernelAbs.v         # Abstraction of the kernel state (kabs)
  ├── KernelInv.v         # Invariant of the kernel state (kinv)
+ ├── Refine.v            # Refinement of an operation (refines), final-state tactics
  ├── CapSpec.v           # Specifications of capability helpers, for any kind
  ├── MonSpec.v           # Specifications of the monitor helpers
  ├── ProcSpec.v          # Specifications of the process helpers
@@ -63,8 +64,9 @@ The verification work is structured as follows:
 The proof strategy is to show, with a weakest-precondition calculus for the
 shallow embedding, that each Barocq operation succeeds and that the abstraction
 of its result is the result of the corresponding operation of the executable
-semantics. Currently, the delete, transfer, derive and revoke monitor operations
-are proved. The plan towards the top-level refinement theorems (system call
+semantics, under the invariant of the kernel state (`refines`, in `Refine.v`).
+Currently, the delete, transfer, derive and revoke monitor operations are
+proved. The plan towards the top-level refinement theorems (system call
 handler and scheduler) is in [`PLAN.md`](PLAN.md).
 
 ## Build

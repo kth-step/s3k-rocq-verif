@@ -84,3 +84,9 @@ Proof.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
     f_equal; [exact (cap_header_abs v _ Hc)|]. f_equal. symmetry. by apply nat_to_int64_S_pred, Hpid.
 Qed.
+
+(** The specifications above are used by [wp_run] on calls of the helpers. *)
+Elpi Barocq.spec "Mon_valid_access_spec".
+Elpi Barocq.spec "Mon_get_pid_spec".
+Elpi Barocq.spec "Mon_introspect_check_spec".
+Elpi Barocq.spec "Mon_introspect_raw_spec".

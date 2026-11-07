@@ -55,13 +55,13 @@ Ltac wp_prepare :=
 (** Solve a side condition, or fail. *)
 Ltac wp_side :=
   wp_prepare;
-  first [ done | eassumption | word_lia | congruence ].
+  first [ done | eassumption | word_lia_goal | word_lia | congruence ].
 
 (** Decide a concrete condition [b = true] / [b = false], or fail. *)
 Ltac wp_cond :=
   wp_prepare;
   first [ apply bool_decide_eq_true_2 | apply bool_decide_eq_false_2 | idtac ];
-  first [ done | word_lia | congruence ].
+  first [ done | word_lia_goal | word_lia | congruence ].
 
 (** ** Stepping *)
 
@@ -119,6 +119,20 @@ Ltac wp_apply spec :=
     | _ => wp_open H
     end
   end.
+
+(** Use a specification whose preconditions are in the context: they are
+solved by assumption (instantiating the specification's arguments) or as side
+conditions. Used by the specification database ([wp_hook], in [Gen]). *)
+Ltac wp_use_spec spec :=
+  let r := fresh "r" in
+  let H := fresh "Hpost" in
+  eapply wp_mono;
+  [ eapply spec; solve [ eassumption | done | wp_side ]
+  | intros r H;
+    lazymatch type of r with
+    | bool => destruct r; cbv beta zeta iota in H; wp_open H
+    | _ => wp_open H
+    end ].
 
 (** ** Indices
 

@@ -40,19 +40,6 @@ Elpi Barocq.abs "kabs".
 Elpi Barocq.record "kernel_t".
 Elpi Barocq.record "proc_t".
 
-(** ** Results of the operations
-
-Most operations of the specification return a kernel state and an error code;
-the concrete one returns the error code in the field [errcode]. *)
-
-Definition Rks_err (r : kernel_t * int64) (kb : Types_kstate) : Prop :=
-  r.1 = kabs kb /\ r.2 = kb.(types_kstate_errcode).
-
-(** For partial abstract operations: if the abstract operation succeeds, the
-concrete result corresponds to it. *)
-Definition Rks_err_opt (o : option (kernel_t * int64)) (kb : Types_kstate) : Prop :=
-  forall r, o = Some r -> Rks_err r kb.
-
 (** ** Final states *)
 
 (** Two updates of the same field agree if the values and the updated records do. *)
@@ -93,18 +80,6 @@ Ltac kabs_eq :=
     apply set_ext; [kabs_field_eq |]
   end;
   reflexivity.
-
-(** Prove that a final concrete state corresponds to the abstract result. *)
-Ltac ks_finish_err := split; cbn [fst snd]; [kabs_eq | err_eq].
-
-Ltac ks_finish :=
-  lazymatch goal with
-  | |- Rks_err_opt (Some _) _ =>
-    let r := fresh "r" in let Hr := fresh "Hr" in
-    intros r Hr; apply (inj Some) in Hr; subst r; ks_finish_err
-  | |- Rks_err_opt None _ => intros ? [=]
-  | |- _ => ks_finish_err
-  end.
 
 (** Smoke tests: a process and a schedule entry updated. *)
 Goal forall kb i p st,

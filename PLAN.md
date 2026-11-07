@@ -258,8 +258,24 @@ facts about a concrete table that the proofs use, derived from the two parts.
      lookup as hypothesis), so that the operation proofs choose how to obtain
      it: from `kinv` (`kinv_proc`, `kinv_hsched`, `kinv_mon_wf`, ...) or from a
      previous step.
-8. **Uniform lemma shape and specification database.** Change the per-operation
-   lemmas from `Rks_err_opt` to `refines`.
+8. **Uniform lemma shape and specification database** (done).
+   - `refines m a` (`Refine.v`): `m` succeeds, `a` is `Some` of the
+     abstraction of its result, and `repr_wf` is preserved. Operation theorems
+     assume `kinv`. `ks_finish` proves final states, including `repr_wf`
+     (`repr_finish`).
+   - `cap_wf` has `cap_wf_child_nonempty`, from `ctable_wf`: the `None`
+     branches of the specification's revoke are excluded.
+   - Specification database (`Gen.v`): `Barocq.spec L` records a
+     specification; `wp_run` applies it to calls (`wp_hook`), with its
+     preconditions from the context.
+   - `abs_step` (`CapTactics.v`): `abs_sync`, owners of authorized
+     capabilities, and the decisions of the specification that the side
+     condition solver decides.
+   - `barocq_simpl` matches the skeleton of left-hand sides before rewriting
+     (indexed by head constant); `wp_side` first tries a goal-only `word_lia`.
+   - Delete and transfer are now `wp_run; abs_step; ks_finish`. Remaining cost:
+     `MonRefine.v` takes about 35 s, mostly in `wp_run` and `ks_finish`.
+   - Not done: named postconditions, alias-agnostic rewriting.
 9. **Operations.** Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,
    grant), time slice (with the schedule), memory (with the PMP), and the
    syscall wrappers of `Syscall`.

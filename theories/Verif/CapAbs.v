@@ -63,6 +63,10 @@ Record cap_wf (sz : int64) (t : list B) : Prop := {
     w2n (cr_free b) < w2n (cr_size b) ->
     t !! (i + w2n (cr_free b)) = Some bj -> cr_free bj <> Int64.zero ->
     w2n (cr_free b) + w2n (cr_free bj) <= w2n (cr_size b);
+  (* The most recently derived child, if any, is not empty. *)
+  cap_wf_child_nonempty : forall i b bj, t !! i = Some b -> cr_free b <> Int64.zero ->
+    w2n (cr_free b) < w2n (cr_size b) ->
+    t !! (i + w2n (cr_free b)) = Some bj -> cr_free bj <> Int64.zero;
 }.
 
 (** ** Slots *)
@@ -178,7 +182,7 @@ Proof. apply array_abs_insert. Qed.
 Lemma cap_wf_of_ctable_wf sz t :
   ctable_wf (cap_table_abs t) (w2n sz) -> cap_repr_wf t -> cap_wf sz t.
 Proof.
-  intros (Hfree & _ & Hsize & Hidx & _ & Hsub & _) Hrepr.
+  intros (Hfree & _ & Hsize & Hidx & Hcov & Hsub & Hdisj) Hrepr.
   (* a non-empty slot, its range of indices *)
   assert (Hget : forall i b, t !! i = Some b -> cr_free b <> Int64.zero ->
     cap_get (cap_table_abs t) i = Some (Some {| cowner := id_abs (cr_owner b);
@@ -207,6 +211,36 @@ Proof.
     assert (Hj : j ∈ cap_range (cap_table_abs t) i) by (rewrite (Hrange _ _ _ Hb Hnz); lia).
     specialize (Hsub _ _ Hj (j + w2n (cr_size bj) - 1)).
     rewrite (Hrange _ _ _ Hbj Hnzj), (Hrange _ _ _ Hb Hnz) in Hsub. lia.
+  - (* the index [j] after the free extent of [i] is in the free extent of
+       some [k], which is [j] itself: [k < i] would empty [i], [i < k < j]
+       would empty [k], and [k = i] does not reach [j]. *)
+    intros i b bj Hb Hnz Hlt Hbj Hz.
+    assert (Hfr : forall k bk x, t !! k = Some bk -> cr_free bk <> Int64.zero ->
+      x ∈ cap_frange (cap_table_abs t) k <-> k <= x /\ x < k + w2n (cr_free bk)).
+    { intros k bk x Hk Hnk. unfold cap_frange. rewrite (Hget _ _ Hk Hnk). by rewrite elem_of_PropSet. }
+    assert (Hj_empty : cap_get (cap_table_abs t) (i + w2n (cr_free b)) = Some None).
+    { rewrite cap_get_abs, Hbj. cbn. by rewrite cap_abs_empty. }
+    assert (Hj : i + w2n (cr_free b) ∈ cap_range (cap_table_abs t) i)
+      by (rewrite (Hrange _ _ _ Hb Hnz); lia).
+    destruct (Hcov _ _ Hj) as [k Hk].
+    destruct (t !! k) as [bk|] eqn:Hbk.
+    2: { unfold cap_frange in Hk. rewrite cap_get_abs, Hbk in Hk. cbn in Hk. set_solver. }
+    destruct (decide (cr_free bk = Int64.zero)) as [Hzk|Hnk].
+    { unfold cap_frange in Hk. rewrite cap_get_abs, Hbk in Hk. cbn in Hk.
+      rewrite cap_abs_empty in Hk by done. set_solver. }
+    pose proof (Hk' := Hk). rewrite (Hfr _ _ _ Hbk Hnk) in Hk'.
+    pose proof (Hfree _ _ (Hget _ _ Hb Hnz)) as Hfb. cbn in Hfb.
+    destruct (decide (k = i + w2n (cr_free b))) as [->|Hkj].
+    { rewrite (Hget _ _ Hbk Hnk) in Hj_empty. done. }
+    destruct (decide (k < i)).
+    { assert (Hi : i ∈ cap_frange (cap_table_abs t) k) by (rewrite (Hfr _ _ _ Hbk Hnk); lia).
+      assert (k <> i) as Hne by lia.
+      pose proof (Hdisj k i (conj Hne Hi)) as E. rewrite (Hget _ _ Hb Hnz) in E. done. }
+    destruct (decide (k = i)) as [->|Hki].
+    { rewrite Hb in Hbk. injection Hbk as <-. lia. }
+    assert (Hki' : k ∈ cap_frange (cap_table_abs t) i) by (rewrite (Hfr _ _ _ Hb Hnz); lia).
+    assert (i <> k) as Hne by lia.
+    pose proof (Hdisj i k (conj Hne Hki')) as E. rewrite (Hget _ _ Hbk Hnk) in E. done.
 Qed.
 
 End CapAbs.

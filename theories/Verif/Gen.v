@@ -2,6 +2,7 @@ From elpi Require Import elpi.
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
+From S3K.Verif Require Import Wp WpTactics.
 
 (** * Generators for Barocq boilerplate
 
@@ -34,7 +35,14 @@ Elpi Db barocq.db lp:{{
   % The constants a lemma's left-hand side mentions: the lemma can only rewrite
   % where they all occur.
   pred barocq.mentions o:constant, o:list gref.
+  % [barocq.lhs F L P]: the left-hand side of lemma [L] has head constant [F]
+  % and skeleton [P]: its variables and lambda-terms (e.g. type class
+  % instances, not normalized the same way everywhere) are [barocq_hole].
+  pred barocq.lhs o:constant, o:constant, o:term.
 }}.
+
+(** The wildcard of the skeletons of left-hand sides. *)
+Definition barocq_hole : unit := tt.
 
 (** Used by the generated enumeration lemmas. An encoding with a left inverse
 is injective. *)
@@ -51,7 +59,27 @@ Elpi File barocq.gen lp:{{
   pred register i:list string, i:constant, i:list gref.
   register Tags L Ms :-
     std.forall Tags (t\ coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.rewrite t L))),
-    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.mentions L Ms)).
+    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.mentions L Ms)),
+    coq.env.typeof (const L) Ty,
+    if (lhs-skel Ty P, skel-head P F)
+       (coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.lhs F L P)))
+       true.
+
+  pred skel-head i:term, o:constant.
+  skel-head (app [global (const F) | _]) F :- !.
+  skel-head (global (const F)) F.
+
+  pred hole o:term.
+  hole {{ barocq_hole }}.
+
+  pred skel i:term, o:term.
+  skel (fun _ _ _) H :- !, hole H.
+  skel (app L) (app L') :- !, std.map L skel L'.
+  skel T T.
+
+  pred lhs-skel i:term, o:term.
+  lhs-skel (prod _ _ F) P :- !, hole H, lhs-skel (F H) P.
+  lhs-skel (app [_, _, Lhs, _]) P :- skel Lhs P.
 
   pred prefix? i:string, i:string.
   prefix? P S :-
@@ -271,20 +299,69 @@ Elpi Command Barocq.rewrite.
 Elpi Accumulate Db barocq.db.
 Elpi Accumulate File barocq.gen.
 Elpi Accumulate lp:{{
-  % The conclusion of a statement, under its products.
-  pred concl i:term, o:term.
-  concl (prod N T F) C :- !, @pi-decl N T x\ concl (F x) C.
-  concl C C.
+  % The constants of the left-hand side of the equation [... -> lhs = rhs],
+  % computed under the binders of the statement.
+  pred lhs-deps i:term, o:list gref.
+  lhs-deps (prod N T F) Ms :- !, @pi-decl N T x\ lhs-deps (F x) Ms.
+  lhs-deps Eq Ms :-
+    coq.unify-eq Eq {{ @eq _ lp:Lhs _ }} ok,
+    coq.env.term-dependencies Lhs S,
+    coq.gref.set.elements S Ms.
 
   main [str Tag, str LName] :-
     coq.locate LName (const L),
     coq.env.typeof (const L) Ty,
-    concl Ty Eq,
-    coq.unify-eq Eq {{ @eq _ lp:Lhs _ }} ok,
-    coq.env.term-dependencies Lhs S,
-    coq.gref.set.elements S Ms,
+    std.assert! (lhs-deps Ty Ms) "Barocq.rewrite: not an equation",
     register [Tag] L Ms.
 }}.
+
+(** ** Specifications
+
+[Barocq.spec L] records the specification [L : ... -> wp (C ...) Q] under the
+constant [C] it specifies. [wp_run] then uses it on calls of [C]
+([wp_hook] below), when its preconditions are in the context. *)
+
+Elpi Db barocq.spec.db lp:{{
+  pred barocq.spec o:constant, o:constant.
+}}.
+
+Elpi Command Barocq.spec.
+Elpi Accumulate Db barocq.spec.db.
+Elpi Accumulate lp:{{
+  pred head i:term, o:constant.
+  head (app [global (const C) | _]) C :- !.
+  head (global (const C)) C.
+
+  % The constant whose call the statement [... -> wp (C ...) Q] specifies,
+  % computed under the binders of the statement.
+  pred wp-head i:term, o:constant.
+  wp-head (prod N T F) C :- !, @pi-decl N T x\ wp-head (F x) C.
+  wp-head (app [global (const W), _, M, _]) C :-
+    coq.locate "wp" (const W), head M C.
+
+  main [str LName] :-
+    coq.locate LName (const L),
+    coq.env.typeof (const L) Ty,
+    std.assert! (wp-head Ty C) "Barocq.spec: not a wp statement on a call",
+    coq.elpi.accumulate _ "barocq.spec.db" (clause _ _ (barocq.spec C L)).
+}}.
+
+Elpi Tactic wp_spec.
+Elpi Accumulate Db barocq.spec.db.
+Elpi Accumulate lp:{{
+  pred head i:term, o:constant.
+  head (app [global (const C) | _]) C :- !.
+  head (global (const C)) C.
+
+  solve (goal _ _ (app [global (const _), _, M, _]) _ [] as G) GL :-
+    head M C,
+    barocq.spec C L,
+    coq.ltac.call "wp_use_spec" [trm (global (const L))] G GL.
+  solve _ _ :- coq.ltac.fail _ "wp_spec: no specification applies".
+}}.
+
+(** The specifications recorded are the rule of [wp_run] for calls. *)
+Ltac wp_hook ::= elpi wp_spec.
 
 (** ** Rewriting with the recorded lemmas *)
 
@@ -310,16 +387,47 @@ Elpi Accumulate lp:{{
   undup [C|Cs] Ds :- std.mem! Cs C, !, undup Cs Ds.
   undup [C|Cs] [C|Ds] :- undup Cs Ds.
 
-  % [relevant Tag Where Cs]: the lemmas tagged [Tag] whose mentioned constants
-  % all occur in one of the terms [Where].
+  % One-way matching of a skeleton against a term: [barocq_hole] matches any
+  % term; nothing of the term is instantiated (its unification variables are
+  % Coq evars).
+  pred pat-match i:term, i:term.
+  pat-match {{ barocq_hole }} _ :- !.
+  pat-match _ T :- var T, !, fail.
+  pat-match (app Ps) (app Ts) :- !, std.forall2 Ps Ts pat-match.
+  pat-match (global G) (global G') :- !, G = G'.
+  pat-match (app _) _ :- !, fail.
+  pat-match (global _) _ :- !, fail.
+  pat-match P T :- not (not (P = T)).
+
+  % The subterms of a term that are applications of, or are, constants.
+  pred redex i:term, o:term.
+  redex T _ :- var T, !, fail.
+  redex (app [global (const _) | _] as T) T.
+  redex (global (const _) as T) T.
+  redex (app L) S :- std.mem L X, redex X S.
+  redex (fun _ Ty F) S :- redex Ty S ; pi x\ redex (F x) S.
+  redex (prod _ Ty F) S :- redex Ty S ; pi x\ redex (F x) S.
+  redex (let _ Ty B F) S :- redex Ty S ; redex B S ; pi x\ redex (F x) S.
+  redex (match T R Bs) S :- redex T S ; redex R S ; std.mem Bs B, redex B S.
+
+  pred redex-head i:term, o:constant.
+  redex-head (app [global (const F) | _]) F :- !.
+  redex-head (global (const F)) F.
+
+  % [relevant Tag Where Cs]: the lemmas tagged [Tag] whose left-hand side
+  % matches a subterm of one of the terms [Where]. Failed rewrites are
+  % expensive; the lemmas are indexed by the head constant of their
+  % left-hand side.
+  pred relevant-lemma i:string, i:list term, o:constant.
+  relevant-lemma Tag Where L :-
+    std.mem Where W, redex W N, redex-head N F,
+    barocq.lhs F L P, barocq.rewrite Tag L, pat-match P N.
+
   pred relevant i:string, i:list term, o:list constant.
   relevant Tag Where Cs :-
-    std.map Where (w\ d\ coq.env.term-dependencies w d) Deps,
-    std.findall (barocq.rewrite Tag _) Rs,
-    std.map Rs (r\ c\ r = barocq.rewrite _ c) All0,
-    undup All0 All,
-    std.filter All (c\ sigma Ms\ barocq.mentions c Ms,
-                       std.exists Deps (d\ std.forall Ms (m\ coq.gref.set.mem m d))) Cs.
+    std.findall (relevant-lemma Tag Where _) Sols,
+    std.map Sols (s\ l\ s = relevant-lemma _ _ l) All0,
+    undup All0 Cs.
 
   pred hyp-types i:list prop, o:list term.
   hyp-types [] [].

@@ -37,15 +37,6 @@ Qed.
 
 (** ** The representation invariant under updates *)
 
-(** [repr_wf] reads only the process and capability tables. *)
-Lemma repr_wf_ext kb kb' :
-  kb'.(types_kstate_procs) = kb.(types_kstate_procs) ->
-  kb'.(types_kstate_tsl_table) = kb.(types_kstate_tsl_table) ->
-  kb'.(types_kstate_mon_table) = kb.(types_kstate_mon_table) ->
-  kb'.(types_kstate_mem_table) = kb.(types_kstate_mem_table) ->
-  repr_wf kb -> repr_wf kb'.
-Proof. intros Hp Ht Hm He []. split; rewrite ?Hp, ?Ht, ?Hm, ?He; done. Qed.
-
 (** Updating a process preserves it if its PMP entries remain valid and its
 identifier unchanged. *)
 Lemma repr_wf_set_proc kb p pr pr' :
@@ -399,6 +390,25 @@ Lemma Proc_get_vreg_spec vreg : wp (Proc_get_vreg kb pid vreg) (fun _ => True).
 Proof. unfold Proc_get_vreg. pid_index Hpid. wp_run. all: done. Qed.
 
 End Specs.
+
+
+(** The specifications above are used by [wp_run] on calls of the helpers. *)
+Elpi Barocq.spec "Proc_get_reg_spec".
+Elpi Barocq.spec "Proc_set_reg_spec".
+Elpi Barocq.spec "Proc_get_reg_idx_spec".
+Elpi Barocq.spec "Proc_set_reg_idx_spec".
+Elpi Barocq.spec "Proc_get_state_spec".
+Elpi Barocq.spec "Proc_set_state_spec".
+Elpi Barocq.spec "Proc_is_busy_spec".
+Elpi Barocq.spec "Proc_is_suspended_spec".
+Elpi Barocq.spec "Proc_can_acquire_spec".
+Elpi Barocq.spec "Proc_acquire_spec".
+Elpi Barocq.spec "Proc_suspend_set_spec".
+Elpi Barocq.spec "Proc_pmp_set_spec".
+Elpi Barocq.spec "Proc_pmp_clear_spec".
+Elpi Barocq.spec "Proc_pmp_is_set_spec".
+Elpi Barocq.spec "Proc_set_vreg_spec".
+Elpi Barocq.spec "Proc_get_vreg_spec".
 
 (** Smoke test: a helper specification and the commutation lemma of its
 primitive give the abstract operation on [kabs]. *)

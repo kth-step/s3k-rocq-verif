@@ -1,5 +1,6 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
+From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif Require Import Wp Abs CapAbs KernelAbs.
@@ -54,6 +55,50 @@ Record repr_wf (kb : Types_kstate) : Prop := {
   repr_wf_mon_cap : Forall mon_cap_repr_wf kb.(types_kstate_mon_table);
   repr_wf_mem_cap : Forall mem_cap_repr_wf kb.(types_kstate_mem_table);
 }.
+
+(** ** The representation invariant under updates *)
+
+(** [repr_wf] reads only the process and capability tables. *)
+Lemma repr_wf_ext kb kb' :
+  kb'.(types_kstate_procs) = kb.(types_kstate_procs) ->
+  kb'.(types_kstate_tsl_table) = kb.(types_kstate_tsl_table) ->
+  kb'.(types_kstate_mon_table) = kb.(types_kstate_mon_table) ->
+  kb'.(types_kstate_mem_table) = kb.(types_kstate_mem_table) ->
+  repr_wf kb -> repr_wf kb'.
+Proof. intros Hp Ht Hm He []. split; rewrite ?Hp, ?Ht, ?Hm, ?He; done. Qed.
+
+(** The outputs of the Barocq functions and the schedule are not read. *)
+Lemma repr_wf_set_errcode kb e : repr_wf kb -> repr_wf (kb <| types_kstate_errcode := e |>).
+Proof. apply repr_wf_ext; done. Qed.
+Lemma repr_wf_set_active_pid kb p : repr_wf kb -> repr_wf (kb <| types_kstate_active_pid := p |>).
+Proof. apply repr_wf_ext; done. Qed.
+Lemma repr_wf_set_reload kb b : repr_wf kb -> repr_wf (kb <| types_kstate_reload := b |>).
+Proof. apply repr_wf_ext; done. Qed.
+Lemma repr_wf_set_sched_timeout kb t : repr_wf kb -> repr_wf (kb <| types_kstate_sched_timeout := t |>).
+Proof. apply repr_wf_ext; done. Qed.
+Lemma repr_wf_set_sched kb s : repr_wf kb -> repr_wf (kb <| types_kstate_sched := s |>).
+Proof. apply repr_wf_ext; done. Qed.
+
+(** A new capability table keeps the invariant if its slots do. *)
+Lemma repr_wf_set_mon_table kb t :
+  cap_repr_wf t -> Forall mon_cap_repr_wf t ->
+  repr_wf kb -> repr_wf (kb <| types_kstate_mon_table := t |>).
+Proof. intros Ht Hc []. by split. Qed.
+
+Lemma repr_wf_set_tsl_table kb t :
+  cap_repr_wf t -> repr_wf kb -> repr_wf (kb <| types_kstate_tsl_table := t |>).
+Proof. intros Ht []. by split. Qed.
+
+Lemma repr_wf_set_mem_table kb t :
+  cap_repr_wf t -> Forall mem_cap_repr_wf t ->
+  repr_wf kb -> repr_wf (kb <| types_kstate_mem_table := t |>).
+Proof. intros Ht Hc []. by split. Qed.
+
+(** What the invariant says about a non-empty monitor capability. *)
+Lemma repr_wf_mon_pid kb i v :
+  repr_wf kb -> kb.(types_kstate_mon_table) !! i = Some v ->
+  v.(types_mon_t_cfree) <> Int64.zero -> v.(types_mon_t_pid) <> Int64.zero.
+Proof. intros Hwf Hv. exact (Forall_lookup_1 _ _ _ _ (repr_wf_mon_cap _ Hwf) Hv). Qed.
 
 (** ** Invariant *)
 
