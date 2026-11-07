@@ -39,6 +39,7 @@ The verification work is structured as follows:
  ├── WpTactics.v         # Symbolic execution of Barocq code (wp_run)
  ├── Gen.v               # Elpi generators for Barocq boilerplate lemmas
  ├── S3KGen.v            # Generated lemmas about the S3K shallow embedding
+ ├── Config.v            # Link of the specification's configuration to the implementation's
  ├── Abs.v               # Data-refinement combinators
  ├── CapAbs.v            # Abstraction of capability tables
  ├── CapTactics.v        # Tactics for capability-table refinement

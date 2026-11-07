@@ -15,6 +15,7 @@ theories/Verif/Wp.v
 theories/Verif/WpTactics.v
 theories/Verif/Gen.v
 theories/Verif/S3KGen.v
+theories/Verif/Config.v
 theories/Verif/Abs.v
 theories/Verif/CapAbs.v
 theories/Verif/CapTactics.v

@@ -5,9 +5,10 @@ From S3K.ExecSem Require Import util cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics.
 From S3K.Verif Require Export MonAbs TslAbs MemAbs ProcAbs SchedAbs.
-(* Exported: the tactics of [CapTactics] and below use the generated lemmas,
-   which are only active where [S3KGen] is imported. *)
-From S3K.Verif Require Export Gen S3KGen.
+(* Exported: the tactics of [CapTactics] and below use the generated and
+   configuration lemmas, which are only active where [S3KGen] and [Config]
+   are imported. *)
+From S3K.Verif Require Export Gen S3KGen Config.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.

@@ -5,6 +5,7 @@ Wp.v
 WpTactics.v
 Gen.v
 S3KGen.v
+Config.v
 Abs.v
 CapAbs.v
 CapTactics.v

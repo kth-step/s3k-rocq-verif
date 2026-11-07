@@ -29,13 +29,14 @@ Ltac cap_fields := cap_repr_simpl; barocq_simpl "records".
 Ltac cap_fields_goal := cap_repr_simpl_goal; barocq_simpl "records" goal.
 
 (** Side conditions mention header projections, the specification's
-[int64_to_nat] (read as [w2n]), and configured sizes (whose values are
+[int64_to_nat] (read as [w2n]), its configuration parameters (read as the
+implementation's constants, "config") and configured sizes (whose values are
 recorded under "words"). Set once, here: extend it by recording lemmas in
 [barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
 independent abstraction files compose. *)
 Ltac wp_side_hook ::=
   cap_repr_simpl; barocq_simpl "records" goal;
-  change int64_to_nat with w2n in *; barocq_simpl "words".
+  change int64_to_nat with w2n in *; barocq_simpl "config"; barocq_simpl "words".
 
 (** ** Abstract side
 
