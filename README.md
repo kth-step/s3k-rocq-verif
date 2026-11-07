@@ -37,6 +37,7 @@ The verification work is structured as follows:
  ├── Arith.v             # Lemmas on machine words
  ├── Wp.v                # Weakest preconditions for Barocq shallow embeddings
  ├── WpTactics.v         # Symbolic execution of Barocq code (wp_run)
+ ├── Bits.v              # Bit fields of machine words (flags, bytes)
  ├── Gen.v               # Elpi generators for Barocq boilerplate lemmas
  ├── S3KGen.v            # Generated lemmas about the S3K shallow embedding
  ├── Config.v            # Link of the specification's configuration to the implementation's

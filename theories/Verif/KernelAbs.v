@@ -63,15 +63,29 @@ Ltac err_eq :=
   first [ reflexivity
         | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_side ].
 
+(** A field of the abstract state equals the abstraction of the concrete one:
+a capability table ([cap_table_eq]), or the process table or the schedule,
+updated at some indices. For the latter, the abstraction is pushed through
+the concrete updates ([array_abs_insert], the update lemmas of [proc_abs],
+[sched_abs_set]), and the abstract updates ([ptable_set]) are unfolded. *)
+Ltac abs_array_eq :=
+  unfold ptable_set;
+  rewrite ?array_abs_insert;
+  repeat (rewrite sched_abs_set by eassumption);
+  barocq_simpl "abs" goal;
+  reflexivity.
+
+Ltac kabs_field_eq :=
+  first [ reflexivity | cap_table_eq ltac:(cap_fields_goal) | abs_array_eq ].
+
 (** An abstract state, the abstraction [kabs kb] updated at some fields, equals
 the abstraction of a concrete state, once the latter is rewritten into
-[kabs kb] updated at the same fields: field by field, the values are
-capability tables that [cap_table_eq] proves equal. *)
+[kabs kb] updated at the same fields, field by field. *)
 Ltac kabs_eq :=
   barocq_simpl "abs" goal;
   repeat lazymatch goal with
   | |- RecordSet.set ?p (fun _ => _) _ = RecordSet.set ?p (fun _ => _) _ =>
-    apply set_ext; [cap_table_eq ltac:(cap_fields_goal) |]
+    apply set_ext; [kabs_field_eq |]
   end;
   reflexivity.
 
@@ -86,3 +100,17 @@ Ltac ks_finish :=
   | |- Rks_err_opt None _ => intros ? [=]
   | |- _ => ks_finish_err
   end.
+
+(** Smoke tests: a process and a schedule entry updated. *)
+Goal forall kb i p st,
+  kabs kb <| kptable := ptable_set i (proc_abs p <| pstate := st |>) (kptable (kabs kb)) |> =
+  kabs (kb <| types_kstate_procs := <[i := p <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>).
+Proof. intros. kabs_eq. Qed.
+
+Goal forall kb h hs i f pid len,
+  kb.(types_kstate_sched) !! h = Some hs ->
+  kabs kb <| ksched := sched_set (ksched (kabs kb)) (h, i, id_abs pid, w2n len) |> =
+  kabs (kb <| types_kstate_sched :=
+    <[h := <[i := f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]>
+      kb.(types_kstate_sched) |>).
+Proof. intros. kabs_eq. Qed.

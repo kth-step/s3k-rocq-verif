@@ -224,7 +224,23 @@ facts about a concrete table that the proofs use, derived from the two parts.
    (`cap_wf_of_ctable_wf`, `kinv_mon_wf`); that a child in range is non-empty,
    needed in step 8 for the `None` branches of revoke, also follows from
    `ctable_wf`.
-6. **Combinators** (§ Combinators).
+6. **Combinators** (done, § Combinators).
+   - `Bits.v`: flags, the low byte, bytes of a word (`byte_at`, set and clear
+     of a byte), the PMP shift `j << 3`.
+   - `Abs.v`: the index `pid - 1` of a present identifier (`id_abs_index`).
+   - `ProcAbs.v`: PMP entries set, cleared and tested (`pmp_abs_set`,
+     `pmp_abs_clear`, `pmp_abs_is_set`); the state flags as word operations
+     (`proc_busy_set_true_word`, `proc_can_acquire_word`, ...); registers
+     (`reg_abs`, `reg_abs_index`).
+   - `MemAbs.v`: PMP slots (`word2pmpreg_opt_slot`, `pmp_slot_abs_index`), the
+     PMP word of the syscall ABI (`pmpconf_byte_abs`), permissions
+     (`perm_subset_abs`, `perm_valid_abs`, `perm_encode_abs`).
+   - `SchedAbs.v`: `Sched_set` as `sched_set` (`sched_abs_set`).
+   - `KernelAbs.v`: `kabs_eq` also proves updated process tables and
+     schedules. When an operation updates several fields, the abstract and
+     concrete updates must come in the same order; a commutation lemma may be
+     needed in step 9.
+   The syscall enumeration is left to step 10.
 7. **Helper specifications** (§ Helper specifications).
 8. **Uniform lemma shape and specification database.** Change the per-operation
    lemmas from `Rks_err_opt` to `refines`.

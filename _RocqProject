@@ -13,6 +13,7 @@ theories/ExecSem/exec.v
 theories/Verif/Arith.v
 theories/Verif/Wp.v
 theories/Verif/WpTactics.v
+theories/Verif/Bits.v
 theories/Verif/Gen.v
 theories/Verif/S3KGen.v
 theories/Verif/Config.v

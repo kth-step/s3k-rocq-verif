@@ -3,6 +3,7 @@
 Arith.v
 Wp.v
 WpTactics.v
+Bits.v
 Gen.v
 S3KGen.v
 Config.v
