@@ -714,7 +714,7 @@ Definition Tsl_revoke_once (ks: Types_kstate) (i: u64) : option Types_kstate :=
     let* tsl_table := tsl_table.[i <- cap_i] in
     let* tsl_table :=
       let* b8 := tsl_table.[j] in
-      tsl_table.[j <- ((b8 <| types_tsl_t_owner := 0UL |>) <| types_tsl_t_cfree := 0UL |>)]
+      tsl_table.[j <- (((((((b8 <| types_tsl_t_owner := 0UL |>) <| types_tsl_t_cfree := 0UL |>) <| types_tsl_t_csize := 0UL |>) <| types_tsl_t_hart := 0UL |>) <| types_tsl_t_base := 0UL |>) <| types_tsl_t_size := 0UL |>) <| types_tsl_t_free := 0UL |>)]
     in
     let* sched :=
       if (Int64.cmpu Cgt j_free 0UL) then
@@ -838,7 +838,7 @@ Definition Mon_revoke_once (ks: Types_kstate) (i: u64) : option Types_kstate :=
     let* mon_table := mon_table.[i <- cap_i] in
     let* mon_table :=
       let* b5 := mon_table.[j] in
-      mon_table.[j <- ((b5 <| types_mon_t_owner := 0UL |>) <| types_mon_t_cfree := 0UL |>)]
+      mon_table.[j <- ((((b5 <| types_mon_t_owner := 0UL |>) <| types_mon_t_cfree := 0UL |>) <| types_mon_t_csize := 0UL |>) <| types_mon_t_pid := 0UL |>)]
     in
     ret ((ks <| types_kstate_mon_table := mon_table |>) <| types_kstate_errcode := I64.of_u64 errcode |>)
   else
@@ -1045,7 +1045,7 @@ Definition Mem_revoke_once (ks: Types_kstate) (i: u64) : option Types_kstate :=
     let* mem_table := mem_table.[i <- cap_i] in
     let* mem_table :=
       let* b7 := mem_table.[j] in
-      mem_table.[j <- ((b7 <| types_mem_t_owner := 0UL |>) <| types_mem_t_cfree := 0UL |>)]
+      mem_table.[j <- (((((((b7 <| types_mem_t_owner := 0UL |>) <| types_mem_t_cfree := 0UL |>) <| types_mem_t_csize := 0UL |>) <| types_mem_t_slot := 0U |>) <| types_mem_t_rwx := 0U |>) <| types_mem_t_base := 0UL |>) <| types_mem_t_size := 0UL |>)]
     in
     let ks := (ks <| types_kstate_mem_table := mem_table |>) <| types_kstate_errcode := I64.of_u64 errcode |> in
     Mem_clear_slot ks j_owner j_slot
