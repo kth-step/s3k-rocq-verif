@@ -55,13 +55,13 @@ Ltac wp_prepare :=
 (** Solve a side condition, or fail. *)
 Ltac wp_side :=
   wp_prepare;
-  first [ done | eassumption | word_lia_goal | word_lia | congruence ].
+  first [ done | eassumption | word_lia_goal | congruence ].
 
 (** Decide a concrete condition [b = true] / [b = false], or fail. *)
 Ltac wp_cond :=
   wp_prepare;
   first [ apply bool_decide_eq_true_2 | apply bool_decide_eq_false_2 | idtac ];
-  first [ done | word_lia_goal | word_lia | congruence ].
+  first [ done | word_lia_goal | congruence ].
 
 (** ** Stepping *)
 
