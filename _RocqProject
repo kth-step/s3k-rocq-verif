@@ -19,4 +19,9 @@ theories/Verif/Abs.v
 theories/Verif/CapAbs.v
 theories/Verif/CapTactics.v
 theories/Verif/MonAbs.v
+theories/Verif/TslAbs.v
+theories/Verif/MemAbs.v
+theories/Verif/ProcAbs.v
+theories/Verif/SchedAbs.v
+theories/Verif/KernelAbs.v
 theories/Verif/MonRefine.v

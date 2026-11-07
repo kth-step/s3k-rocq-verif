@@ -40,10 +40,12 @@ Ltac wp_side_hook ::=
 (** ** Abstract side
 
 Rewrite the abstract side of a goal with what the concrete run established:
-normalized indices, table correspondences [x = cap_table_abs t], lookups,
-authorization results, and [cap_get] on abstracted tables. *)
+normalized indices, fields of abstracted states (lemmas tagged "abs"), table
+correspondences [x = cap_table_abs t], lookups, authorization results, and
+[cap_get] on abstracted tables. *)
 Ltac abs_sync :=
   idx_norm;
+  barocq_simpl "abs" goal;
   repeat match goal with
   | H : ?x = cap_table_abs _ |- context[?x] => rewrite H
   end;

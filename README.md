@@ -42,7 +42,12 @@ The verification work is structured as follows:
  ├── Abs.v               # Data-refinement combinators
  ├── CapAbs.v            # Abstraction of capability tables
  ├── CapTactics.v        # Tactics for capability-table refinement
- ├── MonAbs.v            # Abstraction of the monitor table
+ ├── MonAbs.v            # Abstraction of monitor capabilities
+ ├── TslAbs.v            # Abstraction of time slice capabilities
+ ├── MemAbs.v            # Abstraction of memory capabilities
+ ├── ProcAbs.v           # Abstraction of process control blocks
+ ├── SchedAbs.v          # Abstraction of the schedule
+ ├── KernelAbs.v         # Abstraction of the kernel state (kabs)
  └── MonRefine.v         # Refinement of monitor operations
 ```
 

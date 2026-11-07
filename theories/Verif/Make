@@ -9,4 +9,9 @@ Abs.v
 CapAbs.v
 CapTactics.v
 MonAbs.v
+TslAbs.v
+MemAbs.v
+ProcAbs.v
+SchedAbs.v
+KernelAbs.v
 MonRefine.v
