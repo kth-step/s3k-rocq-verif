@@ -201,6 +201,67 @@ facts about a concrete table that the proofs use, derived from the two parts.
 - Make `w2n` and `ExecSem`'s `int64_to_nat` the same constant, or keep a single
   rewrite for it, instead of a `change` inside a hook.
 
+### Arithmetic: one normal form, eager normalization, one solver
+
+Today several representations are mixed (`w2n`, `Int64.unsigned`,
+`Z.to_nat (Int.unsigned _)`, `usize_to_nat`, `int64_to_nat`, large `nat`
+constants), normalization is late and piecemeal (`idx_norm`, `w2n_arith`,
+`small_word_facts`, asserts by hand), and `wp_side` tries a cascade of six
+solvers, so failing goals are slow and the representation in use is hidden.
+Symptoms: the 22 s failing side condition of time slice derive, and the
+non-terminating `apply` of `repr_mem_slot` (unifying `PMP_CNT` with
+`MEM_ADDR_LIMIT = 2 ^ 56` in unary `nat`).
+
+Rule: `Z` appears only inside word lemmas (`Arith.v`, `Bits.v`, the `*_abs`
+lemmas of `MemAbs.v`), where `rep_lia` and `repr_elim` do the work.
+Refinement proofs and side conditions are in `nat`, over atoms.
+
+- **Normal form.**
+  - 64-bit words: atoms `w2n w`; `int64_to_nat` and
+    `usize_to_nat (USIZE.of_u64 _)` become `w2n`.
+  - 32-bit words: atoms `w2n32 s := Z.to_nat (Int.unsigned s)` (new),
+    replacing the raw form and the `U32.of_u64` lemmas.
+  - Operations: `w2n (add a b) = w2n a + w2n b`, `w2n (sub a b) = w2n a - w2n b`,
+    `w2n (repr n) = n`. The no-wrap side conditions are proved by plain `lia`
+    from the smallness bounds posted from the invariant (`cap_bounds`,
+    `tsl_slot_facts`, `mem_cap_facts`).
+  - Comparisons: `ltu`, `cmpu`, `eq` become `bool_decide` on `nat` (now in
+    `wp_norm`), in the same database.
+  - Constants: word constants by value ("words"), configuration parameters
+    ("config"). Large spec constants (`MEM_ADDR_LIMIT`, `PMP_CNT`, `REG_CNT`)
+    are opaque to unification and reach only `lia`, through equations. To
+    check: whether `Opaque`/`Strategy` can be exported from `Config.v`.
+- **Eager.** One tactic, `arith_norm`, rewrites the goal and the newest
+  hypotheses only. It is called by `wp_run` after each step, by `abs_step`, and
+  at the start of `wp_side`. It replaces `idx_norm`/`w2n_arith` (about 25 call
+  sites), `small_word_facts` and asserts by hand (e.g. `Hsub` in PMP set).
+- **One solver.** `wp_side`/`wp_cond`: `done | assumption | lia`, plus
+  `congruence` for word equalities that are not arithmetic (owners). The
+  cascade and `wp_w2n_facts` are removed. A failing `lia` means a missing
+  pattern: add it to the database, not a fallback.
+- **Unchanged.** Wrap-around reasoning stays in `Mem_derivable_abs` and
+  `Mem_valid_pmpconf_abs` only (guarded user input). Bit operations (PMP
+  configuration shifts, `shl_3`) stay local lemmas in `Bits.v`.
+
+Steps, one commit each:
+1. Inventory: log the goal shape of every `wp_side`/`wp_cond` call and the
+   branch that solves it, over one build.
+2. Normal form: `w2n32`, the rewrite database with its side-condition solver,
+   `arith_norm`, opaque constants.
+3. Switch: the new solver first, the old cascade as a logged fallback; add
+   patterns until no proof uses the fallback.
+4. Clean up: remove the fallback and the old tactics, migrate the call sites,
+   and update the guards of the fact-posting tactics (`cap_bounds`,
+   `tsl_slot_facts`, `mem_cap_facts`) to the normalized forms.
+5. Measure build times against the current ones (`MonRefine.v` about 57 s,
+   `TslRefine.v` about 85 s).
+6. Document in the headers of `Arith.v` and `WpTactics.v`.
+
+Risks: rewriting hypotheses eagerly changes their shape, which the fact-posting
+tactics and the specification database (preconditions by `eassumption`) must
+match (step 4); each rewrite costs a `lia` call, bounded by rewriting only the
+goal and new hypotheses (step 5).
+
 ## Steps
 
 1. **Housekeeping** (done). Remove `theories/Verif` (it imports `S3K.ExecSem.kstate`
