@@ -110,10 +110,15 @@ defn revoke_once(ks: kstate, i: index_t) : kstate =
     let cap_i = cap_i.cfree <- cap_i.cfree + j_cfree in
     let errcode = cap_i.csize - cap_i.cfree in
     let mem_table = mem_table[i] <- cap_i in
-    (* delete j *)
+    (* clear j *)
     let mem_table = mem_table[j] <- { mem_table[j] with
       owner <- 0ul,
-      cfree <- 0ul, } in
+      cfree <- 0ul,
+      csize <- 0ul,
+      slot <- 0u,
+      rwx <- 0u,
+      base <- 0UL,
+      size <- 0UL, } in
     let ks = { ks with
       mem_table <- mem_table,
       errcode <- errcode as i64, } in
