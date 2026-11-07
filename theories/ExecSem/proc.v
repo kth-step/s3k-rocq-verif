@@ -134,6 +134,11 @@ Record proc_t := mk_proc_t {
   pstate : int64;
 }.
 
+Definition proc_wf (proc : proc_t) : Prop :=
+  length proc.(pregs) = REG_CNT ∧ length proc.(ppmp) = PMP_CNT.
+
+Definition ptable_wf (ptbl : list proc_t) : Prop := Forall proc_wf ptbl.
+
 Definition ptable_t := list proc_t.
 
 Definition ptable_get (p : nat) (ptable : ptable_t) : option proc_t :=

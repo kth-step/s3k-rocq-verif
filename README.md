@@ -49,6 +49,7 @@ The verification work is structured as follows:
  ├── ProcAbs.v           # Abstraction of process control blocks
  ├── SchedAbs.v          # Abstraction of the schedule
  ├── KernelAbs.v         # Abstraction of the kernel state (kabs)
+ ├── KernelInv.v         # Invariant of the kernel state (kinv)
  └── MonRefine.v         # Refinement of monitor operations
 ```
 

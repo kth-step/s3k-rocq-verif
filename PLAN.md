@@ -185,7 +185,8 @@ As `wkernel_wf = kernel_wf (abs ks) ∧ wkernel_repr_wf ks` in HOL4:
   `ExecSem`. Refinement proofs only assume it; its preservation by each
   `exec_*` is a property of the spec alone, independent of Barocq.
 
-The current `cap_wf` (`CapAbs.v`) mixes the two and is split accordingly.
+`cap_wf` (`CapAbs.v`) is no longer an invariant of its own: it collects the
+facts about a concrete table that the proofs use, derived from the two parts.
 
 ### Robustness to source changes
 
@@ -216,7 +217,13 @@ The current `cap_wf` (`CapAbs.v`) mixes the two and is split accordingly.
    parameters with the Barocq constants (decision 3), and a lemma that the
    Barocq values satisfy the axioms of `ExecSem/config.v`. The timing
    parameters are left unlinked until step 11.
-5. **Invariant.** `repr_wf`; port `kernel_wf` to `ExecSem`.
+5. **Invariant** (done). `kernel_wf` and its parts ported from HOL4 into
+   `ExecSem` (`cap.v`, `proc.v`, `sched.v`, `kernel.v`). `KernelInv.v`:
+   `repr_wf` and `kinv kb := repr_wf kb ∧ kernel_wf (kabs kb)`. The facts
+   about concrete tables that the proofs use (`cap_wf`) are derived from them
+   (`cap_wf_of_ctable_wf`, `kinv_mon_wf`); that a child in range is non-empty,
+   needed in step 8 for the `None` branches of revoke, also follows from
+   `ctable_wf`.
 6. **Combinators** (§ Combinators).
 7. **Helper specifications** (§ Helper specifications).
 8. **Uniform lemma shape and specification database.** Change the per-operation

@@ -1,4 +1,4 @@
-From stdpp Require Import prelude.
+From stdpp Require Import prelude propset.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
@@ -9,14 +9,17 @@ From S3K.Verif Require Import Wp Abs.
 Concrete capabilities of every kind (monitor, time slice, memory) share a
 header (owner, free extent, size) and differ in their data. A [CapRepr]
 instance tells how to read the header and the abstract data off a concrete
-capability record; abstraction, invariant and commuting lemmas are then
-generic. *)
+capability record, and which record is the empty slot; abstraction,
+invariant and commuting lemmas are then generic. *)
 
 Class CapRepr (B A : Type) := {
   cr_owner : B -> int64;
   cr_free : B -> int64;
   cr_size : B -> int64;
   cr_data : B -> A;
+  (* The empty slot: all fields zero, as [wmon_cap_zero] etc. of HOL4 *)
+  cr_zero : B;
+  cr_zero_owner : cr_owner cr_zero = Int64.zero;
 }.
 
 Section CapAbs.
@@ -35,7 +38,15 @@ Definition cap_abs (b : B) : option (cap_t A) :=
 
 Definition cap_table_abs (t : list B) : cap_table_t A := array_abs cap_abs t.
 
-(** ** Invariant *)
+(** ** Invariant
+
+[cap_wf] collects the facts about a concrete table that the refinement proofs
+use. It follows from the well-formedness of the abstract table
+([ctable_wf]) and [cap_repr_wf], which says what the abstraction forgets: an
+empty slot (no free extent) is the zero record ([cap_wf_of_ctable_wf] below). *)
+
+Definition cap_repr_wf (t : list B) : Prop :=
+  Forall (fun b => cr_free b = Int64.zero -> b = cr_zero) t.
 
 Record cap_wf (sz : int64) (t : list B) : Prop := {
   cap_wf_len : length t = w2n sz;
@@ -158,5 +169,38 @@ Proof. apply array_abs_length. Qed.
 Lemma cap_table_abs_insert t i b :
   cap_table_abs (<[ i := b ]> t) = <[ i := cap_abs b ]> (cap_table_abs t).
 Proof. apply array_abs_insert. Qed.
+
+(** ** Invariant from well-formedness *)
+
+Lemma cap_wf_of_ctable_wf sz t :
+  ctable_wf (cap_table_abs t) (w2n sz) -> cap_repr_wf t -> cap_wf sz t.
+Proof.
+  intros (Hfree & _ & Hsize & Hidx & _ & Hsub & _) Hrepr.
+  (* a non-empty slot, its range of indices *)
+  assert (Hget : forall i b, t !! i = Some b -> cr_free b <> Int64.zero ->
+    cap_get (cap_table_abs t) i = Some (Some {| cowner := id_abs (cr_owner b);
+      cfree := w2n (cr_free b); csize := w2n (cr_size b); cdata := cr_data b |})).
+  { intros i b Hb Hnz. rewrite cap_get_abs, Hb. cbn. by rewrite cap_abs_nonempty. }
+  assert (Hrange : forall i b j, t !! i = Some b -> cr_free b <> Int64.zero ->
+    j ∈ cap_range (cap_table_abs t) i <-> i <= j /\ j < i + w2n (cr_size b)).
+  { intros i b j Hb Hnz. unfold cap_range. rewrite (Hget _ _ Hb Hnz). by rewrite elem_of_PropSet. }
+  rewrite cap_table_abs_size in Hsize, Hidx.
+  split.
+  - done.
+  - intros i b Hb Hz. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz). apply cr_zero_owner.
+  - intros i b Hb. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
+    + rewrite Hz. unfold w2n. rewrite Int64.unsigned_zero. cbn. lia.
+    + specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree. lia.
+  - (* the last index of the range is in the table *)
+    intros i b Hb Hnz. specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree.
+    specialize (Hidx i (i + w2n (cr_size b) - 1)). rewrite (Hrange _ _ _ Hb Hnz) in Hidx. lia.
+  - (* the range of the child [j] is within the range of its parent [i] *)
+    intros i b bj Hb Hnz Hlt Hbj Hnzj.
+    pose proof (Hfree _ _ (Hget _ _ Hbj Hnzj)) as Hfj. cbn in Hfj.
+    set (j := i + w2n (cr_free b)) in *.
+    assert (Hj : j ∈ cap_range (cap_table_abs t) i) by (rewrite (Hrange _ _ _ Hb Hnz); lia).
+    specialize (Hsub _ _ Hj (j + w2n (cr_size bj) - 1)).
+    rewrite (Hrange _ _ _ Hbj Hnzj), (Hrange _ _ _ Hb Hnz) in Hsub. lia.
+Qed.
 
 End CapAbs.

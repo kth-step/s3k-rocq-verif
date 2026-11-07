@@ -29,6 +29,9 @@ Definition perm_abs (rwx : int) : gset perm_t := rwx_decode (Byte.repr (Int.unsi
                   msize := w2n b.(types_mem_t_size);
                   mslot := pmp_slot_abs b.(types_mem_t_slot);
                   mperm := perm_abs b.(types_mem_t_rwx) |};
+  cr_zero := mk_Types_mem_t Int64.zero Int64.zero Int64.zero Int.zero Int.zero
+               Int64.zero Int64.zero;
+  cr_zero_owner := eq_refl;
 |}.
 
 Notation mem_abs := (@cap_abs Types_mem_t mem_t mem_repr).
