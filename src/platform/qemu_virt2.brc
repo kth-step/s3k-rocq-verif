@@ -1,0 +1,5 @@
+module Platform
+
+defn num_harts : u64 = 2ul
+defn rtchz : u64 = 10000000ul
+defn num_mem_caps : u64 = 2ul

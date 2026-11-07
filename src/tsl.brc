@@ -29,7 +29,9 @@ defn delete(ks: kstate, owner: pid_t, i: index_t) : kstate =
   else
     ks.errcode <- Error::invalid_access
 
-defn derive(ks: kstate, owner: pid_t, i: index_t, target: pid_t, csize: fuel_t, size: time_slot_t) : kstate =
+(* Derives a child of capability i, owned by owner, taking the last size
+   free time slots. Returns its index. *)
+defn derive(ks: kstate, owner: pid_t, i: index_t, csize: fuel_t, size: time_slot_t) : kstate =
   if valid_access(ks, owner, i) then
     let tsl_table = ks.tsl_table in
     let cap_i = tsl_table[i] in
@@ -48,7 +50,7 @@ defn derive(ks: kstate, owner: pid_t, i: index_t, target: pid_t, csize: fuel_t, 
       let j = i + cap_i.cfree in
       let j_base = i_base + i_free in
       let cap_j = { tsl_table[j] with
-        owner <- target,
+        owner <- i_owner,
         cfree <- csize,
         csize <- csize,
         hart <- hart,
@@ -59,7 +61,7 @@ defn derive(ks: kstate, owner: pid_t, i: index_t, target: pid_t, csize: fuel_t, 
       let tsl_table = tsl_table[j] <- cap_j in
       (* TODO semantic change, no longer moving current slot forward. *)
       let sched = Sched::set(Sched::set(ks.sched, hart, i_base, i_owner, i_free),
-                             hart, j_base, target, size) in
+                             hart, j_base, i_owner, size) in
       { ks with
         tsl_table <- tsl_table,
         sched <- sched,
@@ -102,6 +104,7 @@ defn revoke_once(ks: kstate, i: index_t) : kstate =
       free <- i_free, } in
     let errcode = cap_i.csize - cap_i.cfree in
     let tsl_table = tsl_table[i] <- cap_i in
+    (* delete j *)
     let tsl_table = tsl_table[j] <- { tsl_table[j] with
       owner <- 0ul,
       cfree <- 0ul, } in
@@ -123,3 +126,22 @@ defn revoke(ks: kstate, owner: pid_t, i: index_t) : kstate =
     revoke_once(ks, i)
   else
     ks.errcode <- Error::invalid_access
+
+(* Introspection of entry j, authorised by capability i: i <= j < i + csize. *)
+defn introspect_check(ks: kstate, owner: pid_t, i: index_t, j: index_t) : i64 =
+  if !valid_access(ks, owner, i) then
+    Error::invalid_access
+  else if j < i || j >= i + ks.tsl_table[i].csize || j >= Config::tsl_table_size then
+    Error::invalid_access
+  else
+    Error::success
+
+(* Header and hart of entry j *)
+defn introspect_raw0(ks: kstate, j: index_t) : word_t =
+  let cap = ks.tsl_table[j] in
+  cap_header_pack(cap.owner, cap.cfree, cap.csize) | (cap.hart << 48UL)
+
+(* Time slots of entry j *)
+defn introspect_raw1(ks: kstate, j: index_t) : word_t =
+  let cap = ks.tsl_table[j] in
+  cap.base | (cap.free << 16UL) | (cap.size << 32UL)

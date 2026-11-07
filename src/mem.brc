@@ -1,0 +1,210 @@
+module Mem
+
+import Types
+
+(* Memory capabilities, following wexec_mem_* of the executable semantics. *)
+
+defn valid_access(ks: kstate, owner: pid_t, i: index_t) : bool =
+  if i < Config::mem_table_size then
+    ks.mem_table[i].owner == owner
+  else
+    false
+
+(* Permissions are the low three bits (read, write, execute). *)
+@static
+defn perm_subset(perm: u64, parent: mem_perm_t) : bool =
+  (perm & (parent as u64)) == perm
+
+(* Write and execute permissions require read permission. *)
+@static
+defn perm_valid(perm: u64) : bool =
+  (perm & 6UL) == 0UL || (perm & 1UL) == 1UL
+
+(* NAPOT decoding of a PMP address register *)
+defn napot_decode_base(addr: pmp_addr_t) : u64 =
+  let next = addr + 1UL in
+  let base = next & addr in
+  base << 2UL
+
+defn napot_decode_size(addr: pmp_addr_t) : u64 =
+  let next = addr + 1UL in
+  let mask = next ^ addr in
+  let size = mask + 1UL in
+  size << 2UL
+
+(* Clears the (one-based) PMP slot `slot` of process `owner`, if any. *)
+@static
+defn clear_slot(ks: kstate, owner: pid_t, slot: pmp_slot_t) : kstate =
+  if owner != invalid_pid && slot != 0u then
+    Proc::pmp_clear(ks, owner, (slot - 1u) as u64)
+  else
+    ks
+
+(* Transfers capability i to new_owner, removing it from its PMP slot. *)
+defn transfer(ks: kstate, owner: pid_t, i: index_t, new_owner: pid_t) : kstate =
+  if valid_access(ks, owner, i) then
+    let ks = clear_slot(ks, owner, ks.mem_table[i].slot) in
+    let mem_table = ks.mem_table in
+    let cap = { mem_table[i] with
+      slot <- 0u,
+      owner <- new_owner,
+    } in
+    let mem_table = mem_table[i] <- cap in
+    let ks = ks.mem_table <- mem_table in
+    ks.errcode <- Error::success
+  else
+    ks.errcode <- Error::invalid_access
+
+(* The child region [base, base + size) must lie in the parent region and
+   end strictly before the parent's end. *)
+@static
+defn derivable(parent: mem_t, csize: fuel_t, base: mem_addr_t, size: mem_addr_t, perm: u64) : bool =
+  let pend = parent.base + parent.size in
+  let cend = base + size in
+  cend >= base &&
+  csize != 0ul &&
+  csize < parent.cfree &&
+  size != 0UL &&
+  base >= parent.base &&
+  cend < pend &&
+  perm_subset(perm, parent.rwx)
+
+(* Derives a child of capability i, owned by owner. Returns its index. *)
+defn derive(ks: kstate, owner: pid_t, i: index_t, csize: fuel_t, base: mem_addr_t, size: mem_addr_t, perm: u64) : kstate =
+  if valid_access(ks, owner, i) then
+    let mem_table = ks.mem_table in
+    let cap_i = mem_table[i] in
+    if !derivable(cap_i, csize, base, size, perm) then
+      ks.errcode <- Error::invalid_argument
+    else
+      let cap_i = cap_i.cfree <- cap_i.cfree - csize in
+      let j = i + cap_i.cfree in
+      let i_owner = cap_i.owner in
+      let mem_table = mem_table[i] <- cap_i in
+      let cap_j = { mem_table[j] with
+        owner <- i_owner,
+        cfree <- csize,
+        csize <- csize,
+        slot <- 0u,
+        rwx <- perm as mem_perm_t,
+        base <- base,
+        size <- size,
+      } in
+      let mem_table = mem_table[j] <- cap_j in
+      let ks = ks.mem_table <- mem_table in
+      ks.errcode <- j as i64
+  else
+    ks.errcode <- Error::invalid_access
+
+(* Revokes the most recently derived child of capability i, clearing its PMP
+   slot if set. Returns the number of children left to revoke. *)
+defn revoke_once(ks: kstate, i: index_t) : kstate =
+  let mem_table = ks.mem_table in
+  if mem_table[i].cfree < mem_table[i].csize then
+    let j = i + mem_table[i].cfree in
+    let j_cfree = mem_table[j].cfree in
+    let j_owner = mem_table[j].owner in
+    let j_slot = mem_table[j].slot in
+    (* update i *)
+    let cap_i = mem_table[i] in
+    let cap_i = cap_i.cfree <- cap_i.cfree + j_cfree in
+    let errcode = cap_i.csize - cap_i.cfree in
+    let mem_table = mem_table[i] <- cap_i in
+    (* delete j *)
+    let mem_table = mem_table[j] <- { mem_table[j] with
+      owner <- 0ul,
+      cfree <- 0ul, } in
+    let ks = { ks with
+      mem_table <- mem_table,
+      errcode <- errcode as i64, } in
+    clear_slot(ks, j_owner, j_slot)
+  else
+    ks.errcode <- Error::success
+
+defn revoke(ks: kstate, owner: pid_t, i: index_t) : kstate =
+  if valid_access(ks, owner, i) then
+    revoke_once(ks, i)
+  else
+    ks.errcode <- Error::invalid_access
+
+(* Releases ownership of capability i and clears its PMP slot. The slot
+   field is kept, as in the executable semantics. *)
+defn delete(ks: kstate, owner: pid_t, i: index_t) : kstate =
+  if valid_access(ks, owner, i) then
+    let ks = clear_slot(ks, owner, ks.mem_table[i].slot) in
+    let mem_table = ks.mem_table in
+    let cap = mem_table[i].owner <- 0ul in
+    let mem_table = mem_table[i] <- cap in
+    let ks = ks.mem_table <- mem_table in
+    ks.errcode <- Error::success
+  else
+    ks.errcode <- Error::invalid_access
+
+(* PMP configuration word of the syscall ABI: permissions in bits 63-56 and
+   the NAPOT address in bits 55-0. *)
+defn pmpconf_byte(raw: u64) : u64 =
+  let perm = (raw >> 56UL) & 7UL in
+  pmp_MODE_NAPOT | perm
+
+defn pmpconf_addr(raw: u64) : pmp_addr_t =
+  (raw << 8UL) >> 8UL
+
+(* Whether capability cap can be enabled with PMP configuration raw. *)
+@static
+defn valid_pmpconf(cap: mem_t, raw: u64) : bool =
+  let perm = pmpconf_byte(raw) & 7UL in
+  let addr = pmpconf_addr(raw) in
+  let base = napot_decode_base(addr) in
+  let top = base + napot_decode_size(addr) in
+  cap.base <= base &&
+  base <= top &&
+  top <= cap.base + cap.size &&
+  perm_subset(perm, cap.rwx) &&
+  perm_valid(perm)
+
+(* Sets the PMP slot of capability i, owned by owner. reg 0 removes the
+   capability from its slot; reg in 1..Config::max_pmp_slot selects hardware
+   slot reg - 1 (larger values are rejected by the callers). *)
+defn pmp_set(ks: kstate, owner: pid_t, i: index_t, reg: u64, raw: u64) : kstate =
+  if !valid_access(ks, owner, i) then
+    ks.errcode <- Error::invalid_access
+  else if reg == 0UL then
+    let ks = clear_slot(ks, owner, ks.mem_table[i].slot) in
+    let mem_table = ks.mem_table in
+    let cap = mem_table[i].slot <- 0u in
+    let mem_table = mem_table[i] <- cap in
+    let ks = ks.mem_table <- mem_table in
+    ks.errcode <- Error::success
+  else if ks.mem_table[i].slot != 0u then
+    ks.errcode <- Error::invalid_state
+  else if Proc::pmp_is_set(ks, owner, reg - 1UL) then
+    ks.errcode <- Error::invalid_state
+  else if !valid_pmpconf(ks.mem_table[i], raw) then
+    ks.errcode <- Error::invalid_argument
+  else
+    let ks = Proc::pmp_set(ks, owner, reg - 1UL, pmpconf_byte(raw), pmpconf_addr(raw)) in
+    let mem_table = ks.mem_table in
+    let cap = mem_table[i].slot <- reg as pmp_slot_t in
+    let mem_table = mem_table[i] <- cap in
+    let ks = ks.mem_table <- mem_table in
+    ks.errcode <- Error::success
+
+(* Introspection of entry j, authorised by capability i: i <= j < i + csize. *)
+defn introspect_check(ks: kstate, owner: pid_t, i: index_t, j: index_t) : i64 =
+  if !valid_access(ks, owner, i) then
+    Error::invalid_access
+  else if j < i || j >= i + ks.mem_table[i].csize || j >= Config::mem_table_size then
+    Error::invalid_access
+  else
+    Error::success
+
+(* Header and permissions of entry j *)
+defn introspect_raw(ks: kstate, j: index_t) : word_t =
+  let cap = ks.mem_table[j] in
+  cap_header_pack(cap.owner, cap.cfree, cap.csize) | ((cap.rwx as u64) << 48UL)
+
+defn introspect_base(ks: kstate, j: index_t) : mem_addr_t =
+  ks.mem_table[j].base
+
+defn introspect_size(ks: kstate, j: index_t) : mem_addr_t =
+  ks.mem_table[j].size

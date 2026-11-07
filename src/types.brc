@@ -17,25 +17,15 @@ type time_slot_t = u64
 type pmp_slot_t = u32
 type pmp_addr_t = word_t
 type mem_perm_t = u32
-type mem_addr_t = u32
+type mem_addr_t = u64
 
-(* ipc modes and flags *)
-type ipc_mode_t = u32
-type ipc_flag_t = u32
+(* Memory permissions *)
+defn mem_PERM_NONE : mem_perm_t = 0x0u
+defn mem_PERM_R : mem_perm_t = 0x1u
+defn mem_PERM_RWX : mem_perm_t = 0x7u
 
-defn ipc_MODE_NONE : ipc_mode_t = 0u
-defn ipc_MODE_USYNC : ipc_mode_t = 1u
-defn ipc_MODE_BSYNC : ipc_mode_t = 2u
-defn ipc_MODE_ASYNC : ipc_mode_t = 3u
-defn ipc_MODE_MASK : ipc_mode_t = 0x3u
-defn ipc_MODE_REVOKE : ipc_mode_t = 0x4u
-
-defn ipc_FLAG_YIELD : ipc_flag_t = 1u
-defn ipc_FLAG_TSL : ipc_flag_t = 2u
-defn ipc_FLAG_MEM : ipc_flag_t = 4u
-defn ipc_FLAG_MON : ipc_flag_t = 8u
-defn ipc_FLAG_IPC : ipc_flag_t = 16u
-defn ipc_FLAG_MASK : ipc_flag_t = 0x1Fu
+(* PMP configuration mode *)
+defn pmp_MODE_NAPOT : u64 = 0x18UL
 
 (* Process control block types *)
 
@@ -48,20 +38,13 @@ defn ipc_FLAG_MASK : ipc_flag_t = 0x1Fu
   tpc: word_t, tsp: word_t, epc: word_t, esp: word_t,
 }*)
 
+(* Saved registers, in the order of the executable semantics (reg_t) *)
 enum reg_t {
   Reg_pc,
   Reg_ra,
   Reg_sp,
   Reg_gp,
   Reg_tp,
-  Reg_a0,
-  Reg_a1,
-  Reg_a2,
-  Reg_a3, 
-  Reg_a4,
-  Reg_a5,
-  Reg_a6,
-  Reg_a7,
   Reg_t0,
   Reg_t1,
   Reg_t2,
@@ -69,6 +52,14 @@ enum reg_t {
   Reg_t4,
   Reg_t5,
   Reg_t6,
+  Reg_a0,
+  Reg_a1,
+  Reg_a2,
+  Reg_a3,
+  Reg_a4,
+  Reg_a5,
+  Reg_a6,
+  Reg_a7,
   Reg_s0,
   Reg_s1,
   Reg_s2,
@@ -83,14 +74,6 @@ enum reg_t {
   Reg_s11,
 }
 
-enum capty_t {
-  Capty_NONE,
-  Capty_MEM,
-  Capty_TSL,
-  Capty_MON,
-  Capty_IPC,
-  Capty_INVALID,
-}
 
 record pmp_t {
   addr: #[pmp_addr_t; 8ul],
@@ -107,7 +90,6 @@ record proc_t {
   regs: #[word_t; 32ul],
   pmp: #pmp_t,
   trap: #trap_t,
-  timeout: u64,
   pid: pid_t,
 }
 
@@ -140,16 +122,6 @@ record mon_t {
   pid : pid_t,
 }
 
-record ipc_t {
-  owner : pid_t,
-  cfree : fuel_t,
-  csize : fuel_t,
-  mode : ipc_mode_t,
-  flag : ipc_flag_t,
-  sink : index_t,
-  source : index_t,
-  opt : u32,
-}
 
 (* Scheduler frame *)
 
@@ -167,8 +139,16 @@ record kstate {
   sched: #[#[#frame_t; Config::max_time_slot]; Platform::num_harts],
   tsl_table: #[#tsl_t; Config::tsl_table_size],
   mon_table: #[#mon_t; Config::mon_table_size],
-  ipc_table: #[#ipc_t; Config::ipc_table_size],
-  message: #[word_t; 2ul],
+  mem_table: #[#mem_t; Config::mem_table_size],
+  (* Timeout (time slot) chosen by the last call to Sched::sched *)
+  sched_timeout: u64,
   active_pid: pid_t,
+  (* Whether the PMP configuration of the next process must be reloaded *)
+  reload: bool,
   errcode: i64,
 }
+
+(* Packs the header of a capability (owner, free and total extent) for
+   introspection, in the layout of the executable semantics. *)
+defn cap_header_pack(owner: pid_t, cfree: fuel_t, csize: fuel_t) : word_t =
+  owner | (cfree << 16UL) | (csize << 32UL)

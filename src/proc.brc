@@ -16,17 +16,19 @@ defn set_reg(ks: kstate, pid: pid_t, regid: reg_t, value: word_t) : kstate =
 defn get_reg(ks: kstate, pid: pid_t, regid: reg_t) : word_t =
   ks.procs[pid - 1ul].regs[regid as u64]
 
-@always_inline
-defn set_timeout(ks: kstate, pid: pid_t, timeout: u64) : kstate =
+(* Register access by numeric index, in the order of reg_t.
+   The caller must check that reg < Config::num_regs. *)
+defn set_reg_idx(ks: kstate, pid: pid_t, reg: u64, value: word_t) : kstate =
   let pid = pid - 1ul in
   let procs = ks.procs in
-  let proc = procs[pid].timeout <- timeout in
+  let proc = procs[pid] in
+  let regs = proc.regs[reg] <- value in
+  let proc = proc.regs <- regs in
   let procs = procs[pid] <- proc in
   ks.procs <- procs
 
-@always_inline
-defn get_timeout(ks: kstate, pid: pid_t) : u64 =
-  ks.procs[pid - 1ul].timeout
+defn get_reg_idx(ks: kstate, pid: pid_t, reg: u64) : word_t =
+  ks.procs[pid - 1ul].regs[reg]
 
 defn get_state(ks: kstate, pid: pid_t) : word_t =
   ks.procs[pid - 1ul].state
@@ -39,28 +41,116 @@ defn set_state(ks: kstate, pid: pid_t, state: word_t) : kstate =
   ks.procs <- procs
 
 
+(* Process state flags, as in the executable semantics: bit 0 means busy
+   (acquired by a hart) and bit 1 means suspended. *)
 defn proc_STATE_READY : word_t = 0UL
 defn proc_STATE_ACQUIRED : word_t = 1UL
-defn proc_STATE_BLOCKED : word_t = 2UL
-defn proc_STATE_SUSPENDED : word_t = 4UL
+defn proc_STATE_SUSPENDED : word_t = 2UL
 
-defn ipc_can_acquire(ks: kstate, pid: pid_t, i: index_t) : bool =
-  get_state(ks, pid) == (proc_STATE_BLOCKED | i << 4UL)
+defn is_busy(ks: kstate, pid: pid_t) : bool =
+  (get_state(ks, pid) & proc_STATE_ACQUIRED) != 0UL
 
-defn ipc_acquire(ks: kstate, pid: pid_t) : kstate =
-  set_state(ks, pid, proc_STATE_ACQUIRED)    
+defn is_suspended(ks: kstate, pid: pid_t) : bool =
+  (get_state(ks, pid) & proc_STATE_SUSPENDED) != 0UL
 
-(*defn ipc_can_block(ks: kstate, pid: pid_t) : bool =
-  get_state(ks, pid) == proc_STATE_ACQUIRED*)
+(* A process can be acquired if it is neither busy nor suspended. *)
+defn can_acquire(ks: kstate, pid: pid_t) : bool =
+  let flags = proc_STATE_ACQUIRED | proc_STATE_SUSPENDED in
+  (get_state(ks, pid) & flags) == 0UL
 
-(* TODO is it safe to just set_state *)
-defn ipc_block(ks: kstate, pid: pid_t, i: index_t) : kstate =
-  if get_state(ks, pid) != proc_STATE_ACQUIRED then
-    ks
-  else
-    set_state(ks, pid, proc_STATE_BLOCKED | proc_STATE_ACQUIRED | i << 4UL)
-
-defn release(ks: kstate, pid: pid_t) : kstate =
+(* Sets the busy flag, preserving the other flags. *)
+defn acquire(ks: kstate, pid: pid_t) : kstate =
   let state = get_state(ks, pid) in
-  set_state(ks, pid, state & ~proc_STATE_ACQUIRED)
+  set_state(ks, pid, state | proc_STATE_ACQUIRED)
 
+(* Sets or clears the suspended flag, preserving the other flags. *)
+defn suspend_set(ks: kstate, pid: pid_t, suspend: bool) : kstate =
+  let state = get_state(ks, pid) & ~proc_STATE_SUSPENDED in
+  if suspend then
+    set_state(ks, pid, state | proc_STATE_SUSPENDED)
+  else
+    set_state(ks, pid, state)
+
+(* PMP configuration. Slot `slot` (zero-based) uses byte `slot` of the cfg
+   word and entry `slot` of the address array. The caller must check that
+   slot < Config::max_pmp_slot. *)
+
+@static
+defn pmp_cfg_shift(slot: u64) : u64 =
+  slot << 3UL
+
+(* Sets PMP entry slot to configuration byte conf and address addr. *)
+defn pmp_set(ks: kstate, pid: pid_t, slot: u64, conf: u64, addr: pmp_addr_t) : kstate =
+  let pid = pid - 1ul in
+  let procs = ks.procs in
+  let proc = procs[pid] in
+  let pmp = proc.pmp in
+  let shift = pmp_cfg_shift(slot) in
+  let byte = conf & 0xFFUL in
+  let kept = pmp.cfg & ~(0xFFUL << shift) in
+  let cfg = kept | (byte << shift) in
+  let addrs = pmp.addr[slot] <- addr in
+  let pmp = pmp.addr <- addrs in
+  let pmp = pmp.cfg <- cfg in
+  let proc = proc.pmp <- pmp in
+  let procs = procs[pid] <- proc in
+  ks.procs <- procs
+
+defn pmp_clear(ks: kstate, pid: pid_t, slot: u64) : kstate =
+  let pid = pid - 1ul in
+  let procs = ks.procs in
+  let proc = procs[pid] in
+  let pmp = proc.pmp in
+  let cfg = pmp.cfg & ~(0xFFUL << pmp_cfg_shift(slot)) in
+  let addrs = pmp.addr[slot] <- 0UL in
+  let pmp = pmp.addr <- addrs in
+  let pmp = pmp.cfg <- cfg in
+  let proc = proc.pmp <- pmp in
+  let procs = procs[pid] <- proc in
+  ks.procs <- procs
+
+(* A PMP entry is present iff its configuration byte is non-zero. *)
+defn pmp_is_set(ks: kstate, pid: pid_t, slot: u64) : bool =
+  ((ks.procs[pid - 1ul].pmp.cfg >> pmp_cfg_shift(slot)) & 0xFFUL) != 0UL
+
+(* Virtual registers (trap and exception state) *)
+
+defn vreg_TPC : u64 = 0UL
+defn vreg_TSP : u64 = 1UL
+defn vreg_ECAUSE : u64 = 2UL
+defn vreg_EVAL : u64 = 3UL
+defn vreg_EPC : u64 = 4UL
+defn vreg_ESP : u64 = 5UL
+
+defn valid_vreg(vreg: u64) : bool =
+  vreg <= vreg_ESP
+
+(* Returns 0 for an invalid virtual register. *)
+defn get_vreg(ks: kstate, pid: pid_t, vreg: u64) : word_t =
+  let trap = ks.procs[pid - 1ul].trap in
+  if vreg == vreg_TPC then trap.tpc
+  else if vreg == vreg_TSP then trap.tsp
+  else if vreg == vreg_ECAUSE then trap.ecause
+  else if vreg == vreg_EVAL then trap.eval
+  else if vreg == vreg_EPC then trap.epc
+  else if vreg == vreg_ESP then trap.esp
+  else 0UL
+
+(* Leaves the state unchanged for an invalid virtual register. *)
+defn set_vreg(ks: kstate, pid: pid_t, vreg: u64, value: word_t) : kstate =
+  let pid = pid - 1ul in
+  let procs = ks.procs in
+  let proc = procs[pid] in
+  let trap = proc.trap in
+  let trap =
+    if vreg == vreg_TPC then trap.tpc <- value
+    else if vreg == vreg_TSP then trap.tsp <- value
+    else if vreg == vreg_ECAUSE then trap.ecause <- value
+    else if vreg == vreg_EVAL then trap.eval <- value
+    else if vreg == vreg_EPC then trap.epc <- value
+    else if vreg == vreg_ESP then trap.esp <- value
+    else trap
+  in
+  let proc = proc.trap <- trap in
+  let procs = procs[pid] <- proc in
+  ks.procs <- procs
