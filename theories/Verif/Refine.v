@@ -1,9 +1,10 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
+From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
-From S3K.ExecSem Require Import util cap kernel.
+From S3K.ExecSem Require Import util config cap kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp WpTactics Abs CapAbs CapTactics KernelAbs KernelInv.
+From S3K.Verif Require Import Wp WpTactics Abs CapAbs CapTactics MemAbs KernelAbs KernelInv.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -56,6 +57,38 @@ Ltac repr_initial_table :=
           | exact (repr_wf_mon_cap _ H) | exact (repr_wf_mem_cap _ H) ]
   end.
 
+(** A memory capability inserted has the fields of one looked up (whose
+invariant is recorded), or new ones that the side condition solver bounds; a
+slot set to none is zero. *)
+Lemma slot_unsigned_repr_0 : Z.to_nat (Int.unsigned (Int.repr 0)) = 0.
+Proof. done. Qed.
+
+(** Record the invariant [mem_cap_repr_wf] of every memory capability looked
+up in a state with [repr_wf], once. *)
+Ltac mem_cap_facts :=
+  repeat match goal with
+  | Hr : repr_wf ?k, Hv : types_kstate_mem_table ?k !! _ = Some ?v |- _ =>
+    lazymatch goal with
+    | _ : Z.to_nat (Int.unsigned v.(types_mem_t_slot)) <= PMP_CNT |- _ => fail
+    | _ => destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ Hr) Hv) as (? & ? & ?)
+    end
+  end.
+
+(* The lemmas are applied only to goals of their syntactic shape: [apply]
+   on another bound, e.g. [_ <= MEM_ADDR_LIMIT], would unify [PMP_CNT] with
+   [MEM_ADDR_LIMIT = 2 ^ 56] and compute the unary [nat], which never ends. *)
+Ltac repr_mem_slot :=
+  unfold mem_cap_repr_wf; cap_fields_goal;
+  mem_cap_facts;
+  split_and!;
+  first [ assumption
+        | lazymatch goal with
+          | |- Z.to_nat (Int.unsigned (Int.repr 0)) <= _ => rewrite slot_unsigned_repr_0; lia
+          | |- Z.to_nat (Int.unsigned (U32.of_u64 _)) <= _ => apply slot_of_u64_bound; assumption
+          | |- Int.and (U32.of_u64 _) _ = _ => apply int_and_7_of_u64; assumption
+          end
+        | wp_side ].
+
 Ltac repr_table slot :=
   try unfold cap_repr_wf;
   repeat (apply Forall_insert; [| slot]);
@@ -67,11 +100,15 @@ Ltac repr_finish :=
                | apply repr_wf_set_sched
                | apply repr_wf_set_mon_table; [repr_table repr_slot_zero | repr_table repr_mon_slot |]
                | apply repr_wf_set_tsl_table; [repr_table repr_slot_zero |]
+               | apply repr_wf_set_mem_table; [repr_table repr_slot_zero | repr_table repr_mem_slot |]
                | eapply repr_wf_set_proc_same_pmp;
                  [ eassumption
                  | barocq_simpl "records" goal; reflexivity
                  | barocq_simpl "records" goal; reflexivity | ] ];
-  assumption.
+  (* the initial state, or one that a specification says keeps the invariant,
+     from a state reached the same way *)
+  first [ assumption
+        | match goal with H : repr_wf _ -> repr_wf _ |- _ => apply H; clear H; repr_finish end ].
 
 (** ** Final states
 

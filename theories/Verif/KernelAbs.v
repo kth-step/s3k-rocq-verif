@@ -75,12 +75,16 @@ Ltac kabs_field_eq :=
 
 (** An abstract state, the abstraction [kabs kb] updated at some fields, equals
 the abstraction of a concrete state, once the latter is rewritten into
-[kabs kb] updated at the same fields, field by field. *)
+[kabs kb] updated at the same fields, field by field. Updates of different
+fields commute (by computation), so the two sides may update them in different
+orders. *)
 Ltac kabs_eq :=
   barocq_simpl "abs" goal;
-  repeat lazymatch goal with
+  repeat match goal with
   | |- RecordSet.set ?p (fun _ => _) _ = RecordSet.set ?p (fun _ => _) _ =>
     apply set_ext; [kabs_field_eq |]
+  | |- RecordSet.set ?p _ _ = RecordSet.set ?q ?g (RecordSet.set ?p ?h ?r) =>
+    change (RecordSet.set q g (RecordSet.set p h r)) with (RecordSet.set p h (RecordSet.set q g r))
   end;
   reflexivity.
 

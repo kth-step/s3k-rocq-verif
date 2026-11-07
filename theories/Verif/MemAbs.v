@@ -71,6 +71,46 @@ Proof.
     rewrite decide_True by lia. rewrite decide_False by lia. done.
 Qed.
 
+(** The slot set by [Mem_pmp_set] (the argument [reg], one-based). *)
+Lemma pmp_slot_abs_of_u64 (reg : int64) :
+  0 < w2n reg <= PMP_CNT ->
+  pmp_slot_abs (U32.of_u64 reg) = Some (num2pmpreg_t (w2n reg - 1)).
+Proof.
+  intros Hreg. unfold pmp_slot_abs, U32.of_u64.
+  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; rep_lia).
+  change (Z.to_nat (Int64.unsigned reg)) with (w2n reg).
+  rewrite decide_False by lia. done.
+Qed.
+
+(** A slot within the PMP entries is none only if it is zero. *)
+Lemma pmp_slot_abs_None (s : int) :
+  Z.to_nat (Int.unsigned s) <= PMP_CNT -> pmp_slot_abs s = None -> s = Int.zero.
+Proof.
+  unfold pmp_slot_abs. intros Hs. case_decide as Hn; [|done]. intros _.
+  destruct Hn as [Hn|Hn]; [|lia]. pose proof (Int.unsigned_range s).
+  rewrite <- (Int.repr_unsigned s). change Int.zero with (Int.repr 0). f_equal. lia.
+Qed.
+
+(** The test of [Mem_pmp_set] on the slot of a capability. *)
+Lemma pmp_slot_abs_cmpu (s : int) :
+  Z.to_nat (Int.unsigned s) <= PMP_CNT ->
+  Int.cmpu Cne s (Int.repr 0) = bool_decide (is_Some (pmp_slot_abs s)).
+Proof.
+  intros Hs. unfold pmp_slot_abs. cbn. unfold Int.eq.
+  rewrite (Int.unsigned_repr 0) by rep_lia. pose proof (Int.unsigned_range s).
+  destruct (Coqlib.zeq (Int.unsigned s) 0) as [E|E]; cbn.
+  - rewrite E, decide_True by lia. rewrite bool_decide_eq_false_2; [done|]. by intros [? ?].
+  - rewrite decide_False by lia. rewrite bool_decide_eq_true_2; [done|]. by eexists.
+Qed.
+
+(** The slot set by [Mem_pmp_set] is a PMP entry. *)
+Lemma slot_of_u64_bound (reg : int64) :
+  w2n reg <= PMP_CNT -> Z.to_nat (Int.unsigned (U32.of_u64 reg)) <= PMP_CNT.
+Proof.
+  intros Hreg. unfold U32.of_u64.
+  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; rep_lia). done.
+Qed.
+
 (** The PMP entry of a slot, as [Mem_clear_slot] computes it. *)
 Lemma pmp_slot_abs_index (s : int) r :
   pmp_slot_abs s = Some r ->
@@ -126,6 +166,12 @@ Qed.
 Lemma perm_abs_of_u64 perm : perm_abs (U32.of_u64 perm) = rwx_decode (int64_to_byte perm).
 Proof. unfold perm_abs. by rewrite byte_of_u32_of_u64. Qed.
 
+(** Fields of capabilities set by the code, as the abstraction reads them. *)
+Lemma pmp_slot_abs_repr_0 : pmp_slot_abs (Int.repr 0) = None.
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" perm_abs_of_u64.
+Elpi Barocq.rewrite "records" pmp_slot_abs_repr_0.
+
 Lemma perm_cases (z : Z) : (0 <= z < 8)%Z ->
   z = 0%Z \/ z = 1%Z \/ z = 2%Z \/ z = 3%Z \/ z = 4%Z \/ z = 5%Z \/ z = 6%Z \/ z = 7%Z.
 Proof. lia. Qed.
@@ -140,6 +186,17 @@ Proof.
   destruct (perm_cases (Int64.unsigned perm)) as [E|[E|[E|[E|[E|[E|[E|E]]]]]]]; [lia|..];
   destruct (perm_cases (Int.unsigned parent)) as [F|[F|[F|[F|[F|[F|[F|F]]]]]]]; try lia;
   rewrite E, F; vm_compute; reflexivity.
+Qed.
+
+(** The stored permissions of a derived capability are three bits, as the
+argument is. *)
+Lemma int_and_7_of_u64 perm :
+  Int64.and perm (Int64.repr 7) = perm -> Int.and (U32.of_u64 perm) (Int.repr 7) = U32.of_u64 perm.
+Proof.
+  intros Hp. apply and_7_bound in Hp. pose proof (Int64.unsigned_range perm).
+  rewrite <- (Int64.repr_unsigned perm).
+  destruct (perm_cases (Int64.unsigned perm)) as [E|[E|[E|[E|[E|[E|[E|E]]]]]]]; [lia|..];
+  rewrite E; reflexivity.
 Qed.
 
 Lemma perm_valid_abs perm :

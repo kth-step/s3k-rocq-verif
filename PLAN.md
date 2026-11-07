@@ -288,7 +288,13 @@ facts about a concrete table that the proofs use, derived from the two parts.
    the facts about slots come from the invariant (`tsl_slot_facts`).
    Arithmetic on table- and slot-bounded words is exact by smallness
    (`small_word_facts`), without wrap reasoning. `TslRefine.v` takes about
-   85 s (the `ks_finish` in revoke takes 17 s). Remaining: memory.
+   85 s (the `ks_finish` in revoke takes 17 s).
+   Memory (`MemRefine.v`): delete, transfer, derive, revoke and PMP set
+   refined; revoke is split like time slices (`exec_mem_revoke_found`).
+   `Mem_clear_slot` gets the owner's process from the invariant
+   (`mem_slots_wf`), and PMP set gets the caller's (`kinv_mem_owner_proc`).
+   The checks of derive and PMP set are stated on the abstraction
+   (`Mem_derivable_abs`, `Mem_valid_pmpconf_abs`).
    Original description: Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,
    grant), time slice (with the schedule), memory (with the PMP), and the
    syscall wrappers of `Syscall`.
