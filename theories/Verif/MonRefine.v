@@ -53,7 +53,6 @@ Theorem mon_derive_refine kb oa ob ia ib csa csb :
   wp (Mon_derive kb ob ib csb) (Rks_err_opt (exec_mon_derive (kabs kb) oa ia csa)).
 Proof.
   intros Hwf Hob <- <-.
-  pose proof (cap_wf_len _ _ Hwf).
   unfold Mon_derive, exec_mon_derive.
   wp_apply (Mon_valid_access_spec _ _ _ ib Hwf Hob).
   all: cap_slot_facts Hwf; cap_repr_simpl; wp_run; cap_fields; abs_sync.
@@ -61,12 +60,6 @@ Proof.
   - (* the child is carved from the end of the parent's free extent *)
     rewrite decide_False by wp_side. rewrite decide_True by wp_side.
     rewrite <- Nat.add_sub_assoc by wp_side.
-    match goal with
-    | _ : types_kstate_mon_table kb !! w2n ib = Some ?v |- _ =>
-      assert (Int64.sub (types_mon_t_cfree v) csb <> Int64.zero)
-        by (apply sub_nonzero; wp_side)
-    end.
-    assert (csb <> Int64.zero) by (apply w2n_nonzero; wp_side).
     (* the child takes the owner word of its parent, the caller *)
     match goal with
     | H : cap_owner_get _ _ _ = Some _ |- _ =>
@@ -112,9 +105,7 @@ Lemma Mon_revoke_once_spec kb ib v c :
      (Rks_err_opt (exec_mon_revoke_found (kabs kb) (w2n ib) c)).
 Proof.
   intros Hwf Hv Hc.
-  pose proof (cap_wf_len _ _ Hwf).
   destruct (cap_abs_Some _ _ Hc) as [Hne Hceq].
-  pose proof (cap_wf_range _ _ Hwf _ _ Hv Hne).
   cap_repr_simpl.
   unfold Mon_revoke_once, exec_mon_revoke_found. subst c. cbn [cfree csize].
   wp_run.
@@ -124,10 +115,8 @@ Proof.
   rewrite decide_True by wp_side.
   destruct (mon_abs v0) as [cj|] eqn:Hc0; [|ks_finish].
   destruct (cap_abs_Some _ _ Hc0) as [Hne0 ->]. cbn [cfree].
+  (* the children of [v] fit in its extent *)
   pose proof (cap_wf_child _ _ Hwf _ _ _ Hv Hne ltac:(wp_side) Hv0 Hne0).
-  (* the merged free extent stays non-zero *)
-  assert (Int64.add (types_mon_t_cfree v) (types_mon_t_cfree v0) <> Int64.zero)
-    by (apply add_nonzero_l; [wp_side | done]).
   ks_finish.
 Qed.
 

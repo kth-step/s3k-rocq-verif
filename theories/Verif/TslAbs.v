@@ -23,6 +23,8 @@ As [wtsl_cap_abs] of HOL4: the hart and the slots are read as numbers. *)
   cr_zero := mk_Types_tsl_t Int64.zero Int64.zero Int64.zero Int64.zero Int64.zero
                Int64.zero Int64.zero;
   cr_zero_owner := eq_refl;
+  cr_zero_free := eq_refl;
+  cr_zero_size := eq_refl;
 |}.
 
 Notation tsl_abs := (@cap_abs Types_tsl_t tsl_t tsl_repr).

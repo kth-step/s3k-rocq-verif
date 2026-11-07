@@ -28,16 +28,6 @@ Ltac cap_fields := cap_repr_simpl; barocq_simpl "records".
 (** The same in the goal only, for side conditions. *)
 Ltac cap_fields_goal := cap_repr_simpl_goal; barocq_simpl "records" goal.
 
-(** Side conditions mention header projections, the specification's
-[int64_to_nat] (read as [w2n]), its configuration parameters (read as the
-implementation's constants, "config") and configured sizes (whose values are
-recorded under "words"). Set once, here: extend it by recording lemmas in
-[barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
-independent abstraction files compose. *)
-Ltac wp_side_hook ::=
-  cap_repr_simpl; barocq_simpl "records" goal;
-  change int64_to_nat with w2n in *; barocq_simpl "config"; barocq_simpl "words".
-
 (** ** Abstract side
 
 Rewrite the abstract side of a goal with what the concrete run established:
@@ -58,6 +48,47 @@ Ltac abs_sync :=
   rewrite ?fmap_Some_eq;
   cbn [fst snd cowner cfree csize cdata].
 
+(** ** Bounds
+
+The fields of the capabilities are bounded by the size of the table
+([cap_wf_range], [cap_wf_free_le]), which is small: sums of them do not
+overflow. [cap_bounds] records these bounds for every slot looked up in a
+table with an invariant in the context, and the size of the table. It is part
+of [wp_side_hook] (below), so that every side condition knows them. *)
+Ltac cap_bounds :=
+  repeat match goal with
+  | Hwf : cap_wf ?sz ?t, Hv : ?t !! ?i = Some ?v |- _ =>
+    lazymatch goal with
+    | _ : i + w2n (cr_size v) <= length t |- _ => fail
+    | _ => pose proof (cap_wf_range _ _ Hwf _ _ Hv); pose proof (cap_wf_free_le _ _ Hwf _ _ Hv)
+    end
+  end;
+  repeat match goal with
+  | Hwf : cap_wf ?sz ?t |- _ =>
+    lazymatch goal with
+    | _ : length t = w2n sz |- _ => fail
+    | _ => pose proof (cap_wf_len _ _ Hwf)
+    end
+  end.
+
+(** Side conditions mention header projections, the specification's
+[int64_to_nat] (read as [w2n]), its configuration parameters (read as the
+implementation's constants, "config") and configured sizes (whose values are
+recorded under "words"). Set once, here: extend it by recording lemmas in
+[barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
+independent abstraction files compose. *)
+Ltac wp_side_hook ::=
+  cap_bounds; cap_repr_simpl; barocq_simpl "records" goal;
+  change int64_to_nat with w2n in *; barocq_simpl "config"; barocq_simpl "words".
+
+(** A word computed from bounded fields is non-zero: its value is, and the
+computation does not wrap. *)
+Ltac word_nonzero :=
+  first [ done
+        | apply sub_nonzero; wp_side
+        | apply w2n_nonzero; wp_side
+        | apply add_nonzero_l; [wp_side | word_nonzero] ].
+
 (** ** Table equations
 
 [cap_table_eq fields] proves [abstract table = cap_table_abs concrete table]
@@ -65,17 +96,17 @@ when both sides are the same table updated at the same indices: concrete
 inserts are pushed through the abstraction, and each updated slot is rewritten
 with the slot lemma matching what changed (emptied, owner set, free extent
 set, or entirely overwritten). Side conditions of the slot lemmas are solved
-by [fields; done]. *)
+by [fields] and [word_nonzero]. *)
 Ltac cap_slot_step fields :=
   match goal with
   | |- context[cap_abs ?b'] =>
-    first [ rewrite (cap_abs_empty b') by (fields; done)
+    first [ rewrite (cap_abs_empty b') by (fields; word_nonzero)
           | match goal with
             | Hc : cap_abs ?b = Some _ |- _ =>
-              first [ rewrite (cap_abs_set_owner b b' _ Hc) by (fields; done)
-                    | rewrite (cap_abs_set_free b b' _ Hc) by (fields; done) ]
+              first [ rewrite (cap_abs_set_owner b b' _ Hc) by (fields; word_nonzero)
+                    | rewrite (cap_abs_set_free b b' _ Hc) by (fields; word_nonzero) ]
             end
-          | rewrite (cap_abs_nonempty b') by (fields; done) ]
+          | rewrite (cap_abs_nonempty b') by (fields; word_nonzero) ]
   end.
 
 Ltac cap_table_eq fields :=
@@ -100,7 +131,6 @@ Ltac cap_slot_facts Hwf :=
   | Hv : ?t !! ?i = Some ?v, Hc : cap_abs ?v = Some ?c |- _ =>
     is_var c;
     let Hne := fresh "Hne" in
-    destruct (cap_abs_Some _ _ Hc) as [Hne ->];
-    pose proof (cap_wf_range _ _ Hwf _ _ Hv Hne);
-    pose proof (cap_wf_free_le _ _ Hwf _ _ Hv)
-  end.
+    destruct (cap_abs_Some _ _ Hc) as [Hne ->]
+  end;
+  cap_bounds.

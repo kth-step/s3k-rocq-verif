@@ -36,7 +36,6 @@ Lemma cap_valid_access_spec (sz : int64) (t : list B) ob o i :
     else cap_owner_get (cap_table_abs t) o (w2n i) = None).
 Proof.
   intros Hwf Hob.
-  pose proof (cap_wf_len _ _ Hwf).
   wp_run.
   all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob).
   - (* in range *)
@@ -77,13 +76,13 @@ Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) o i
             else e = err_invalid_access
         end).
 Proof.
-  intros Hwf Hva. pose proof (cap_wf_len _ _ Hwf).
+  intros Hwf Hva.
   wp_apply Hva.
   - (* authorized: [Hpost0], [Hpost1] and [Hpost] are the slot, its abstraction
        and the authorization *)
     rewrite Hpost.
     destruct (cap_abs_Some _ _ Hpost1) as [Hne ->]. cbn [csize].
-    pose proof (cap_wf_range _ _ Hwf _ _ Hpost0 Hne).
+    cap_bounds.
     wp_run; idx_norm; rewrite Hpost0 in *; simplify_eq.
     + (* out of range *)
       rewrite decide_False; [done|].

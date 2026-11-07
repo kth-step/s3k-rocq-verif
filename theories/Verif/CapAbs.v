@@ -20,6 +20,8 @@ Class CapRepr (B A : Type) := {
   (* The empty slot: all fields zero, as [wmon_cap_zero] etc. of HOL4 *)
   cr_zero : B;
   cr_zero_owner : cr_owner cr_zero = Int64.zero;
+  cr_zero_free : cr_free cr_zero = Int64.zero;
+  cr_zero_size : cr_size cr_zero = Int64.zero;
 }.
 
 Section CapAbs.
@@ -54,8 +56,9 @@ Record cap_wf (sz : int64) (t : list B) : Prop := {
     cr_free b = Int64.zero -> cr_owner b = Int64.zero;
   (* The following follow from HOL's [ctable_wf] ([cap_get_bound] and nesting). *)
   cap_wf_free_le : forall i b, t !! i = Some b -> w2n (cr_free b) <= w2n (cr_size b);
-  cap_wf_range : forall i b, t !! i = Some b -> cr_free b <> Int64.zero ->
-    i + w2n (cr_size b) <= length t;
+  (* Every slot, empty or not, is within the table: the fields of a capability
+     are bounded by the size of the table, so that their sums do not overflow. *)
+  cap_wf_range : forall i b, t !! i = Some b -> i + w2n (cr_size b) <= length t;
   cap_wf_child : forall i b bj, t !! i = Some b -> cr_free b <> Int64.zero ->
     w2n (cr_free b) < w2n (cr_size b) ->
     t !! (i + w2n (cr_free b)) = Some bj -> cr_free bj <> Int64.zero ->
@@ -191,9 +194,12 @@ Proof.
   - intros i b Hb. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
     + rewrite Hz. unfold w2n. rewrite Int64.unsigned_zero. cbn. lia.
     + specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree. lia.
-  - (* the last index of the range is in the table *)
-    intros i b Hb Hnz. specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree.
-    specialize (Hidx i (i + w2n (cr_size b) - 1)). rewrite (Hrange _ _ _ Hb Hnz) in Hidx. lia.
+  - (* the last index of the range is in the table; an empty slot has none *)
+    intros i b Hb. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
+    + rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz), cr_zero_size.
+      apply lookup_lt_Some in Hb. unfold w2n. rewrite Int64.unsigned_zero. cbn. lia.
+    + specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree.
+      specialize (Hidx i (i + w2n (cr_size b) - 1)). rewrite (Hrange _ _ _ Hb Hnz) in Hidx. lia.
   - (* the range of the child [j] is within the range of its parent [i] *)
     intros i b bj Hb Hnz Hlt Hbj Hnzj.
     pose proof (Hfree _ _ (Hget _ _ Hbj Hnzj)) as Hfj. cbn in Hfj.

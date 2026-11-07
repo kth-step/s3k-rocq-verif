@@ -20,6 +20,8 @@ Notation pid_abs := id_abs (only parsing).
   cr_data b := {| mpid := w2n b.(types_mon_t_pid) - 1 |};
   cr_zero := mk_Types_mon_t Int64.zero Int64.zero Int64.zero Int64.zero;
   cr_zero_owner := eq_refl;
+  cr_zero_free := eq_refl;
+  cr_zero_size := eq_refl;
 |}.
 
 Notation mon_abs := (@cap_abs Types_mon_t mon_t mon_repr).
