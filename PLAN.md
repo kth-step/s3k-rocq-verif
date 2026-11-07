@@ -1,0 +1,248 @@
+# Plan: top-level refinement theorems
+
+Goal: prove that the Barocq implementation (`theories/Barocq/S3K_ShallowR.v`,
+generated from `src/`) refines the executable semantics (`theories/ExecSem`):
+
+- the Barocq syscall handler implements `exec_syscall_handler`;
+- the Barocq scheduler implements `exec_sched`.
+
+The work lives in `theories/Verif2` (the weakest-precondition framework); the
+old `theories/Verif` is obsolete (see step 1).
+
+The template is the HOL4 word-level model of `s3k-verif`: `wkernel_abs` and
+`wkernel_wf` (`src/word/wordAbstractScript.sml`), and the theorems
+`wexec_syscall_handler_bisim_wf` and `wexec_sched_bisim_wf`
+(`src/word/wordBisimScript.sml`).
+
+## Interface gaps between Barocq and the spec
+
+How the C/assembly glue of `s3k-v2-barocq` calls Barocq (`kern/src/syscall.c`,
+`kern/src/sched.c`, `kern/src/trap.S`) determines what the theorems can say.
+
+| | Spec | Barocq |
+|---|---|---|
+| Caller of a syscall | argument `p` (zero-based) | `active_pid` (one-based), set by the glue |
+| Result of a syscall | `(kernel_t, option nat, bool)` | `active_pid` (next process, `0` = idle) and `reload` |
+| Release of the caller on `YIELD`, `MON_YIELD` | inside the handler (`exec_release`) | in `trap.S`, after the handler, when the next process differs from the caller |
+| Trap entry (`exec_trap_entry`) | function | register save in `trap.S` |
+| Timeout release (`exec_sched_yield`) | function | `trap.S`, when `lock_acquire` fails in `syscall.c` |
+| Scheduler time | `nat`, result `t + len` | `u64`, `sched_timeout` wraps |
+| Syscalls 24-27 (virtual registers) | `invalid_syscall` | extensions |
+| Non-`ecall` exceptions (`Exception_handler`) | do not exist | delegated to the process |
+| `proc_t.trap`, `proc_t.pid` | do not exist | fields of `proc_t` |
+| `Sched::set` | out-of-range writes are no-ops | out-of-range writes fail |
+| Configuration (`HART_CNT`, `PROC_CNT`, `*_TBL_SZ`, `TSLOT_CNT`) | opaque `Parameter`s | constants in `Config`/`Platform` |
+
+These deviations are also listed in `s3k-v2-barocq/LIMITATIONS.md`.
+
+Resolved: revoke used to clear only the owner and free extent of the revoked
+child, so introspecting a revoked slot returned stale data where the spec
+returns zeros. `revoke_once` now writes an all-zero record in all three tables
+(commit `9c3c20f`), as the word spec does.
+
+## Top-level theorems
+
+### Syscall
+
+The release of the caller by `trap.S` is modelled in Rocq (decision 2 below):
+
+```coq
+Definition syscall_step (kb : Types_kstate) : option Types_kstate :=
+  let p := kb.(types_kstate_active_pid) in
+  let* kb' := Syscall_handler kb in
+  if Int64.eq kb'.(types_kstate_active_pid) p then Some kb'
+  else proc_release kb' p.          (* clears the busy bit of p *)
+
+Theorem syscall_refine kb p :
+  repr_wf kb -> kernel_wf (kabs kb) ->
+  pid_abs kb.(types_kstate_active_pid) = Some p ->
+  ptable_busy_get p (kabs kb).(kptable) = Some true ->
+  ~ is_extension (caller_a7 kb) ->                       (* a7 ∉ [24, 28) *)
+  wp (syscall_step kb) (fun kb' => repr_wf kb' /\
+    exec_syscall_handler (kabs kb) p =
+      Some (kabs kb', pid_abs kb'.(types_kstate_active_pid),
+            kb'.(types_kstate_reload))).
+```
+
+### Scheduler
+
+As in HOL4, the timeout is the word of the abstract result
+(`n2w finish`), so no overflow hypothesis on `t` is needed:
+
+```coq
+Theorem sched_refine kb h t :
+  repr_wf kb -> kernel_wf (kabs kb) -> w2n h < HART_CNT ->
+  wp (Sched_sched kb h t) (fun kb' => repr_wf kb' /\ exists fin,
+    exec_sched (kabs kb) (w2n h) (w2n t) =
+      Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), fin) /\
+    kb'.(types_kstate_sched_timeout) = Int64.repr fin).
+```
+
+### Notes
+
+- `wp` is total correctness, so both theorems also say that the Barocq code does
+  not fail, e.g. on an out-of-bounds array access.
+- The postconditions require the spec to return `Some`. Per-operation lemmas of
+  the form "if the spec returns `Some`, the results correspond"
+  (`Rks_err_opt`, currently in `MonAbs.v`) are not enough for a refinement:
+  every concrete step must be matched by an abstract one. The `None` branches
+  of the spec (inconsistent tables) are excluded by the invariant.
+- `errcode` is not abstracted: by the end of the handler it has been written
+  to `a0` of the caller.
+
+## Design of the abstraction layer
+
+### Abstraction function
+
+`kabs : Types_kstate -> kernel_t` is a total function, defined field by field,
+as `wkernel_abs` in HOL4. It replaces the relation `Rks` with its parameter
+`Rrest` and the class `MonFrame`.
+
+| Concrete | Abstract |
+|---|---|
+| `procs` | `kptable`, by `proc_abs`: `regs` and `state` unchanged, `pmp` (one `cfg` word, 8 addresses) to 8 `pmpconf_t` (byte `i` of `cfg`, address `i`); `trap` and `pid` dropped |
+| `tsl_table`, `mon_table`, `mem_table` | `ktsl_tbl`, `kmon_tbl`, `kmem_tbl`, by `cap_table_abs` with a `CapRepr` instance per kind; memory slot `0 ↦ None`, `k ↦ num2pmpreg (k - 1)`; memory permissions by `rwx_decode` of the low byte |
+| `sched` | `ksched`, frame `(pid, length) ↦ (pid_abs pid, w2n length)` |
+| `sched_timeout`, `active_pid`, `reload`, `errcode` | not abstracted (outputs) |
+
+A slot is empty iff its free extent is zero (`cap_abs`, as now). The invariant
+says that an empty slot is the all-zero record (see below).
+
+Where the spec keeps words (`pregs`, `pstate`, PMP addresses), the abstraction
+keeps them too, so that there is nothing to prove.
+
+### Generated update lemmas
+
+For every concrete field `g`, `kabs` commutes with an update of `g`: either it
+updates the corresponding abstract field, or `g` is not abstracted and `kabs`
+is unchanged. Same one level down (`proc_abs`, the `CapRepr` instances).
+
+```coq
+kabs (kb <| types_kstate_mon_table := t |>) = kabs kb <| kmon_tbl := mon_table_abs t |>
+kabs (kb <| types_kstate_errcode := e |>)   = kabs kb
+```
+
+Each is proved by `reflexivity`. An Elpi command next to `Barocq.record`
+(`Gen.v`) generates them from a declaration of which concrete field maps to
+which abstract field through which function, and registers them in
+`barocq.db` under an `"abs"` tag. A refinement goal is then an equation
+`kabs kb' = exec_op (kabs kb) ...`, proved by rewriting.
+
+### Combinators
+
+Each combinator comes with its lookup, insert and length lemmas, proved once
+(`Abs.v`):
+
+- `id_abs` (one-based identifiers, `0` = none), and a variant with an offset
+  for the one-based `u32` PMP slot;
+- `array_abs`, and its nesting for the schedule;
+- byte fields of a word, for the PMP `cfg`: reading byte `i` after setting byte
+  `j` gives the new byte if `i = j`, the old one otherwise. This proves both
+  `Proc_pmp_set` and `Proc_pmp_clear`;
+- `CapRepr`, extended with a zero record `cr_zero`.
+
+### Helper specifications in terms of the spec's primitives
+
+The spec builds every operation from a few primitives. Each Barocq helper is
+specified as "`kabs` of the result is the primitive applied to `kabs` of the
+argument", so that operation proofs never unfold a helper:
+
+| Barocq | Spec primitive |
+|---|---|
+| `Proc_set_reg`, `Proc_set_reg_idx` | `ptable_reg_upd` / `proc_reg_set` |
+| `Proc_acquire` | `ptable_busy_upd p true` |
+| `Proc_suspend_set` | `ptable_suspend_upd` |
+| `Proc_pmp_set`, `Proc_pmp_clear` | `ptable_pmp_upd` |
+| `Mem_clear_slot` | `ptable_pmp_try_clear` |
+| `Sched_set` | `sched_set` |
+| `Mon_valid_access`, `Tsl_valid_access`, `Mem_valid_access` | `cap_owner_get` (done for monitors) |
+
+### Uniform lemma shape, applied automatically
+
+Every operation specification has the same form:
+
+```coq
+Definition refines (m : option Types_kstate) (a : option (kernel_t * int64)) :=
+  wp m (fun kb' => a = Some (kabs kb', kb'.(types_kstate_errcode)) /\ repr_wf kb').
+```
+
+A database maps each Barocq constant to its specification, and `wp_hook`
+applies it when `wp_run` meets a call. Adding a specification then needs no
+change to the proofs that use it.
+
+### Invariant, in two parts
+
+As `wkernel_wf = kernel_wf (abs ks) ∧ wkernel_repr_wf ks` in HOL4:
+
+- `repr_wf kb`: facts about the encoding only, each local to one field: array
+  lengths (`procs`, `regs`, PMP addresses, schedule, tables), empty slots are
+  the all-zero record, `cfree ≤ csize` as words. Its preservation follows from
+  the update lemmas.
+- `kernel_wf (kabs kb)`: the cross-table facts (time slice harts and bases in
+  range, owners and monitored processes below `PROC_CNT`, children in range
+  are non-empty, schedule entries consistent with time slices). Ported from
+  HOL4 (`core/kernelScript.sml`, `capScript.sml`, `schedScript.sml`) into
+  `ExecSem`. Refinement proofs only assume it; its preservation by each
+  `exec_*` is a property of the spec alone, independent of Barocq.
+
+The current `cap_wf` (`CapAbs.v`) mixes the two and is split accordingly.
+
+### Robustness to source changes
+
+- Generate the record and enumeration lemmas for every type of the module, as
+  `Barocq.words` does for constants, instead of the hand-written list in
+  `S3KGen.v` (which still names `Types_ipc_t` and `Types_capty_t`, removed
+  from the sources).
+- Make the hooks additive (hint databases, or Elpi clauses tagged by record).
+  `Ltac ... ::=` (as `wp_side_hook` in `MonAbs.v`) is last-writer-wins: a
+  second abstraction file would silently replace the first one's hook. A
+  generic `cap_repr_simpl` replaces the per-kind `mon_repr_simpl`.
+- Make `w2n` and `ExecSem`'s `int64_to_nat` the same constant, or keep a single
+  rewrite for it, instead of a `change` inside a hook.
+
+## Steps
+
+1. **Housekeeping.** Remove `theories/Verif` (it imports `S3K.ExecSem.kstate`
+   and `ctx`, which no longer exist). Make `Verif2` the `rocq-s3k-verif`
+   package, renamed to `Verif`. Update `_RocqProject`, the `Make` files and
+   `theories/dune`.
+2. **Generators.** Fix `S3KGen.v` for the current embedding, generate lemmas
+   for all records and enumerations of the module, make the hooks additive.
+3. **Abstraction function.** `kabs` and its generated update lemmas
+   (`KernelAbs.v`, with `ProcAbs.v`, `TslAbs.v`, `MemAbs.v`, `SchedAbs.v`).
+   Port the monitor proofs (`MonAbs.v`, `MonRefine.v`) to it, including the
+   longer update chain of the zeroing revoke.
+4. **Configuration.** Tie the `ExecSem` parameters to the Barocq constants in
+   one file (decision 3).
+5. **Invariant.** `repr_wf`; port `kernel_wf` to `ExecSem`.
+6. **Combinators** (§ Combinators).
+7. **Helper specifications** (§ Helper specifications).
+8. **Uniform lemma shape and specification database.** Change the per-operation
+   lemmas from `Rks_err_opt` to `refines`.
+9. **Operations.** Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,
+   grant), time slice (with the schedule), memory (with the PMP), and the
+   syscall wrappers of `Syscall`.
+10. **Top level.** `syscall_refine`: case analysis on `Syscall_syscall`,
+    matched with `exec_syscall_decode`, and the common epilogue (`pc + 4`,
+    `a0`) against `exec_syscall_retl`. `sched_refine`.
+11. **Optional.**
+    - Models of the glue's trap entry and timeout release, with refinement of
+      `exec_trap_entry` and `exec_sched_yield`; then one refinement lemma per
+      rule of `hart_step` (HOL4 `src/semantics/sstepScript.sml`).
+    - Frame lemma for the extensions (virtual register syscalls and
+      `Exception_handler`): they change only the `trap` field and the caller's
+      registers.
+    - Preservation of `kernel_wf` by the spec's operations.
+
+## Open decisions
+
+1. ~~Revoke~~: resolved, see above.
+2. **Releasing the caller.** Either keep it in `trap.S` and model it as
+   `syscall_step`, with the model's faithfulness to `trap.S` as a trusted
+   assumption (recommended for now), or move it into Barocq, so that the
+   theorem covers it. The latter requires that releasing the caller before
+   `lock_release` is safe on several harts.
+3. **Configuration link.** Axioms in a single file (recommended: they show in
+   `Print Assumptions`, and they are consistent since the Barocq values satisfy
+   the constraints of `ExecSem/config.v`), or a section hypothesis carried by
+   the theorems.
