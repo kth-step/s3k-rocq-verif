@@ -37,34 +37,6 @@ Qed.
 
 (** ** The representation invariant under updates *)
 
-(** Updating a process preserves it if its PMP entries remain valid and its
-identifier unchanged. *)
-Lemma repr_wf_set_proc kb p pr pr' :
-  kb.(types_kstate_procs) !! p = Some pr ->
-  Forall pmpconf_repr_wf (pmp_abs pr'.(types_proc_t_pmp)) ->
-  pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
-  repr_wf kb ->
-  repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
-Proof.
-  intros Hpr Hpmp Hpid [Hprocs Ht Hm He Hmc Hme]. split; barocq_simpl "records" goal; try done.
-  intros i q. rewrite list_lookup_insert. case_decide as Hi.
-  - destruct Hi as [Hi _]. subst i. intros [= <-]. split; [done|].
-    rewrite Hpid. by apply (Hprocs p pr).
-  - apply Hprocs.
-Qed.
-
-(** The common case: the PMP entries are unchanged. *)
-Lemma repr_wf_set_proc_same_pmp kb p pr pr' :
-  kb.(types_kstate_procs) !! p = Some pr ->
-  pr'.(types_proc_t_pmp) = pr.(types_proc_t_pmp) ->
-  pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
-  repr_wf kb ->
-  repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
-Proof.
-  intros Hpr Hpmp Hpid Hwf. apply (repr_wf_set_proc _ _ pr); [done | | done | done].
-  rewrite Hpmp. by destruct (repr_wf_procs _ Hwf p pr Hpr).
-Qed.
-
 (** The configuration of the syscall ABI is a valid PMP entry. *)
 Lemma pmpconf_unpack_repr_wf raw : pmpconf_repr_wf (pmpconf_unpack raw).
 Proof.
@@ -212,6 +184,19 @@ Proof.
 Qed.
 
 End Primitives.
+
+(** The commutation lemmas are used by [abs_step] on the abstract side. *)
+Elpi Barocq.rewrite "prim" ptable_get_abs.
+Elpi Barocq.rewrite "prim" ptable_reg_get_abs.
+Elpi Barocq.rewrite "prim" ptable_reg_upd_abs.
+Elpi Barocq.rewrite "prim" ptable_busy_get_abs.
+Elpi Barocq.rewrite "prim" ptable_suspend_get_abs.
+Elpi Barocq.rewrite "prim" ptable_busy_upd_true_abs.
+Elpi Barocq.rewrite "prim" ptable_busy_upd_false_abs.
+Elpi Barocq.rewrite "prim" ptable_suspend_upd_abs.
+Elpi Barocq.rewrite "prim" ptable_pmp_get_abs.
+Elpi Barocq.rewrite "prim" ptable_pmp_upd_some_abs.
+Elpi Barocq.rewrite "prim" ptable_pmp_upd_none_abs.
 
 (** Updating a process in a way its abstraction does not see leaves the
 abstraction of the state unchanged. *)

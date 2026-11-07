@@ -2,9 +2,9 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.ExecSem Require Import util config cap kernel exec.
+From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics KernelAbs KernelInv Refine MonSpec.
+From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics KernelAbs KernelInv Refine ProcSpec MonSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -118,3 +118,75 @@ Proof.
   - (* not authorized *)
     wp_run. ks_finish.
 Qed.
+
+(** ** Suspend *)
+
+Theorem mon_suspend_refine kb oa ob ia ib b :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  refines (Mon_suspend kb ob ib b) (exec_mon_suspend (kabs kb) oa ia b).
+Proof.
+  intros Hinv Hob <-. kinv_facts Hinv.
+  unfold refines, Mon_suspend, exec_mon_suspend.
+  wp_run. mon_target_facts Hinv. wp_run.
+  all: abs_step; ks_finish.
+Qed.
+
+(** ** Registers
+
+The register [reg] is below the number of registers (checked by the callers,
+as the specification's syscall does). *)
+
+Theorem mon_reg_set_refine kb oa ob ia ib reg v :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  w2n reg < REG_CNT ->
+  refines (Mon_reg_set kb ob ib reg v) (exec_mon_reg_set (kabs kb) oa ia (w2n reg) v).
+Proof.
+  intros Hinv Hob <- Hreg. kinv_facts Hinv.
+  unfold refines, Mon_reg_set, exec_mon_reg_set.
+  wp_run. mon_target_facts Hinv. wp_run.
+  all: abs_step; ks_finish.
+Qed.
+
+(** The check of the register read: its error code is the one of
+[exec_mon_reg_get]. *)
+Lemma Mon_reg_get_check_spec kb oa ob ib reg :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n reg < REG_CNT ->
+  wp (Mon_reg_get_check kb ob ib) (fun e =>
+    match exec_mon_reg_get (kabs kb) oa (w2n ib) (w2n reg) with
+    | Some (e', _) => e = e'
+    | None => False
+    end).
+Proof.
+  intros Hinv Hob Hreg. kinv_facts Hinv.
+  unfold Mon_reg_get_check, exec_mon_reg_get.
+  wp_run. mon_target_facts Hinv. wp_run.
+  all: abs_step; done.
+Qed.
+
+(** ** Virtual registers (extension)
+
+Setting a virtual register of a controlled process leaves the abstraction of
+the state unchanged. *)
+Lemma Mon_vreg_set_spec kb oa ob ib vreg v :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  wp (Mon_vreg_set kb ob ib vreg v) (fun kb' => kabs kb' = kabs kb /\ repr_wf kb').
+Proof.
+  intros Hinv Hob. kinv_facts Hinv.
+  unfold Mon_vreg_set.
+  wp_run. all: mon_target_facts Hinv. all: wp_run.
+  all: split; [barocq_simpl "abs" goal; first [reflexivity | assumption]
+              | apply repr_wf_set_errcode; auto].
+Qed.
+
+Lemma Mon_vreg_get_check_spec kb oa ob ib vreg :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  wp (Mon_vreg_get_check kb ob ib vreg) (fun _ => True).
+Proof. intros Hinv Hob. kinv_facts Hinv. unfold Mon_vreg_get_check. wp_run; done. Qed.

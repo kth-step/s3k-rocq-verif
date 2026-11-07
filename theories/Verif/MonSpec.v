@@ -1,9 +1,9 @@
-From stdpp Require Import prelude.
+From stdpp Require Import prelude propset.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.ExecSem Require Import util cap exec.
+From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics CapSpec KernelAbs KernelInv.
+From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics CapSpec KernelAbs KernelInv ProcSpec.
 
 Import IntopNotations.
 
@@ -11,6 +11,40 @@ Import IntopNotations.
 Local Open Scope nat_scope.
 
 (** * Specifications of the monitor helpers *)
+
+(** ** The process controlled by a capability
+
+Under the invariant, the process stored in a non-empty monitor capability
+(one-based) is the abstract one ([mpid], zero-based), and it exists with all
+its registers and PMP entries. *)
+Lemma mon_target kb i v c :
+  kinv kb -> kb.(types_kstate_mon_table) !! i = Some v -> mon_abs v = Some c ->
+  pid_abs v.(types_mon_t_pid) = Some c.(cdata).(mpid) /\
+  exists pr, kb.(types_kstate_procs) !! c.(cdata).(mpid) = Some pr /\
+             length pr.(types_proc_t_regs) = REG_CNT /\
+             length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
+Proof.
+  intros Hinv Hv Hc. destruct (cap_abs_Some _ _ Hc) as [Hne ->]. cbn [cdata mpid cr_data mon_repr].
+  pose proof (repr_wf_mon_pid _ _ _ (proj1 Hinv) Hv Hne) as Hpid.
+  split.
+  - unfold id_abs. rewrite Int64.eq_false by done. done.
+  - apply kinv_proc; [done|].
+    destruct Hinv as [_ (_ & _ & _ & _ & (_ & Hrange & _) & _)].
+    apply (Hrange i).
+    rewrite kabs_kmon_tbl. unfold mon_range. rewrite cap_get_abs, Hv. cbn.
+    rewrite cap_abs_nonempty by done. by apply elem_of_singleton.
+Qed.
+
+(** Record these facts for every authorized monitor capability looked up. *)
+Ltac mon_target_facts Hinv :=
+  repeat match goal with
+  | Hv : types_kstate_mon_table _ !! _ = Some ?v, Hc : mon_abs ?v = Some _ |- _ =>
+    lazymatch goal with
+    | _ : pid_abs (types_mon_t_pid v) = _ |- _ => fail
+    | _ => let Hp := fresh "Htarget" in let pr := fresh "pr" in
+           destruct (mon_target _ _ _ _ Hinv Hv Hc) as (Hp & pr & ?Hpr & ?Hregs & ?Hpmp)
+    end
+  end.
 
 (** [Mon_valid_access] decides abstract authorization. When it succeeds, it
 also exposes the concrete slot and its abstract capability to the caller. *)

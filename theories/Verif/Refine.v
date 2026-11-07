@@ -66,7 +66,11 @@ Ltac repr_finish :=
                | apply repr_wf_set_reload | apply repr_wf_set_sched_timeout
                | apply repr_wf_set_sched
                | apply repr_wf_set_mon_table; [repr_table repr_slot_zero | repr_table repr_mon_slot |]
-               | apply repr_wf_set_tsl_table; [repr_table repr_slot_zero |] ];
+               | apply repr_wf_set_tsl_table; [repr_table repr_slot_zero |]
+               | eapply repr_wf_set_proc_same_pmp;
+                 [ eassumption
+                 | barocq_simpl "records" goal; reflexivity
+                 | barocq_simpl "records" goal; reflexivity | ] ];
   assumption.
 
 (** ** Final states

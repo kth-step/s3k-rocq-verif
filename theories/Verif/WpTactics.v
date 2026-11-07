@@ -131,7 +131,9 @@ Ltac wp_use_spec spec :=
   | intros r H;
     lazymatch type of r with
     | bool => destruct r; cbv beta zeta iota in H; wp_open H
-    | _ => wp_open H
+    | _ => wp_open H;
+           (* a result given by the postcondition is substituted *)
+           repeat match goal with E : r = _ |- _ => subst r end
     end ].
 
 (** ** Indices

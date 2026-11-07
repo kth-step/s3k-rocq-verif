@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Abs CapAbs KernelAbs.
+From S3K.Verif Require Import Wp Abs CapAbs ProcAbs KernelAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -93,6 +93,34 @@ Lemma repr_wf_set_mem_table kb t :
   cap_repr_wf t -> Forall mem_cap_repr_wf t ->
   repr_wf kb -> repr_wf (kb <| types_kstate_mem_table := t |>).
 Proof. intros Ht Hc []. by split. Qed.
+
+(** Updating a process preserves it if its PMP entries remain valid and its
+identifier unchanged. *)
+Lemma repr_wf_set_proc kb p pr pr' :
+  kb.(types_kstate_procs) !! p = Some pr ->
+  Forall pmpconf_repr_wf (pmp_abs pr'.(types_proc_t_pmp)) ->
+  pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
+  repr_wf kb ->
+  repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
+Proof.
+  intros Hpr Hpmp Hpid [Hprocs Ht Hm He Hmc Hme]. split; barocq_simpl "records" goal; try done.
+  intros i q. rewrite list_lookup_insert. case_decide as Hi.
+  - destruct Hi as [Hi _]. subst i. intros [= <-]. split; [done|].
+    rewrite Hpid. by apply (Hprocs p pr).
+  - apply Hprocs.
+Qed.
+
+(** The common case: the PMP entries are unchanged. *)
+Lemma repr_wf_set_proc_same_pmp kb p pr pr' :
+  kb.(types_kstate_procs) !! p = Some pr ->
+  pr'.(types_proc_t_pmp) = pr.(types_proc_t_pmp) ->
+  pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
+  repr_wf kb ->
+  repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
+Proof.
+  intros Hpr Hpmp Hpid Hwf. apply (repr_wf_set_proc _ _ pr); [done | | done | done].
+  rewrite Hpmp. by destruct (repr_wf_procs _ Hwf p pr Hpr).
+Qed.
 
 (** What the invariant says about a non-empty monitor capability. *)
 Lemma repr_wf_mon_pid kb i v :

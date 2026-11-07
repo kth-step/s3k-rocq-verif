@@ -367,6 +367,9 @@ Ltac wp_hook ::= elpi wp_spec.
 
 Ltac barocq_rw H := rewrite ?H in *.
 Ltac barocq_rw_goal H := rewrite ?H.
+(* For lemmas with hypotheses that determine variables of the right-hand
+   side (e.g. a lookup), found in the context or proved as side conditions. *)
+Ltac barocq_erw_goal H := try (erewrite H by first [eassumption | wp_side]).
 
 (** [barocq_simpl] rewrites, in the goal and all hypotheses, with every lemma
 recorded in [barocq.db]; [barocq_simpl "tag"] only with those tagged [tag];
@@ -437,6 +440,8 @@ Elpi Accumulate lp:{{
 
   solve (goal _ _ Ty _ [str Tag, str "goal"] as G) GL :- !,
     relevant Tag [Ty] Cs, rewrite-all "barocq_rw_goal" Cs (seal G) GL.
+  solve (goal _ _ Ty _ [str Tag, str "erewrite"] as G) GL :- !,
+    relevant Tag [Ty] Cs, rewrite-all "barocq_erw_goal" Cs (seal G) GL.
   solve (goal Ctx _ Ty _ [str Tag] as G) GL :- !,
     hyp-types Ctx Hs, relevant Tag [Ty|Hs] Cs, rewrite-all "barocq_rw" Cs (seal G) GL.
   solve (goal Ctx _ Ty _ [] as G) GL :-
@@ -451,3 +456,5 @@ Tactic Notation "barocq_simpl" string(tag) :=
   repeat progress (elpi barocq_simpl ltac_string:(tag)).
 Tactic Notation "barocq_simpl" string(tag) "goal" :=
   repeat progress (elpi barocq_simpl ltac_string:(tag) "goal").
+Tactic Notation "barocq_simpl" string(tag) "erewrite" :=
+  repeat progress (elpi barocq_simpl ltac_string:(tag) "erewrite").

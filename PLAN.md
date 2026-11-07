@@ -276,7 +276,13 @@ facts about a concrete table that the proofs use, derived from the two parts.
    - Delete and transfer are now `wp_run; abs_step; ks_finish`. Remaining cost:
      `MonRefine.v` takes about 35 s, mostly in `wp_run` and `ks_finish`.
    - Not done: named postconditions, alias-agnostic rewriting.
-9. **Operations.** Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,
+9. **Operations** (in progress). Monitor: delete, transfer, derive, revoke,
+   suspend, `reg_set` refined; `Mon_reg_get_check` gives the error code of
+   `exec_mon_reg_get`; the virtual register helpers leave `kabs` unchanged.
+   `Mon_yield`, introspection and grant are refined with their syscall
+   wrappers (step 10): their counterparts are `exec_syscall_*`. `MonRefine.v`
+   takes about 57 s: a performance round is due before time slices and memory.
+   Original description: Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,
    grant), time slice (with the schedule), memory (with the PMP), and the
    syscall wrappers of `Syscall`.
 10. **Top level.** `syscall_refine`: case analysis on `Syscall_syscall`,

@@ -164,4 +164,20 @@ Ltac cap_slot_facts Hwf :=
   end;
   cap_bounds.
 
-Ltac abs_step := abs_sync; abs_owner; abs_decide.
+(** Primitives of the specification applied to abstractions, rewritten with
+their commutation lemmas (tagged "prim"), whose hypotheses are in the context
+or side conditions. *)
+Ltac abs_prim := barocq_simpl "prim" erewrite.
+
+(** Tests of the concrete code decided by a specification ([b = e], then cased
+on): the abstract side tests [e]. *)
+Ltac abs_bool :=
+  repeat match goal with
+  | H : ?b = ?e |- context[?e] =>
+    lazymatch b with true => idtac | false => idtac end;
+    lazymatch e with true => fail | false => fail | _ => rewrite <- H end
+  end.
+
+Ltac abs_step :=
+  abs_sync; abs_owner; abs_prim; barocq_simpl "abs" goal; abs_bool; abs_decide;
+  cbn [fst snd cowner cfree csize cdata].
