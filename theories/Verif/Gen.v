@@ -396,7 +396,8 @@ Elpi Accumulate lp:{{
   pred pat-match i:term, i:term.
   pat-match {{ barocq_hole }} _ :- !.
   pat-match _ T :- var T, !, fail.
-  pat-match (app Ps) (app Ts) :- !, std.forall2 Ps Ts pat-match.
+  pat-match (app Ps) (app Ts) :- !,
+    std.length Ps N, std.length Ts N, std.forall2 Ps Ts pat-match.
   pat-match (global G) (global G') :- !, G = G'.
   pat-match (app _) _ :- !, fail.
   pat-match (global _) _ :- !, fail.

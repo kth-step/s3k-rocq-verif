@@ -2,7 +2,7 @@ From stdpp Require Import prelude propset.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
-From S3K.Verif Require Import Wp Abs.
+From S3K.Verif Require Import Wp Abs Gen.
 
 (** * Abstraction of concrete capability tables
 
@@ -244,3 +244,47 @@ Proof.
 Qed.
 
 End CapAbs.
+
+(** ** Fields of updated capabilities of the specification
+
+[cap_t] has a parameter, which [Barocq.record] does not handle. *)
+Lemma cap_cowner_set_cowner {A} (c : cap_t A) (v : option nat) : (c <| (@cowner A) := v |>).(cowner) = v.
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cowner_set_cowner.
+Lemma cap_cowner_set_cfree {A} (c : cap_t A) (v : nat) : (c <| (@cfree A) := v |>).(cowner) = c.(cowner).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cowner_set_cfree.
+Lemma cap_cowner_set_cdata {A} (c : cap_t A) (v : A) : (c <| (@cdata A) := v |>).(cowner) = c.(cowner).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cowner_set_cdata.
+Lemma cap_cfree_set_cowner {A} (c : cap_t A) (v : option nat) : (c <| (@cowner A) := v |>).(cfree) = c.(cfree).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cfree_set_cowner.
+Lemma cap_cfree_set_cfree {A} (c : cap_t A) (v : nat) : (c <| (@cfree A) := v |>).(cfree) = v.
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cfree_set_cfree.
+Lemma cap_cfree_set_cdata {A} (c : cap_t A) (v : A) : (c <| (@cdata A) := v |>).(cfree) = c.(cfree).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cfree_set_cdata.
+Lemma cap_csize_set_cowner {A} (c : cap_t A) (v : option nat) : (c <| (@cowner A) := v |>).(csize) = c.(csize).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_csize_set_cowner.
+Lemma cap_csize_set_cfree {A} (c : cap_t A) (v : nat) : (c <| (@cfree A) := v |>).(csize) = c.(csize).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_csize_set_cfree.
+Lemma cap_csize_set_cdata {A} (c : cap_t A) (v : A) : (c <| (@cdata A) := v |>).(csize) = c.(csize).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_csize_set_cdata.
+Lemma cap_cdata_set_cowner {A} (c : cap_t A) (v : option nat) : (c <| (@cowner A) := v |>).(cdata) = c.(cdata).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cdata_set_cowner.
+Lemma cap_cdata_set_cfree {A} (c : cap_t A) (v : nat) : (c <| (@cfree A) := v |>).(cdata) = c.(cdata).
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cdata_set_cfree.
+Lemma cap_cdata_set_cdata {A} (c : cap_t A) (v : A) : (c <| (@cdata A) := v |>).(cdata) = v.
+Proof. done. Qed.
+Elpi Barocq.rewrite "records" cap_cdata_set_cdata.
+
+Elpi Barocq.record "mon_t".
+Elpi Barocq.record "tsl_t".
+Elpi Barocq.record "mem_t".

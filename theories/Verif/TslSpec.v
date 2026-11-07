@@ -1,9 +1,9 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.ExecSem Require Import util cap exec.
+From S3K.ExecSem Require Import util config cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics CapSpec KernelAbs.
+From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics CapSpec KernelAbs KernelInv.
 
 Import IntopNotations.
 
@@ -11,6 +11,33 @@ Import IntopNotations.
 Local Open Scope nat_scope.
 
 (** * Specifications of the time slice helpers *)
+
+(** ** Time slices of an invariant state
+
+A non-empty time slice capability is on a hart of the platform, and its slots
+are within the schedule. *)
+Lemma tsl_slot kb i v :
+  kinv kb -> kb.(types_kstate_tsl_table) !! i = Some v -> types_tsl_t_cfree v <> Int64.zero ->
+  0 < w2n v.(types_tsl_t_size) /\ w2n v.(types_tsl_t_free) <= w2n v.(types_tsl_t_size) /\
+  w2n v.(types_tsl_t_base) + w2n v.(types_tsl_t_size) <= w2n Config_max_time_slot /\
+  w2n v.(types_tsl_t_hart) < w2n Platform_num_harts.
+Proof.
+  intros [_ (_ & _ & _ & (_ & Hc & _) & _ & _)] Hv Hne.
+  rewrite <- TSLOT_CNT_def, <- HART_CNT_def.
+  rewrite kabs_ktsl_tbl in Hc. specialize (Hc i).
+  rewrite cap_get_abs, Hv in Hc. cbn in Hc. rewrite cap_abs_nonempty in Hc by done.
+  exact (Hc _ eq_refl).
+Qed.
+
+(** Record these facts for every non-empty time slice looked up. *)
+Ltac tsl_slot_facts Hinv :=
+  repeat match goal with
+  | Hv : types_kstate_tsl_table _ !! _ = Some ?v, Hne : ?f ?v <> Int64.zero |- _ =>
+    lazymatch goal with
+    | _ : w2n (types_tsl_t_hart v) < _ |- _ => fail
+    | _ => destruct (tsl_slot _ _ _ Hinv Hv Hne) as (? & ? & ? & ?)
+    end
+  end.
 
 Lemma Tsl_valid_access_spec ks ob o i :
   tsl_wf ks.(types_kstate_tsl_table) ->
@@ -32,6 +59,9 @@ Proof.
   unfold Tsl_not_derivable. rewrite cmpu_le_nat, cmpu_gt_nat, !eq_zero_nat.
   rewrite <- !bool_decide_or. apply bool_decide_ext. lia.
 Qed.
+
+(** Side conditions read the check as its condition. *)
+#[export] Hint Rewrite Tsl_not_derivable_abs : wp_norm.
 
 (** ** Introspection *)
 

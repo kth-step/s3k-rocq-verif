@@ -35,3 +35,4 @@ theories/Verif/SchedSpec.v
 theories/Verif/TslSpec.v
 theories/Verif/MemSpec.v
 theories/Verif/MonRefine.v
+theories/Verif/TslRefine.v

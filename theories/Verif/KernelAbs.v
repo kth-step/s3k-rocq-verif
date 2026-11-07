@@ -64,6 +64,9 @@ Ltac abs_array_eq :=
   unfold ptable_set;
   rewrite ?array_abs_insert;
   repeat (rewrite sched_abs_set by eassumption);
+  (* schedules given by their abstraction, e.g. by the specification of [Sched_set] *)
+  repeat match goal with H : sched_abs ?s = _ |- context[sched_abs ?s] => rewrite H end;
+  repeat match goal with H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H end;
   barocq_simpl "abs" goal;
   reflexivity.
 

@@ -112,6 +112,12 @@ Ltac word_lia_goal :=
   repr_elim_goal;
   rep_lia.
 
+(** The same, with the values [w2n w] of the goal unfolded: the context relates
+them to [Int64.unsigned w] linearly (see [w2n_unsigned] in [Wp]). *)
+Ltac word_lia_goal_w2n w2n_def :=
+  unfold w2n_def;
+  word_lia_goal.
+
 (** Solve a linear goal over machine words: expose additions and subtractions
 as [repr] of their exact values, remove [repr] where in range, then [rep_lia]. *)
 Ltac word_lia :=

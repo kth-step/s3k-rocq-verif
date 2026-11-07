@@ -108,7 +108,10 @@ recorded under "words"). Set once, here: extend it by recording lemmas in
 independent abstraction files compose. *)
 Ltac wp_side_hook ::=
   cap_bounds; cap_repr_simpl; barocq_simpl "records" goal;
-  change int64_to_nat with w2n in *; barocq_simpl "config"; barocq_simpl "words".
+  change int64_to_nat with w2n in *; barocq_simpl "config".
+
+(** The values of constants, in the links of their [w2n] to [Int64.unsigned]. *)
+Ltac wp_side_hook_post ::= barocq_simpl "words".
 
 (** A word computed from bounded fields is non-zero: its value is, and the
 computation does not wrap. *)
@@ -178,6 +181,11 @@ Ltac abs_bool :=
     lazymatch e with true => fail | false => fail | _ => rewrite <- H end
   end.
 
+(** Fields of the abstract capabilities and of their data. *)
+Ltac abs_fields :=
+  cap_repr_simpl_goal; barocq_simpl "records" goal;
+  cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm].
+
 Ltac abs_step :=
-  abs_sync; abs_owner; abs_prim; barocq_simpl "abs" goal; abs_bool; abs_decide;
-  cbn [fst snd cowner cfree csize cdata].
+  abs_sync; abs_owner; abs_prim; barocq_simpl "abs" goal; abs_fields; abs_bool;
+  abs_decide; abs_fields.

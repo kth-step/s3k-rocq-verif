@@ -67,6 +67,11 @@ Definition usize_to_nat (i : usize) : nat := Z.to_nat (Intsize.unsigned i).
 (** Unsigned 64-bit words as natural numbers. *)
 Definition w2n (w : int64) : nat := Z.to_nat (Int64.unsigned w).
 
+(** The value of a word as an integer, linearly: arithmetic solvers can then
+treat [w2n w] as an atom, without the case split of [Z.to_nat]. *)
+Lemma w2n_unsigned (w : int64) : Z.of_nat (w2n w) = Int64.unsigned w.
+Proof. unfold w2n. apply Z2Nat.id, Int64.unsigned_range. Qed.
+
 Local Transparent Archi.ptr64 Wordsize_Ptrofs.wordsize.
 
 (** On a 64-bit architecture, a 64-bit index converted to [usize] keeps its value. *)

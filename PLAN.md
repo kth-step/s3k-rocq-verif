@@ -282,6 +282,13 @@ facts about a concrete table that the proofs use, derived from the two parts.
    `Mon_yield`, introspection and grant are refined with their syscall
    wrappers (step 10): their counterparts are `exec_syscall_*`. `MonRefine.v`
    takes about 57 s: a performance round is due before time slices and memory.
+   Time slice (`TslRefine.v`): delete, transfer, derive and revoke refined;
+   revoke is split into `Tsl_valid_access` and `Tsl_revoke_once`
+   (`exec_tsl_revoke_found`). `Sched_set_spec` is stated on `sched_abs`, and
+   the facts about slots come from the invariant (`tsl_slot_facts`).
+   Arithmetic on table- and slot-bounded words is exact by smallness
+   (`small_word_facts`), without wrap reasoning. `TslRefine.v` takes about
+   85 s (the `ks_finish` in revoke takes 17 s). Remaining: memory.
    Original description: Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,
    grant), time slice (with the schedule), memory (with the PMP), and the
    syscall wrappers of `Syscall`.

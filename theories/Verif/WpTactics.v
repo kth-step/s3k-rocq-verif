@@ -16,11 +16,17 @@ The leaves are the postcondition applied to the final concrete result. *)
 (** Normalize word comparisons and index conversions to natural numbers.
 Comparisons with zero go first, as tests on values, before the general word
 equality. *)
+(** The values of the small constants of the code. *)
+Lemma w2n_repr_0 : w2n (Int64.repr 0) = 0%nat.
+Proof. done. Qed.
+Lemma w2n_repr_1 : w2n (Int64.repr 1) = 1%nat.
+Proof. done. Qed.
+
 Create HintDb wp_norm0 discriminated.
 #[export] Hint Rewrite eq_zero_nat : wp_norm0.
 Create HintDb wp_norm discriminated.
-#[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat cmpu_le_nat eq_dec_bool
-  @length_insert I64_of_u64_id : wp_norm.
+#[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat cmpu_le_nat cmpu_ge_nat cmpu_gt_nat cmpu_ne_eq eq_dec_bool
+  @length_insert I64_of_u64_id w2n_repr_0 w2n_repr_1 : wp_norm.
 #[export] Hint Rewrite <- @bool_decide_or @bool_decide_and : wp_norm.
 
 (** Turn [bool_decide] equations in the context into the propositions they decide. *)
@@ -44,24 +50,66 @@ Ltac wp_lookup_bounds :=
 Ltac wp_side_hook := idtac.
 
 (** Prepare the context for side conditions. *)
+(** Link every value [w2n w] in the context to [Int64.unsigned w], once. *)
+Ltac wp_w2n_facts :=
+  repeat match goal with
+  | |- context[w2n ?w] =>
+    lazymatch goal with
+    | _ : Z.of_nat (w2n w) = _ |- _ => fail
+    | _ => pose proof (w2n_unsigned w)
+    end
+  | _ : context[w2n ?w] |- _ =>
+    lazymatch goal with
+    | _ : Z.of_nat (w2n w) = _ |- _ => fail
+    | _ => pose proof (w2n_unsigned w)
+    end
+  end.
+
+(** Project-specific rewriting after the links, e.g. the values of constants;
+extend with [::=]. *)
+Ltac wp_side_hook_post := idtac.
+
 Ltac wp_prepare :=
   autorewrite with wp_norm0 in *;
   autorewrite with wp_norm in *;
   wp_unfold_decisions;
   wp_lookup_bounds;
   wp_side_hook;
-  unfold w2n in *.
+  wp_w2n_facts;
+  wp_side_hook_post.
+
+(** The values of differences and sums of small words in the goal: they do not
+wrap, by the bounds in the context (e.g. of table indices and time slots).
+Differences first, as sums may contain them. *)
+Ltac small_word_facts :=
+  repeat match goal with
+  | |- context[Int64.sub ?a ?b] =>
+    lazymatch goal with
+    | _ : w2n (Int64.sub a b) = _ |- _ => fail
+    | _ => assert (w2n (Int64.sub a b) = w2n a - w2n b)%nat by (apply w2n_sub; rep_lia)
+    end
+  end;
+  wp_w2n_facts;
+  repeat match goal with
+  | |- context[Int64.add ?a ?b] =>
+    lazymatch goal with
+    | _ : w2n (Int64.add a b) = _ |- _ => fail
+    | _ => assert (w2n (Int64.add a b) = w2n a + w2n b)%nat by (apply w2n_add; rep_lia)
+    end
+  end;
+  wp_w2n_facts.
 
 (** Solve a side condition, or fail. *)
 Ltac wp_side :=
   wp_prepare;
-  first [ done | eassumption | word_lia_goal | congruence ].
+  first [ done | eassumption | rep_lia | (small_word_facts; rep_lia)
+        | word_lia_goal_w2n w2n | congruence ].
 
 (** Decide a concrete condition [b = true] / [b = false], or fail. *)
 Ltac wp_cond :=
   wp_prepare;
   first [ apply bool_decide_eq_true_2 | apply bool_decide_eq_false_2 | idtac ];
-  first [ done | word_lia_goal | congruence ].
+  first [ done | rep_lia | (small_word_facts; rep_lia) | word_lia_goal_w2n w2n | congruence ].
 
 (** ** Stepping *)
 
