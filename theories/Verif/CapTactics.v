@@ -1,16 +1,41 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
-From S3K.ExecSem Require Import cap.
-From S3K.Verif2 Require Import Wp WpTactics Abs CapAbs.
+From S3K.ExecSem Require Import util cap.
+From S3K.Verif Require Import Wp WpTactics Gen Abs CapAbs.
 
 (** * Tactics for capability-table refinement
 
 Generic over capability kinds: they only use the [CapRepr] interface and the
-lemmas of [CapAbs]. Project-specific knowledge enters through a [fields]
-tactic argument, which simplifies header projections of updated concrete
-records (e.g. by unfolding the [CapRepr] instance and rewriting with the
-generated record lemmas). *)
+lemmas of [CapAbs]. They read [CapRepr] projections through whatever instance
+is used, and rewrite fields of updated records with the lemmas recorded in
+[barocq.db], so that a new capability kind needs no tactic of its own. *)
+
+(** ** Concrete fields
+
+Read the generic projections [cr_owner], [cr_free], [cr_size] and [cr_data]
+as the concrete record fields, whatever the [CapRepr] instance. *)
+Ltac cap_repr_simpl :=
+  simpl cr_owner in *; simpl cr_free in *; simpl cr_size in *; simpl cr_data in *.
+
+Ltac cap_repr_simpl_goal :=
+  simpl cr_owner; simpl cr_free; simpl cr_size; simpl cr_data.
+
+(** ...and simplify fields of updated records with the generated lemmas,
+leaving all other terms (in particular record updates) untouched. *)
+Ltac cap_fields := cap_repr_simpl; barocq_simpl "records".
+
+(** The same in the goal only, for side conditions. *)
+Ltac cap_fields_goal := cap_repr_simpl_goal; barocq_simpl "records" goal.
+
+(** Side conditions mention header projections, the specification's
+[int64_to_nat] (read as [w2n]), and configured sizes (whose values are
+recorded under "words"). Set once, here: extend it by recording lemmas in
+[barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
+independent abstraction files compose. *)
+Ltac wp_side_hook ::=
+  cap_repr_simpl; barocq_simpl "records" goal;
+  change int64_to_nat with w2n in *; barocq_simpl "words".
 
 (** ** Abstract side
 

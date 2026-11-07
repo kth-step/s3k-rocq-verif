@@ -1,7 +1,7 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.Verif2 Require Import Wp Arith.
+From S3K.Verif Require Import Wp Arith.
 
 (** * Automation for weakest preconditions
 

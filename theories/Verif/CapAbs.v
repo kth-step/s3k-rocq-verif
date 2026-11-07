@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
-From S3K.Verif2 Require Import Wp Abs.
+From S3K.Verif Require Import Wp Abs.
 
 (** * Abstraction of concrete capability tables
 
@@ -138,6 +138,14 @@ Proof.
   - case_decide as Hown; case_bool_decide as Heq; try done.
     + exfalso. apply Heq. by apply (id_abs_inj _ _ _ Hob).
     + exfalso. apply Hown. by apply (id_abs_inj _ _ _ Hob).
+Qed.
+
+(** An authorized capability is owned by the process it was authorized for. *)
+Lemma cap_owner_get_owner (τ : cap_table_t A) o i c :
+  cap_owner_get τ o i = Some c -> c.(cowner) = Some o.
+Proof.
+  unfold cap_owner_get. destruct (cap_get τ i) as [[ci|]|]; try done.
+  case_decide; [|done]. by intros [= <-].
 Qed.
 
 (** Abstract lookups are abstractions of concrete lookups. *)

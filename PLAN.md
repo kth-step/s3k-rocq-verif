@@ -6,8 +6,8 @@ generated from `src/`) refines the executable semantics (`theories/ExecSem`):
 - the Barocq syscall handler implements `exec_syscall_handler`;
 - the Barocq scheduler implements `exec_sched`.
 
-The work lives in `theories/Verif2` (the weakest-precondition framework); the
-old `theories/Verif` is obsolete (see step 1).
+The work lives in `theories/Verif` (the weakest-precondition framework, formerly
+`theories/Verif2`; see step 1).
 
 The template is the HOL4 word-level model of `s3k-verif`: `wkernel_abs` and
 `wkernel_wf` (`src/word/wordAbstractScript.sml`), and the theorems
@@ -202,16 +202,16 @@ The current `cap_wf` (`CapAbs.v`) mixes the two and is split accordingly.
 
 ## Steps
 
-1. **Housekeeping.** Remove `theories/Verif` (it imports `S3K.ExecSem.kstate`
+1. **Housekeeping** (done). Remove `theories/Verif` (it imports `S3K.ExecSem.kstate`
    and `ctx`, which no longer exist). Make `Verif2` the `rocq-s3k-verif`
    package, renamed to `Verif`. Update `_RocqProject`, the `Make` files and
    `theories/dune`.
-2. **Generators.** Fix `S3KGen.v` for the current embedding, generate lemmas
+2. **Generators** (done). Fix `S3KGen.v` for the current embedding, generate lemmas
    for all records and enumerations of the module, make the hooks additive.
 3. **Abstraction function.** `kabs` and its generated update lemmas
    (`KernelAbs.v`, with `ProcAbs.v`, `TslAbs.v`, `MemAbs.v`, `SchedAbs.v`).
-   Port the monitor proofs (`MonAbs.v`, `MonRefine.v`) to it, including the
-   longer update chain of the zeroing revoke.
+   Port the monitor proofs (`MonAbs.v`, `MonRefine.v`) to it. (They already
+   hold for the zeroing revoke.)
 4. **Configuration.** Tie the `ExecSem` parameters to the Barocq constants in
    one file (decision 3).
 5. **Invariant.** `repr_wf`; port `kernel_wf` to `ExecSem`.

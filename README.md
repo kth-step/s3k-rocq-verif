@@ -34,21 +34,24 @@ The shallow embedding depends on Barocq's Rocq library (opam package `rocq-baroc
 The verification work is structured as follows:
 ```txt
  Verif
- ├── axioms.v            # Axioms
- ├── barocq_aux.v        # Barocq helper lemmas
- ├── bridge.v            # Helper definitions bridging the concrete and abstract S3K semantics
- ├── gen_tactics.v       # General tactics
- ├── refine_map.v        # Refinement mappings for S3K datatypes
- ├── refine_tactics.v    # Domain-specific tactics for S3K refinement proofs
- ├── refine_util.v       # Refinement utility definitions
- └── refinements.v       # S3K refinement theorems
+ ├── Arith.v             # Lemmas on machine words
+ ├── Wp.v                # Weakest preconditions for Barocq shallow embeddings
+ ├── WpTactics.v         # Symbolic execution of Barocq code (wp_run)
+ ├── Gen.v               # Elpi generators for Barocq boilerplate lemmas
+ ├── S3KGen.v            # Generated lemmas about the S3K shallow embedding
+ ├── Abs.v               # Data-refinement combinators
+ ├── CapAbs.v            # Abstraction of capability tables
+ ├── CapTactics.v        # Tactics for capability-table refinement
+ ├── MonAbs.v            # Abstraction of the monitor table
+ └── MonRefine.v         # Refinement of monitor operations
 ```
 
-The proof strategy is to show that the Barocq implementation is a safe forward
-simulation for the abstract specification. `refinements.v` contains such forward
-simulation theorems. Currently, the correctness of four monitor capability operations
-is proved. Extending the verification to cover more kernel operations is work
-in progress.
+The proof strategy is to show, with a weakest-precondition calculus for the
+shallow embedding, that each Barocq operation succeeds and that the abstraction
+of its result is the result of the corresponding operation of the executable
+semantics. Currently, the delete, transfer, derive and revoke monitor operations
+are proved. The plan towards the top-level refinement theorems (system call
+handler and scheduler) is in [`PLAN.md`](PLAN.md).
 
 ## Build
 

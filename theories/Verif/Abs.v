@@ -1,6 +1,6 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
-From S3K.Verif2 Require Import Wp.
+From S3K.Verif Require Import Wp.
 
 (** * Data-refinement combinators
 

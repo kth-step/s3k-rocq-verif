@@ -4,7 +4,10 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif2 Require Import Wp Arith WpTactics Abs CapAbs CapTactics MonAbs.
+From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics MonAbs.
+
+(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
+Local Open Scope nat_scope.
 
 (** * Refinement of monitor operations
 
@@ -31,7 +34,7 @@ Proof.
   pose proof (cap_wf_len _ _ Hwf).
   unfold Mon_valid_access.
   wp_run.
-  all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob); mon_repr_simpl.
+  all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob); cap_repr_simpl.
   - (* in range *)
     rewrite Hv.
     destruct (Int64.eq (types_mon_t_owner v) ob) eqn:Howner; [|done].
@@ -102,23 +105,21 @@ Qed.
 
 (** ** Derive *)
 
-(** The concrete operation receives the owner of the new capability as an
-argument; the derive system call passes the caller itself. *)
-Theorem mon_derive_refine ka kb oa ob ia ib csa csb tb :
+(** The child is owned by the owner of its parent, that is, the caller. *)
+Theorem mon_derive_refine ka kb oa ob ia ib csa csb :
   Rks ka kb ->
   mon_wf kb.(types_kstate_mon_table) ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   w2n csb = csa ->
-  pid_abs tb = Some oa ->
-  wp (Mon_derive kb ob ib tb csb) (Rks_err_opt (exec_mon_derive ka oa ia csa)).
+  wp (Mon_derive kb ob ib csb) (Rks_err_opt (exec_mon_derive ka oa ia csa)).
 Proof.
-  intros Hks Hwf Hob <- <- Htb.
+  intros Hks Hwf Hob <- <-.
   pose proof (Rks_mon Hks) as Hmon.
   pose proof (cap_wf_len _ _ Hwf).
   unfold Mon_derive, exec_mon_derive.
   wp_apply (Mon_valid_access_spec _ _ _ ib Hwf Hob).
-  all: cap_slot_facts Hwf; mon_repr_simpl; wp_run; mon_fields; abs_sync.
+  all: cap_slot_facts Hwf; cap_repr_simpl; wp_run; cap_fields; abs_sync.
   - (* invalid size *) rewrite decide_True by wp_side. rks_finish.
   - (* the child is carved from the end of the parent's free extent *)
     rewrite decide_False by wp_side. rewrite decide_True by wp_side.
@@ -129,6 +130,11 @@ Proof.
         by (apply sub_nonzero; wp_side)
     end.
     assert (csb <> Int64.zero) by (apply w2n_nonzero; wp_side).
+    (* the child takes the owner word of its parent, the caller *)
+    match goal with
+    | H : cap_owner_get _ _ _ = Some _ |- _ =>
+      pose proof (cap_owner_get_owner _ _ _ _ H) as Hown; cbn [cowner] in Hown
+    end.
     rks_finish.
   - (* not authorized *) rks_finish.
 Qed.
@@ -174,7 +180,7 @@ Proof.
   pose proof (cap_wf_len _ _ Hwf).
   destruct (cap_abs_Some _ _ Hc) as [Hne Hceq].
   pose proof (cap_wf_range _ _ Hwf _ _ Hv Hne).
-  mon_repr_simpl.
+  cap_repr_simpl.
   unfold Mon_revoke_once, exec_mon_revoke_found. subst c. cbn [cfree csize].
   wp_run.
   all: abs_sync.
