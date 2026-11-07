@@ -27,4 +27,10 @@ theories/Verif/ProcAbs.v
 theories/Verif/SchedAbs.v
 theories/Verif/KernelAbs.v
 theories/Verif/KernelInv.v
+theories/Verif/CapSpec.v
+theories/Verif/MonSpec.v
+theories/Verif/ProcSpec.v
+theories/Verif/SchedSpec.v
+theories/Verif/TslSpec.v
+theories/Verif/MemSpec.v
 theories/Verif/MonRefine.v

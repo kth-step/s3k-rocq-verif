@@ -1,0 +1,92 @@
+From stdpp Require Import prelude.
+From compcert Require Import Integers.
+From BarocqComp Require Import Option Barray Intop.
+From S3K.ExecSem Require Import util cap exec.
+From S3K.Barocq Require Import S3K_ShallowR.
+From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics CapSpec KernelAbs.
+
+Import IntopNotations.
+
+(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
+Local Open Scope nat_scope.
+
+(** * Specifications of the time slice helpers *)
+
+Lemma Tsl_valid_access_spec ks ob o i :
+  tsl_wf ks.(types_kstate_tsl_table) ->
+  pid_abs ob = Some o ->
+  wp (Tsl_valid_access ks ob i) (fun b =>
+    let t := ks.(types_kstate_tsl_table) in
+    if b then
+      exists v c, t !! w2n i = Some v /\ tsl_abs v = Some c /\
+                  cap_owner_get (tsl_table_abs t) o (w2n i) = Some c
+    else cap_owner_get (tsl_table_abs t) o (w2n i) = None).
+Proof. unfold Tsl_valid_access. apply (@cap_valid_access_spec _ _ tsl_repr). Qed.
+
+(** The check of [Tsl_derive], as the condition of [exec_tsl_derive]. *)
+Lemma Tsl_not_derivable_abs b csz sz :
+  Tsl_not_derivable b csz sz =
+  bool_decide (w2n csz = 0 \/ w2n b.(types_tsl_t_cfree) <= w2n csz \/ w2n sz = 0 \/
+               w2n b.(types_tsl_t_free) < w2n sz).
+Proof.
+  unfold Tsl_not_derivable. rewrite cmpu_le_nat, cmpu_gt_nat, !eq_zero_nat.
+  rewrite <- !bool_decide_or. apply bool_decide_ext. lia.
+Qed.
+
+(** ** Introspection *)
+
+Lemma Tsl_introspect_check_spec ks ob o i j :
+  tsl_wf ks.(types_kstate_tsl_table) ->
+  pid_abs ob = Some o ->
+  wp (Tsl_introspect_check ks ob i j) (fun e =>
+    let t := ks.(types_kstate_tsl_table) in
+    match cap_owner_get (tsl_table_abs t) o (w2n i) with
+    | None => e = err_invalid_access
+    | Some ci =>
+        if decide (w2n i <= w2n j /\ w2n j < w2n i + ci.(csize))
+        then e = err_success 0 /\ w2n j < length t
+        else e = err_invalid_access
+    end).
+Proof.
+  intros Hwf Hob. unfold Tsl_introspect_check.
+  apply (@cap_introspect_check_spec _ _ tsl_repr Config_tsl_table_size); [done|].
+  by apply Tsl_valid_access_spec.
+Qed.
+
+(** The packed entry [j], as [exec_tsl_introspect] packs its abstraction (zero
+for an empty slot): the header and the hart, and the slots. *)
+Lemma Tsl_introspect_raw0_spec ks j v :
+  ks.(types_kstate_tsl_table) !! w2n j = Some v ->
+  cap_repr_wf ks.(types_kstate_tsl_table) ->
+  wp (Tsl_introspect_raw0 ks j) (fun raw =>
+    raw = match tsl_abs v with
+          | None => Int64.zero
+          | Some cj =>
+              cap_header_pack (match cj.(cowner) with None => Int64.zero | Some w => nat_to_int64 (S w) end)
+                (nat_to_int64 cj.(cfree)) (nat_to_int64 cj.(csize)) |₆₄
+              (nat_to_int64 cj.(cdata).(thart) <<₆₄ Int64.repr 48)
+          end).
+Proof.
+  intros Hv Hrepr. unfold Tsl_introspect_raw0. wp_run. idx_norm. simplify_eq.
+  destruct (decide (types_tsl_t_cfree v = Int64.zero)) as [Hz|Hnz].
+  - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
+  - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
+    f_equal; [exact (cap_header_abs v _ Hc)|]. by rewrite nat_to_int64_w2n.
+Qed.
+
+Lemma Tsl_introspect_raw1_spec ks j v :
+  ks.(types_kstate_tsl_table) !! w2n j = Some v ->
+  cap_repr_wf ks.(types_kstate_tsl_table) ->
+  wp (Tsl_introspect_raw1 ks j) (fun raw =>
+    raw = match tsl_abs v with
+          | None => Int64.zero
+          | Some cj =>
+              nat_to_int64 cj.(cdata).(tbase) |₆₄ (nat_to_int64 cj.(cdata).(tfree) <<₆₄ Int64.repr 16) |₆₄
+              (nat_to_int64 cj.(cdata).(tsize) <<₆₄ Int64.repr 32)
+          end).
+Proof.
+  intros Hv Hrepr. unfold Tsl_introspect_raw1. wp_run. idx_norm. simplify_eq.
+  destruct (decide (types_tsl_t_cfree v = Int64.zero)) as [Hz|Hnz].
+  - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
+  - rewrite cap_abs_nonempty by done. cbn. by rewrite !nat_to_int64_w2n.
+Qed.

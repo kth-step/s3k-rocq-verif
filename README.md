@@ -51,6 +51,12 @@ The verification work is structured as follows:
  ├── SchedAbs.v          # Abstraction of the schedule
  ├── KernelAbs.v         # Abstraction of the kernel state (kabs)
  ├── KernelInv.v         # Invariant of the kernel state (kinv)
+ ├── CapSpec.v           # Specifications of capability helpers, for any kind
+ ├── MonSpec.v           # Specifications of the monitor helpers
+ ├── ProcSpec.v          # Specifications of the process helpers
+ ├── SchedSpec.v         # Specifications of the scheduler helpers
+ ├── TslSpec.v           # Specifications of the time slice helpers
+ ├── MemSpec.v           # Specifications of the memory helpers
  └── MonRefine.v         # Refinement of monitor operations
 ```
 

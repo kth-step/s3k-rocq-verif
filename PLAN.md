@@ -241,7 +241,23 @@ facts about a concrete table that the proofs use, derived from the two parts.
      concrete updates must come in the same order; a commutation lemma may be
      needed in step 9.
    The syscall enumeration is left to step 10.
-7. **Helper specifications** (§ Helper specifications).
+7. **Helper specifications** (done, § Helper specifications). Each helper gets a
+   concrete specification with an exact postcondition (the result state as a
+   concrete update of the argument), and the spec primitive it corresponds to
+   a commutation lemma (the primitive applied to the abstraction is the
+   abstraction of the concrete update). Files per Barocq module: `ProcSpec.v`,
+   `SchedSpec.v`, `CapSpec.v`, `MonSpec.v`, `TslSpec.v`, `MemSpec.v`.
+   - Infrastructure: a generic process-update lemma, authorization generic
+     over `CapRepr`, facts from `kinv` for the preconditions, frame lemmas for
+     `repr_wf`.
+   - 7.1 registers, 7.2 state flags, 7.3 PMP entries and `Mem_clear_slot`,
+     7.4 `Sched_set`, 7.5 `*_valid_access`, 7.6 the checks of derive and PMP
+     set (word comparisons against `nat` ones, under the bounds of `repr_wf`),
+     7.7 introspection, 7.8 frame lemmas of the virtual-register extensions.
+   - The specifications take the concrete slot or process as an argument (its
+     lookup as hypothesis), so that the operation proofs choose how to obtain
+     it: from `kinv` (`kinv_proc`, `kinv_hsched`, `kinv_mon_wf`, ...) or from a
+     previous step.
 8. **Uniform lemma shape and specification database.** Change the per-operation
    lemmas from `Rks_err_opt` to `refines`.
 9. **Operations.** Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,

@@ -35,6 +35,11 @@ and its updates, e.g.
 and [kabs_set_types_kstate_errcode : kabs (kb <| types_kstate_errcode := e |>) = kabs kb]. *)
 Elpi Barocq.abs "kabs".
 
+(** Fields of updated records of the specification, e.g.
+[kptable_set_ksched : kptable (k <| ksched := s |>) = kptable k]. *)
+Elpi Barocq.record "kernel_t".
+Elpi Barocq.record "proc_t".
+
 (** ** Results of the operations
 
 Most operations of the specification return a kernel state and an error code;

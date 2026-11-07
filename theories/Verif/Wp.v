@@ -235,6 +235,38 @@ Proof.
     [apply bool_decide_eq_false_2 | apply bool_decide_eq_true_2]; lia.
 Qed.
 
+Lemma cmpu_ge_nat (a b : int64) :
+  Int64.cmpu Integers.Cge a b = bool_decide (w2n b <= w2n a).
+Proof.
+  unfold Int64.cmpu. rewrite ltu_nat.
+  destruct (bool_decide_reflect (w2n a < w2n b)); simpl; symmetry;
+    [apply bool_decide_eq_false_2 | apply bool_decide_eq_true_2]; lia.
+Qed.
+
+Lemma cmpu_gt_nat (a b : int64) :
+  Int64.cmpu Integers.Cgt a b = bool_decide (w2n b < w2n a).
+Proof. unfold Int64.cmpu. apply ltu_nat. Qed.
+
+Lemma cmpu_ne_eq (a b : int64) :
+  Int64.cmpu Integers.Cne a b = negb (Int64.eq a b).
+Proof. done. Qed.
+
+(** Addition of words, which wraps when the sum of the values does not fit. *)
+Lemma unsigned_add_cases (a b : int64) :
+  (Int64.unsigned a + Int64.unsigned b <= Int64.max_unsigned /\
+   Int64.unsigned (Int64.add a b) = Int64.unsigned a + Int64.unsigned b)%Z \/
+  (Int64.max_unsigned < Int64.unsigned a + Int64.unsigned b /\
+   Int64.unsigned (Int64.add a b) = Int64.unsigned a + Int64.unsigned b - Int64.modulus)%Z.
+Proof.
+  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
+  rewrite Int64.add_unsigned, Int64.unsigned_repr_eq.
+  unfold Int64.max_unsigned.
+  destruct (Z_lt_dec (Int64.unsigned a + Int64.unsigned b) Int64.modulus).
+  - left. rewrite Z.mod_small; lia.
+  - right. split; [lia|].
+    rewrite <- (Z_mod_plus_full _ (-1)), Z.mod_small; lia.
+Qed.
+
 (** Comparison with zero as a decision on the value. *)
 Lemma eq_zero_nat (w : int64) :
   Int64.eq w (Int64.repr 0) = bool_decide (w2n w = 0).

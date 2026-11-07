@@ -36,6 +36,13 @@ Proof.
   f_equal; lia.
 Qed.
 
+(** Only zero means none. *)
+Lemma id_abs_None w : id_abs w = None -> w = Int64.zero.
+Proof.
+  unfold id_abs. destruct (Int64.eq w Int64.zero) eqn:E; [|done].
+  intros _. by apply Int64.same_if_eq.
+Qed.
+
 (** A present identifier is not stored as zero. *)
 Lemma id_abs_Some_nonzero w p : id_abs w = Some p -> w <> Int64.zero.
 Proof. intros Hw ->. by rewrite id_abs_zero in Hw. Qed.

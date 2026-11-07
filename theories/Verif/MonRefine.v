@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics KernelAbs.
+From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics KernelAbs MonSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -13,57 +13,7 @@ Local Open Scope nat_scope.
 
 Each concrete operation refines its abstract counterpart, applied to the
 abstraction [kabs] of the concrete state, under the invariant of the monitor
-table. Concrete helpers called by several
-operations get their own specification, which callers use instead of
-unfolding them. *)
-
-(** ** Specifications of concrete helpers *)
-
-(** [Mon_valid_access] decides abstract authorization. When it succeeds, it
-also exposes the concrete slot and its abstract capability to the caller. *)
-Lemma Mon_valid_access_spec ks ob o i :
-  mon_wf ks.(types_kstate_mon_table) ->
-  pid_abs ob = Some o ->
-  wp (Mon_valid_access ks ob i) (fun b =>
-    let t := ks.(types_kstate_mon_table) in
-    if b then
-      exists v c, t !! w2n i = Some v /\ mon_abs v = Some c /\
-                  cap_owner_get (mon_table_abs t) o (w2n i) = Some c
-    else cap_owner_get (mon_table_abs t) o (w2n i) = None).
-Proof.
-  intros Hwf Hob.
-  pose proof (cap_wf_len _ _ Hwf).
-  unfold Mon_valid_access.
-  wp_run.
-  all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob); cap_repr_simpl.
-  - (* in range *)
-    rewrite Hv.
-    destruct (Int64.eq (types_mon_t_owner v) ob) eqn:Howner; [|done].
-    rewrite eq_dec_bool in Howner; apply bool_decide_eq_true_1 in Howner; subst ob.
-    destruct (cap_abs_owned _ _ _ _ _ Hwf Hv Hob) as (c & Hc & _).
-    by exists v, c.
-  - (* out of range *)
-    by rewrite lookup_ge_None_2 by wp_side.
-Qed.
-
-(** [Mon_get_pid] returns the process controlled by an authorized monitor
-capability, and zero otherwise. *)
-Lemma Mon_get_pid_spec ks ob o i :
-  mon_wf ks.(types_kstate_mon_table) ->
-  pid_abs ob = Some o ->
-  wp (Mon_get_pid ks ob i) (fun p =>
-    let t := ks.(types_kstate_mon_table) in
-    match cap_owner_get (mon_table_abs t) o (w2n i) with
-    | Some c => exists v, t !! w2n i = Some v /\ mon_abs v = Some c /\
-                          p = v.(types_mon_t_pid)
-    | None => p = Int64.zero
-    end).
-Proof.
-  intros Hwf Hob.
-  unfold Mon_get_pid.
-  wp_apply (Mon_valid_access_spec _ _ _ i Hwf Hob).
-  all: wp_run; abs_sync; eauto.
-Qed.
+table. The helpers they call are specified in [MonSpec]. *)
 
 (** ** Delete and transfer *)
 

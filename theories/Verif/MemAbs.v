@@ -48,6 +48,9 @@ The implementation stores the slot argument [reg] of the PMP syscalls
 ([0] for none, [1]-[8] for an entry) as the slot of the capability; the
 specification decodes it with [word2pmpreg_opt]. *)
 
+Lemma pmpreg_t2num_bound r : pmpreg_t2num r < 8.
+Proof. destruct r; cbn; lia. Qed.
+
 Lemma pmpreg_t2num_num2pmpreg_t n : n < PMP_CNT -> pmpreg_t2num (num2pmpreg_t n) = n.
 Proof. intros Hn. do 8 (destruct n as [|n]; [done|]). unfold PMP_CNT in Hn. lia. Qed.
 

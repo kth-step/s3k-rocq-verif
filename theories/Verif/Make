@@ -17,4 +17,10 @@ ProcAbs.v
 SchedAbs.v
 KernelAbs.v
 KernelInv.v
+CapSpec.v
+MonSpec.v
+ProcSpec.v
+SchedSpec.v
+TslSpec.v
+MemSpec.v
 MonRefine.v
