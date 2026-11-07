@@ -7,8 +7,3 @@ defn invalid_access : i64 = -2l
 defn invalid_argument : i64 = -3l
 defn invalid_state : i64 = -4l
 
-(* Unspecified *)
-defn slot_in_use : i64 = -5l
-defn timeout : i64 = -6l
-defn continue : i64 = 1l
-

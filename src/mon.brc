@@ -2,12 +2,15 @@ module Mon
 
 import Types
 
+(* Monitor capabilities, following wexec_mon_* of the executable semantics. *)
+
 defn valid_access(ks: kstate, owner: pid_t, i: index_t) : bool =
   if i < Config::mon_table_size then
     ks.mon_table[i].owner == owner
   else
     false
 
+(* Monitored process of capability i, or 0 if it is not owned by owner. *)
 defn get_pid(ks: kstate, owner: pid_t, i: index_t) : pid_t =
   if valid_access(ks, owner, i) then
     ks.mon_table[i].pid
@@ -24,7 +27,8 @@ defn delete(ks: kstate, owner: pid_t, i: index_t) : kstate =
   else
     ks.errcode <- Error::invalid_access
 
-defn derive(ks: kstate, owner: pid_t, i: index_t, target: pid_t, csize: fuel_t) : kstate =
+(* Derives a child of capability i, owned by owner. Returns its index. *)
+defn derive(ks: kstate, owner: pid_t, i: index_t, csize: fuel_t) : kstate =
   if valid_access(ks, owner, i) then
     let mon_table = ks.mon_table in
     let cap_i = mon_table[i] in
@@ -36,9 +40,10 @@ defn derive(ks: kstate, owner: pid_t, i: index_t, target: pid_t, csize: fuel_t) 
       } in
       let j = i + cap_i.cfree in
       let pid = cap_i.pid in
+      let i_owner = cap_i.owner in
       let mon_table = mon_table[i] <- cap_i in
       let cap_j = { mon_table[j] with
-        owner <- target,
+        owner <- i_owner,
         cfree <- csize,
         csize <- csize,
         pid <- pid,
@@ -59,17 +64,19 @@ defn transfer(ks: kstate, owner: pid_t, i: index_t, new_owner: pid_t) : kstate =
   else
     ks.errcode <- Error::invalid_access
 
+(* Revokes the most recently derived child of capability i. Returns the
+   number of children left to revoke. *)
 defn revoke_once(ks: kstate, i: index_t) : kstate =
   let mon_table = ks.mon_table in
-  if mon_table[i].cfree < mon_table[i].csize then 
-    let j = i + mon_table[i].cfree in 
+  if mon_table[i].cfree < mon_table[i].csize then
+    let j = i + mon_table[i].cfree in
     let j_cfree = mon_table[j].cfree in
     (* update i *)
     let cap_i = mon_table[i] in
     let cap_i = cap_i.cfree <- cap_i.cfree + j_cfree in
     let errcode = cap_i.csize - cap_i.cfree in
     let mon_table = mon_table[i] <- cap_i in
-    (* update j *)
+    (* delete j *)
     let mon_table = mon_table[j] <- { mon_table[j] with
       owner <- 0ul,
       cfree <- 0ul, } in
@@ -85,3 +92,84 @@ defn revoke(ks: kstate, owner: pid_t, i: index_t) : kstate =
   else
     ks.errcode <- Error::invalid_access
 
+(* Suspends (suspend true) or resumes the monitored process. *)
+defn suspend(ks: kstate, owner: pid_t, i: index_t, suspend: bool) : kstate =
+  if valid_access(ks, owner, i) then
+    let ks = Proc::suspend_set(ks, ks.mon_table[i].pid, suspend) in
+    ks.errcode <- Error::success
+  else
+    ks.errcode <- Error::invalid_access
+
+(* Acquires the monitored process, which must be neither busy nor suspended,
+   and makes it the next process to run, reloading its PMP configuration. The
+   caller is released on the context switch. *)
+defn yield(ks: kstate, owner: pid_t, i: index_t) : kstate =
+  if !valid_access(ks, owner, i) then
+    ks.errcode <- Error::invalid_access
+  else
+    let target = ks.mon_table[i].pid in
+    if !Proc::can_acquire(ks, target) then
+      ks.errcode <- Error::invalid_state
+    else
+      let ks = Proc::acquire(ks, target) in
+      { ks with
+        active_pid <- target,
+        reload <- true,
+        errcode <- Error::success, }
+
+(* Register access to the monitored process, which must not be busy. reg is
+   an index in the order of reg_t, below Config::num_regs (checked by the
+   callers). The getter only validates the access. *)
+
+defn reg_get_check(ks: kstate, owner: pid_t, i: index_t) : i64 =
+  if !valid_access(ks, owner, i) then
+    Error::invalid_access
+  else if Proc::is_busy(ks, ks.mon_table[i].pid) then
+    Error::invalid_state
+  else
+    Error::success
+
+defn reg_set(ks: kstate, owner: pid_t, i: index_t, reg: u64, value: word_t) : kstate =
+  if !valid_access(ks, owner, i) then
+    ks.errcode <- Error::invalid_access
+  else
+    let target = ks.mon_table[i].pid in
+    if Proc::is_busy(ks, target) then
+      ks.errcode <- Error::invalid_state
+    else
+      let ks = Proc::set_reg_idx(ks, target, reg, value) in
+      ks.errcode <- Error::success
+
+(* Virtual registers (trap state) of the monitored process. This is an
+   extension of the executable semantics, for user exception handlers. *)
+
+defn vreg_get_check(ks: kstate, owner: pid_t, i: index_t, vreg: u64) : i64 =
+  if !valid_access(ks, owner, i) then
+    Error::invalid_access
+  else if !Proc::valid_vreg(vreg) then
+    Error::invalid_argument
+  else
+    Error::success
+
+defn vreg_set(ks: kstate, owner: pid_t, i: index_t, vreg: u64, value: word_t) : kstate =
+  if !valid_access(ks, owner, i) then
+    ks.errcode <- Error::invalid_access
+  else if !Proc::valid_vreg(vreg) then
+    ks.errcode <- Error::invalid_argument
+  else
+    let ks = Proc::set_vreg(ks, ks.mon_table[i].pid, vreg, value) in
+    ks.errcode <- Error::success
+
+(* Introspection of entry j, authorised by capability i: i <= j < i + csize. *)
+defn introspect_check(ks: kstate, owner: pid_t, i: index_t, j: index_t) : i64 =
+  if !valid_access(ks, owner, i) then
+    Error::invalid_access
+  else if j < i || j >= i + ks.mon_table[i].csize || j >= Config::mon_table_size then
+    Error::invalid_access
+  else
+    Error::success
+
+(* Header and monitored pid of entry j *)
+defn introspect_raw(ks: kstate, j: index_t) : word_t =
+  let cap = ks.mon_table[j] in
+  cap_header_pack(cap.owner, cap.cfree, cap.csize) | (cap.pid << 48UL)

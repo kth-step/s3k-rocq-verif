@@ -2,9 +2,46 @@ module Sched
 
 import Types
 
+(* Scheduling, following exec_sched of the executable semantics.
+
+   Time is measured in time slots; slot t starts at RTC time
+   time_of_slot(t). The schedule of each hart is a table of
+   Config::max_time_slot entries (pid, length), and slot t uses entry
+   t mod Config::max_time_slot. A time slice capability over the slots
+   [base, base + free) of a hart is represented by the entry at base. *)
+
+(* Sets entry begin of the schedule of a hart (sched_set). *)
 defn set(sched: sched_t, hart: hart_t, begin: time_slot_t, pid: pid_t, length: time_slot_t) : sched_t =
   let hsched = sched[hart] in
   let frame = { hsched[begin] with pid <- pid, length <- length, } in
   let hsched = hsched[begin] <- frame in
   sched[hart] <- hsched
 
+(* RTC time at which time slot t starts *)
+defn time_of_slot(t: u64) : u64 =
+  t * Config::time_slot_ticks
+
+(* Selects the process to run on hart from time slot t (exec_sched).
+   Sets active_pid to the selected process, which is acquired, or to
+   invalid_pid if the hart must idle, and sched_timeout to the time slot at
+   which the hart must call the scheduler again:
+   - an idle entry idles for one slot;
+   - a busy or suspended process idles until the end of its entry;
+   - otherwise, the process runs until the end of its entry. *)
+defn sched(ks: kstate, hart: hart_t, t: u64) : kstate =
+  let tslot = t % Config::max_time_slot in
+  let pid = ks.sched[hart][tslot].pid in
+  let length = ks.sched[hart][tslot].length in
+  if pid == invalid_pid then
+    { ks with
+      active_pid <- invalid_pid,
+      sched_timeout <- t + 1UL, }
+  else if !Proc::can_acquire(ks, pid) then
+    { ks with
+      active_pid <- invalid_pid,
+      sched_timeout <- t + length, }
+  else
+    let ks = Proc::acquire(ks, pid) in
+    { ks with
+      active_pid <- pid,
+      sched_timeout <- t + length, }

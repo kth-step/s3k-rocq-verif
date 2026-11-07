@@ -2,245 +2,268 @@ module Syscall
 
 import Types
 
+(* System calls, following wexec_syscall_* of the executable semantics.
+
+   The syscall number is in a7 and the arguments in a0-a5. The status is
+   returned in a0 and the results in a1-a3. Syscalls 0-23 are those of the
+   executable semantics; the virtual register syscalls are extensions. *)
+
+enum syscall {
+  (* Executable semantics *)
+  Syscall_pid_get,
+  Syscall_yield,
+  Syscall_sync,
+  Syscall_mem_introspect,
+  Syscall_mem_derive,
+  Syscall_mem_revoke,
+  Syscall_mem_delete,
+  Syscall_mem_grant,
+  Syscall_tsl_introspect,
+  Syscall_tsl_derive,
+  Syscall_tsl_revoke,
+  Syscall_tsl_delete,
+  Syscall_tsl_grant,
+  Syscall_mon_introspect,
+  Syscall_mon_derive,
+  Syscall_mon_revoke,
+  Syscall_mon_delete,
+  Syscall_mon_grant,
+  Syscall_mem_set,
+  Syscall_mon_suspend,
+  Syscall_mon_yield,
+  Syscall_mon_reg_get,
+  Syscall_mon_reg_set,
+  Syscall_mon_mem_set,
+  (* Virtual registers (trap state), for user exception handlers *)
+  Syscall_vreg_get,
+  Syscall_vreg_set,
+  Syscall_mon_vreg_get,
+  Syscall_mon_vreg_set,
+  Syscall_max,
+}
 
 (* Get current process's PID *)
 @static
 defn pid_get(ks: kstate, pid: pid_t) : kstate =
   ks.errcode <- pid as i64
 
+(* Release the process, and idle the hart until its timeout. The caller is
+   released on the context switch. *)
 @static
-defn set_message(ks: kstate, data0: word_t, data1: word_t) : kstate =
-  let msg = ks.message in
-  let msg = msg[0ul] <- data0 in
-  let msg = msg[1ul] <- data1 in
-  ks.message <- msg
+defn yield(ks: kstate) : kstate =
+  { ks with
+    active_pid <- invalid_pid,
+    errcode <- Error::success, }
 
-(* Monitor grant operations *)
+(* Continue with the process, reloading its PMP configuration. *)
 @static
-defn mon_tsl_grant(ks: kstate, owner: pid_t, i: index_t, j: index_t) : kstate =
-  let target = Mon::get_pid(ks, owner, i) in
-  if target == 0ul then
+defn sync(ks: kstate) : kstate =
+  { ks with
+    reload <- true,
+    errcode <- Error::success, }
+
+(* Introspection: the status is returned in a0 and the capability in a1-a3,
+   which are zero on error. *)
+@static
+defn mem_introspect(ks: kstate, pid: pid_t, i: index_t, j: index_t) : kstate =
+  let err = Mem::introspect_check(ks, pid, i, j) in
+  if err != Error::success then
+    let ks = Proc::set_reg(ks, pid, Reg_a1, 0UL) in
+    let ks = Proc::set_reg(ks, pid, Reg_a2, 0UL) in
+    let ks = Proc::set_reg(ks, pid, Reg_a3, 0UL) in
+    ks.errcode <- err
+  else
+    let raw = Mem::introspect_raw(ks, j) in
+    let base = Mem::introspect_base(ks, j) in
+    let size = Mem::introspect_size(ks, j) in
+    let ks = Proc::set_reg(ks, pid, Reg_a1, raw) in
+    let ks = Proc::set_reg(ks, pid, Reg_a2, base) in
+    let ks = Proc::set_reg(ks, pid, Reg_a3, size) in
+    ks.errcode <- Error::success
+
+@static
+defn tsl_introspect(ks: kstate, pid: pid_t, i: index_t, j: index_t) : kstate =
+  let err = Tsl::introspect_check(ks, pid, i, j) in
+  if err != Error::success then
+    let ks = Proc::set_reg(ks, pid, Reg_a1, 0UL) in
+    let ks = Proc::set_reg(ks, pid, Reg_a2, 0UL) in
+    ks.errcode <- err
+  else
+    let raw0 = Tsl::introspect_raw0(ks, j) in
+    let raw1 = Tsl::introspect_raw1(ks, j) in
+    let ks = Proc::set_reg(ks, pid, Reg_a1, raw0) in
+    let ks = Proc::set_reg(ks, pid, Reg_a2, raw1) in
+    ks.errcode <- Error::success
+
+@static
+defn mon_introspect(ks: kstate, pid: pid_t, i: index_t, j: index_t) : kstate =
+  let err = Mon::introspect_check(ks, pid, i, j) in
+  if err != Error::success then
+    let ks = Proc::set_reg(ks, pid, Reg_a1, 0UL) in
+    ks.errcode <- err
+  else
+    let raw = Mon::introspect_raw(ks, j) in
+    let ks = Proc::set_reg(ks, pid, Reg_a1, raw) in
+    ks.errcode <- Error::success
+
+(* Reserved permission bits 3-7 of the low byte are rejected; the bits above
+   the low byte are ignored. *)
+@static
+defn mem_derive(ks: kstate, pid: pid_t, i: index_t, csize: fuel_t, base: mem_addr_t, size: mem_addr_t, perm: u64) : kstate =
+  let perm = perm & 0xFFUL in
+  if (perm & 7UL) != perm then
+    ks.errcode <- Error::invalid_argument
+  else
+    Mem::derive(ks, pid, i, csize, base, size, perm)
+
+(* Grant operations: transfer capability j to the process monitored by
+   monitor capability i. *)
+@static
+defn mem_grant(ks: kstate, pid: pid_t, i: index_t, j: index_t) : kstate =
+  let target = Mon::get_pid(ks, pid, i) in
+  if target == invalid_pid then
     ks.errcode <- Error::invalid_access
   else
-    Tsl::transfer(ks, owner, j, target)
+    Mem::transfer(ks, pid, j, target)
 
 @static
-defn mon_mon_grant(ks: kstate, owner: pid_t, i: index_t, j: index_t) : kstate =
-  let target = Mon::get_pid(ks, owner, i) in
-  if target == 0ul then
+defn tsl_grant(ks: kstate, pid: pid_t, i: index_t, j: index_t) : kstate =
+  let target = Mon::get_pid(ks, pid, i) in
+  if target == invalid_pid then
     ks.errcode <- Error::invalid_access
   else
-    Mon::transfer(ks, owner, j, target)
+    Tsl::transfer(ks, pid, j, target)
 
 @static
-defn mon_ipc_grant(ks: kstate, owner: pid_t, i: index_t, j: index_t) : kstate =
-  let target = Mon::get_pid(ks, owner, i) in
-  if target == 0ul then
+defn mon_grant(ks: kstate, pid: pid_t, i: index_t, j: index_t) : kstate =
+  let target = Mon::get_pid(ks, pid, i) in
+  if target == invalid_pid then
     ks.errcode <- Error::invalid_access
   else
-    Ipc::transfer(ks, owner, j, target)
+    Mon::transfer(ks, pid, j, target)
 
-(* Monitor derive operations *)
+(* PMP slot of memory capability i: reg 0 clears it, 1..8 selects a slot. *)
 @static
-defn mon_tsl_derive(ks: kstate, owner: pid_t, i: index_t, j: index_t, csize: fuel_t, size: time_slot_t) : kstate =
-  let target = Mon::get_pid(ks, owner, i) in
-  if target == 0ul then
-    ks.errcode <- Error::invalid_access
+defn mem_set(ks: kstate, pid: pid_t, i: index_t, reg: u64, conf: u64) : kstate =
+  if reg > Config::max_pmp_slot then
+    ks.errcode <- Error::invalid_argument
   else
-    Tsl::derive(ks, owner, j, target, csize, size)
-  
+    Mem::pmp_set(ks, pid, i, reg, conf)
+
+(* Same, for memory capability j of the process monitored by capability i *)
 @static
-defn mon_mon_derive(ks: kstate, owner: pid_t, i: index_t, j: index_t, csize: fuel_t) : kstate =
-  let target = Mon::get_pid(ks, owner, i) in
-  if target == 0ul then
+defn mon_mem_set(ks: kstate, pid: pid_t, i: index_t, j: index_t, reg: u64, conf: u64) : kstate =
+  let target = Mon::get_pid(ks, pid, i) in
+  if target == invalid_pid then
     ks.errcode <- Error::invalid_access
+  else if reg > Config::max_pmp_slot then
+    ks.errcode <- Error::invalid_argument
   else
-    Mon::derive(ks, owner, j, target, csize)
+    Mem::pmp_set(ks, target, j, reg, conf)
+
+(* Register reg (in the order of reg_t) of the monitored process, returned
+   in a1 (zero on access or state error). *)
+@static
+defn mon_reg_get(ks: kstate, pid: pid_t, i: index_t, reg: u64) : kstate =
+  if reg >= Config::num_regs then
+    ks.errcode <- Error::invalid_argument
+  else
+    let err = Mon::reg_get_check(ks, pid, i) in
+    if err != Error::success then
+      let ks = Proc::set_reg(ks, pid, Reg_a1, 0UL) in
+      ks.errcode <- err
+    else
+      let value = Proc::get_reg_idx(ks, ks.mon_table[i].pid, reg) in
+      let ks = Proc::set_reg(ks, pid, Reg_a1, value) in
+      ks.errcode <- Error::success
 
 @static
-defn mon_ipc_derive(ks: kstate, owner: pid_t, i: index_t, j: index_t, csize: fuel_t, mode: ipc_mode_t, flag: ipc_flag_t) : kstate =
-  let target = Mon::get_pid(ks, owner, i) in
-  if target == 0ul then
-    ks.errcode <- Error::invalid_access
+defn mon_reg_set(ks: kstate, pid: pid_t, i: index_t, reg: u64, value: word_t) : kstate =
+  if reg >= Config::num_regs then
+    ks.errcode <- Error::invalid_argument
   else
-    Ipc::derive(ks, owner, j, target, csize, mode, flag)
+    Mon::reg_set(ks, pid, i, reg, value)
 
+(* Virtual register extensions. The value of a virtual register of the
+   current process is returned in a0 (0 for an invalid virtual register). *)
 
-(* NOTE Not all of these are implemented. *)
-enum syscall {
-	Syscall_pid_get,
-	Syscall_vreg_get,
-	Syscall_vreg_set,
-	Syscall_sync,
-	Syscall_sleep_until,
-	Syscall_mem_introspect,
-	Syscall_tsl_introspect,
-	Syscall_mon_introspect,
-	Syscall_ipc_introspect,
-	Syscall_mem_derive,
-	Syscall_tsl_derive,
-	Syscall_mon_derive,
-	Syscall_ipc_derive,
-	Syscall_mem_revoke,
-	Syscall_tsl_revoke,
-	Syscall_mon_revoke,
-	Syscall_ipc_revoke,
-	Syscall_mem_delete,
-	Syscall_tsl_delete,
-	Syscall_mon_delete,
-	Syscall_ipc_delete,
-	Syscall_mem_pmp_get,
-	Syscall_mem_pmp_set,
-	Syscall_mem_pmp_clear,
-	Syscall_tsl_set,
-	Syscall_mon_suspend,
-	Syscall_mon_resume,
-	Syscall_mon_yield,
-	Syscall_mon_reg_get,
-	Syscall_mon_reg_set,
-	Syscall_mon_vreg_get,
-	Syscall_mon_vreg_set,
-	Syscall_mon_mem_introspect,
-	Syscall_mon_tsl_introspect,
-	Syscall_mon_mon_introspect,
-	Syscall_mon_ipc_introspect,
-	Syscall_mon_mem_grant,
-	Syscall_mon_tsl_grant,
-	Syscall_mon_mon_grant,
-	Syscall_mon_ipc_grant,
-	Syscall_mon_mem_derive,
-	Syscall_mon_tsl_derive,
-	Syscall_mon_mon_derive,
-	Syscall_mon_ipc_derive,
-	Syscall_mon_mem_pmp_get,
-	Syscall_mon_mem_pmp_set,
-	Syscall_mon_mem_pmp_clear,
-	Syscall_mon_tsl_set,
-	Syscall_ipc_send,
-	Syscall_ipc_recv,
-	Syscall_ipc_call,
-	Syscall_ipc_reply,
-	Syscall_ipc_replyrecv,
-	Syscall_ipc_asend,
-	Syscall_ipc_arecv,
-  Syscall_max,
-}
+@static
+defn vreg_get(ks: kstate, pid: pid_t, vreg: u64) : kstate =
+  ks.errcode <- Proc::get_vreg(ks, pid, vreg) as i64
+
+@static
+defn vreg_set(ks: kstate, pid: pid_t, vreg: u64, value: word_t) : kstate =
+  let ks = Proc::set_vreg(ks, pid, vreg, value) in
+  ks.errcode <- Error::success
+
+(* Value returned in a1 *)
+@static
+defn mon_vreg_get(ks: kstate, pid: pid_t, i: index_t, vreg: u64) : kstate =
+  let err = Mon::vreg_get_check(ks, pid, i, vreg) in
+  if err != Error::success then
+    ks.errcode <- err
+  else
+    let value = Proc::get_vreg(ks, ks.mon_table[i].pid, vreg) in
+    let ks = Proc::set_reg(ks, pid, Reg_a1, value) in
+    ks.errcode <- Error::success
 
 defn get_ret(ks: kstate) : u64 =
   ks.errcode as u64
 
-defn ecall_u : u64 = 8ul
-
-(* C function that handles syscalls unimplemented in Barocq *)
-decl delegate : (@write kstate) -> kstate
-
 @static
-defn do(ks: kstate, pid: pid_t, call: syscall) : kstate =
-  (* Update pc*)
-  let pc = Proc::get_reg(ks, pid, Reg_pc) in
-  let ks = Proc::set_reg(ks, pid, Reg_pc, pc + 4UL) in
-  (* Do syscall *)
-  let ks = match call with
-    Syscall_pid_get =>
-      pid_get(ks, pid)
-    Syscall_tsl_derive =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let csize = Proc::get_reg(ks, pid, Reg_a2) in
-      let size = Proc::get_reg(ks, pid, Reg_a3) in
-      Tsl::derive(ks, pid, i, pid, csize, size)
-    Syscall_mon_derive =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let csize = Proc::get_reg(ks, pid, Reg_a2) in
-      Mon::derive(ks, pid, i, pid, csize)
-    Syscall_ipc_derive =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let csize = Proc::get_reg(ks, pid, Reg_a2) in
-      let mode = Proc::get_reg(ks, pid, Reg_a3) as ipc_mode_t in
-      let flag = Proc::get_reg(ks, pid, Reg_a4) as ipc_flag_t in
-      Ipc::derive(ks, pid, i, pid, csize, mode, flag)
-    Syscall_tsl_revoke =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      Tsl::revoke(ks, pid, i)
-    Syscall_mon_revoke =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      Mon::revoke(ks, pid, i)
-    Syscall_ipc_revoke =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      Ipc::revoke(ks, pid, i)
-    Syscall_tsl_delete =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      Tsl::delete(ks, pid, i)
-    Syscall_mon_delete =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      Mon::delete(ks, pid, i)
-    Syscall_ipc_delete =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      Ipc::delete(ks, pid, i)
-    Syscall_mon_tsl_grant =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let j = Proc::get_reg(ks, pid, Reg_a2) in
-      mon_tsl_grant(ks, pid, i, j)
-    Syscall_mon_mon_grant =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let j = Proc::get_reg(ks, pid, Reg_a2) in
-      mon_mon_grant(ks, pid, i, j)
-    Syscall_mon_ipc_grant =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let j = Proc::get_reg(ks, pid, Reg_a2) in
-      mon_ipc_grant(ks, pid, i, j)
-    Syscall_mon_tsl_derive =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let j = Proc::get_reg(ks, pid, Reg_a2) in
-      let csize = Proc::get_reg(ks, pid, Reg_a3) in
-      let size = Proc::get_reg(ks, pid, Reg_a4) in
-      mon_tsl_derive(ks, pid, i, j, csize, size)
-    Syscall_mon_mon_derive =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let j = Proc::get_reg(ks, pid, Reg_a2) in
-      let csize = Proc::get_reg(ks, pid, Reg_a3) in
-      mon_mon_derive(ks, pid, i, j, csize)
-    Syscall_mon_ipc_derive =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let j = Proc::get_reg(ks, pid, Reg_a2) in
-      let csize = Proc::get_reg(ks, pid, Reg_a3) in
-      let mode = Proc::get_reg(ks, pid, Reg_a4) as ipc_mode_t in
-      let flag = Proc::get_reg(ks, pid, Reg_a5) as ipc_flag_t in
-      mon_ipc_derive(ks, pid, i, j, csize, mode, flag)
-    Syscall_ipc_call =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let ks = set_message(ks, Proc::get_reg(ks, pid, Reg_a2), Proc::get_reg(ks, pid, Reg_a3)) in
-      let capty = Proc::get_reg(ks, pid, Reg_a4) in
-      let j = Proc::get_reg(ks, pid, Reg_a5) in
-      Ipc::call(ks, pid, i, capty, j)
-    Syscall_ipc_replyrecv =>
-      let i = Proc::get_reg(ks, pid, Reg_a1) in
-      let ks = set_message(ks, Proc::get_reg(ks, pid, Reg_a2), Proc::get_reg(ks, pid, Reg_a3)) in
-      let capty = Proc::get_reg(ks, pid, Reg_a4) in
-      let j = Proc::get_reg(ks, pid, Reg_a5) in
-      let servtime = Proc::get_reg(ks, pid, Reg_a6) in
-      Ipc::replyrecv(ks, pid, i, capty, j, servtime as u32)
-    _ =>
-      (* Not implemented, delegate to C *)
-      delegate(ks)
-  end in
-  (* Set return value  *)
-  Proc::set_reg(ks, pid, Reg_a0, ks.errcode as u64)
+defn dispatch(ks: kstate, pid: pid_t, call: syscall) : kstate =
+  let a0 = Proc::get_reg(ks, pid, Reg_a0) in
+  let a1 = Proc::get_reg(ks, pid, Reg_a1) in
+  let a2 = Proc::get_reg(ks, pid, Reg_a2) in
+  let a3 = Proc::get_reg(ks, pid, Reg_a3) in
+  let a4 = Proc::get_reg(ks, pid, Reg_a4) in
+  match call with
+    Syscall_pid_get => pid_get(ks, pid)
+    Syscall_yield => yield(ks)
+    Syscall_sync => sync(ks)
+    Syscall_mem_introspect => mem_introspect(ks, pid, a0, a1)
+    Syscall_mem_derive => mem_derive(ks, pid, a0, a1, a2, a3, a4)
+    Syscall_mem_revoke => Mem::revoke(ks, pid, a0)
+    Syscall_mem_delete => Mem::delete(ks, pid, a0)
+    Syscall_mem_grant => mem_grant(ks, pid, a0, a1)
+    Syscall_tsl_introspect => tsl_introspect(ks, pid, a0, a1)
+    Syscall_tsl_derive => Tsl::derive(ks, pid, a0, a1, a2)
+    Syscall_tsl_revoke => Tsl::revoke(ks, pid, a0)
+    Syscall_tsl_delete => Tsl::delete(ks, pid, a0)
+    Syscall_tsl_grant => tsl_grant(ks, pid, a0, a1)
+    Syscall_mon_introspect => mon_introspect(ks, pid, a0, a1)
+    Syscall_mon_derive => Mon::derive(ks, pid, a0, a1)
+    Syscall_mon_revoke => Mon::revoke(ks, pid, a0)
+    Syscall_mon_delete => Mon::delete(ks, pid, a0)
+    Syscall_mon_grant => mon_grant(ks, pid, a0, a1)
+    Syscall_mem_set => mem_set(ks, pid, a0, a1, a2)
+    Syscall_mon_suspend => Mon::suspend(ks, pid, a0, a1 != 0UL)
+    Syscall_mon_yield => Mon::yield(ks, pid, a0)
+    Syscall_mon_reg_get => mon_reg_get(ks, pid, a0, a1)
+    Syscall_mon_reg_set => mon_reg_set(ks, pid, a0, a1, a2)
+    Syscall_mon_mem_set => mon_mem_set(ks, pid, a0, a1, a2, a3)
+    (* Virtual registers *)
+    Syscall_vreg_get => vreg_get(ks, pid, a0)
+    Syscall_vreg_set => vreg_set(ks, pid, a0, a1)
+    Syscall_mon_vreg_get => mon_vreg_get(ks, pid, a0, a1)
+    Syscall_mon_vreg_set => Mon::vreg_set(ks, pid, a0, a1, a2)
+    _ => ks.errcode <- Error::invalid_syscall
+  end
 
+(* Handles a syscall of the active process (exec_syscall_handler). Sets
+   active_pid to the next process (invalid_pid to idle the hart), and reload if
+   its PMP configuration must be reloaded. Called with the kernel lock held. *)
 defn handler(ks: kstate) : kstate =
   let pid = ks.active_pid in
-  let call = Proc::get_reg(ks, pid, Reg_a0) in
-  (* Check for invalid syscall *)
-  if call >= (Syscall_max as u64) then
-    let ks = ks.errcode <- Error::invalid_access in
-    Exception::handler(ks, ecall_u, call)
-  else
-    (* Try to aquire lock, maybe preempt *)
-    if !Machine::lock_acquire(true) then
-      (* Preempt *)
-      ks.active_pid <- invalid_pid
+  let ks = ks.reload <- false in
+  let call = Proc::get_reg(ks, pid, Reg_a7) in
+  let ks =
+    if call >= (Syscall_max as u64) then
+      ks.errcode <- Error::invalid_syscall
     else
-      (* Do syscall *)
-      let ks = do(ks, pid, call as syscall) in
-      (* Release lock *)
-      let dummy = Machine::lock_release() in
-      ks
+      dispatch(ks, pid, call as syscall)
+  in
+  (* Skip the ecall and set the return status *)
+  let pc = Proc::get_reg(ks, pid, Reg_pc) in
+  let ks = Proc::set_reg(ks, pid, Reg_pc, pc + 4UL) in
+  Proc::set_reg(ks, pid, Reg_a0, ks.errcode as u64)

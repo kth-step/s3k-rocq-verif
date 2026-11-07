@@ -1,8 +1,7 @@
-From Stdlib Require Import Bool List BinIntDef.
-From compcert Require Import Integers.
-From RecordUpdate Require Import RecordUpdate.
-From BarocqComp Require Import Option Barray Intop Utils.
 From BarocqComp Require Import ShallowLib.
+Open Scope Z_scope.
+Open Scope string_scope.
+Open Scope option_monad_scope.
 
 (** * Type definitions *)
 
@@ -12,6 +11,13 @@ Inductive Types_reg_t :=
   | Types_Reg_sp
   | Types_Reg_gp
   | Types_Reg_tp
+  | Types_Reg_t0
+  | Types_Reg_t1
+  | Types_Reg_t2
+  | Types_Reg_t3
+  | Types_Reg_t4
+  | Types_Reg_t5
+  | Types_Reg_t6
   | Types_Reg_a0
   | Types_Reg_a1
   | Types_Reg_a2
@@ -20,13 +26,6 @@ Inductive Types_reg_t :=
   | Types_Reg_a5
   | Types_Reg_a6
   | Types_Reg_a7
-  | Types_Reg_t0
-  | Types_Reg_t1
-  | Types_Reg_t2
-  | Types_Reg_t3
-  | Types_Reg_t4
-  | Types_Reg_t5
-  | Types_Reg_t6
   | Types_Reg_s0
   | Types_Reg_s1
   | Types_Reg_s2
@@ -39,14 +38,6 @@ Inductive Types_reg_t :=
   | Types_Reg_s9
   | Types_Reg_s10
   | Types_Reg_s11.
-
-Inductive Types_capty_t :=
-  | Types_Capty_NONE
-  | Types_Capty_MEM
-  | Types_Capty_TSL
-  | Types_Capty_MON
-  | Types_Capty_IPC
-  | Types_Capty_INVALID.
 
 Record Types_pmp_t := mk_Types_pmp_t {
   types_pmp_t_addr: list u64;
@@ -67,7 +58,6 @@ Record Types_proc_t := mk_Types_proc_t {
   types_proc_t_regs: list u64;
   types_proc_t_pmp: Types_pmp_t;
   types_proc_t_trap: Types_trap_t;
-  types_proc_t_timeout: u64;
   types_proc_t_pid: u64
 }.
 
@@ -87,8 +77,8 @@ Record Types_mem_t := mk_Types_mem_t {
   types_mem_t_csize: u64;
   types_mem_t_slot: u32;
   types_mem_t_rwx: u32;
-  types_mem_t_base: u32;
-  types_mem_t_size: u32
+  types_mem_t_base: u64;
+  types_mem_t_size: u64
 }.
 
 Record Types_mon_t := mk_Types_mon_t {
@@ -96,17 +86,6 @@ Record Types_mon_t := mk_Types_mon_t {
   types_mon_t_cfree: u64;
   types_mon_t_csize: u64;
   types_mon_t_pid: u64
-}.
-
-Record Types_ipc_t := mk_Types_ipc_t {
-  types_ipc_t_owner: u64;
-  types_ipc_t_cfree: u64;
-  types_ipc_t_csize: u64;
-  types_ipc_t_mode: u32;
-  types_ipc_t_flag: u32;
-  types_ipc_t_sink: u64;
-  types_ipc_t_source: u64;
-  types_ipc_t_opt: u32
 }.
 
 Record Types_frame_t := mk_Types_frame_t {
@@ -119,98 +98,43 @@ Record Types_kstate := mk_Types_kstate {
   types_kstate_sched: list (list Types_frame_t);
   types_kstate_tsl_table: list Types_tsl_t;
   types_kstate_mon_table: list Types_mon_t;
-  types_kstate_ipc_table: list Types_ipc_t;
-  types_kstate_message: list u64;
+  types_kstate_mem_table: list Types_mem_t;
+  types_kstate_sched_timeout: u64;
   types_kstate_active_pid: u64;
+  types_kstate_reload: bool;
   types_kstate_errcode: i64
 }.
 
 Inductive Syscall_syscall :=
   | Syscall_Syscall_pid_get
-  | Syscall_Syscall_vreg_get
-  | Syscall_Syscall_vreg_set
+  | Syscall_Syscall_yield
   | Syscall_Syscall_sync
-  | Syscall_Syscall_sleep_until
   | Syscall_Syscall_mem_introspect
-  | Syscall_Syscall_tsl_introspect
-  | Syscall_Syscall_mon_introspect
-  | Syscall_Syscall_ipc_introspect
   | Syscall_Syscall_mem_derive
-  | Syscall_Syscall_tsl_derive
-  | Syscall_Syscall_mon_derive
-  | Syscall_Syscall_ipc_derive
   | Syscall_Syscall_mem_revoke
-  | Syscall_Syscall_tsl_revoke
-  | Syscall_Syscall_mon_revoke
-  | Syscall_Syscall_ipc_revoke
   | Syscall_Syscall_mem_delete
+  | Syscall_Syscall_mem_grant
+  | Syscall_Syscall_tsl_introspect
+  | Syscall_Syscall_tsl_derive
+  | Syscall_Syscall_tsl_revoke
   | Syscall_Syscall_tsl_delete
+  | Syscall_Syscall_tsl_grant
+  | Syscall_Syscall_mon_introspect
+  | Syscall_Syscall_mon_derive
+  | Syscall_Syscall_mon_revoke
   | Syscall_Syscall_mon_delete
-  | Syscall_Syscall_ipc_delete
-  | Syscall_Syscall_mem_pmp_get
-  | Syscall_Syscall_mem_pmp_set
-  | Syscall_Syscall_mem_pmp_clear
-  | Syscall_Syscall_tsl_set
+  | Syscall_Syscall_mon_grant
+  | Syscall_Syscall_mem_set
   | Syscall_Syscall_mon_suspend
-  | Syscall_Syscall_mon_resume
   | Syscall_Syscall_mon_yield
   | Syscall_Syscall_mon_reg_get
   | Syscall_Syscall_mon_reg_set
+  | Syscall_Syscall_mon_mem_set
+  | Syscall_Syscall_vreg_get
+  | Syscall_Syscall_vreg_set
   | Syscall_Syscall_mon_vreg_get
   | Syscall_Syscall_mon_vreg_set
-  | Syscall_Syscall_mon_mem_introspect
-  | Syscall_Syscall_mon_tsl_introspect
-  | Syscall_Syscall_mon_mon_introspect
-  | Syscall_Syscall_mon_ipc_introspect
-  | Syscall_Syscall_mon_mem_grant
-  | Syscall_Syscall_mon_tsl_grant
-  | Syscall_Syscall_mon_mon_grant
-  | Syscall_Syscall_mon_ipc_grant
-  | Syscall_Syscall_mon_mem_derive
-  | Syscall_Syscall_mon_tsl_derive
-  | Syscall_Syscall_mon_mon_derive
-  | Syscall_Syscall_mon_ipc_derive
-  | Syscall_Syscall_mon_mem_pmp_get
-  | Syscall_Syscall_mon_mem_pmp_set
-  | Syscall_Syscall_mon_mem_pmp_clear
-  | Syscall_Syscall_mon_tsl_set
-  | Syscall_Syscall_ipc_send
-  | Syscall_Syscall_ipc_recv
-  | Syscall_Syscall_ipc_call
-  | Syscall_Syscall_ipc_reply
-  | Syscall_Syscall_ipc_replyrecv
-  | Syscall_Syscall_ipc_asend
-  | Syscall_Syscall_ipc_arecv
   | Syscall_Syscall_max.
-
-(** * Setters for records *)
-
-Instance eta_Types_pmp_t : Settable Types_pmp_t :=
-  settable! mk_Types_pmp_t <types_pmp_t_addr; types_pmp_t_cfg>.
-
-Instance eta_Types_trap_t : Settable Types_trap_t :=
-  settable! mk_Types_trap_t <types_trap_t_tpc; types_trap_t_tsp; types_trap_t_epc; types_trap_t_esp; types_trap_t_ecause; types_trap_t_eval>.
-
-Instance eta_Types_proc_t : Settable Types_proc_t :=
-  settable! mk_Types_proc_t <types_proc_t_state; types_proc_t_regs; types_proc_t_pmp; types_proc_t_trap; types_proc_t_timeout; types_proc_t_pid>.
-
-Instance eta_Types_tsl_t : Settable Types_tsl_t :=
-  settable! mk_Types_tsl_t <types_tsl_t_owner; types_tsl_t_cfree; types_tsl_t_csize; types_tsl_t_hart; types_tsl_t_base; types_tsl_t_size; types_tsl_t_free>.
-
-Instance eta_Types_mem_t : Settable Types_mem_t :=
-  settable! mk_Types_mem_t <types_mem_t_owner; types_mem_t_cfree; types_mem_t_csize; types_mem_t_slot; types_mem_t_rwx; types_mem_t_base; types_mem_t_size>.
-
-Instance eta_Types_mon_t : Settable Types_mon_t :=
-  settable! mk_Types_mon_t <types_mon_t_owner; types_mon_t_cfree; types_mon_t_csize; types_mon_t_pid>.
-
-Instance eta_Types_ipc_t : Settable Types_ipc_t :=
-  settable! mk_Types_ipc_t <types_ipc_t_owner; types_ipc_t_cfree; types_ipc_t_csize; types_ipc_t_mode; types_ipc_t_flag; types_ipc_t_sink; types_ipc_t_source; types_ipc_t_opt>.
-
-Instance eta_Types_frame_t : Settable Types_frame_t :=
-  settable! mk_Types_frame_t <types_frame_t_pid; types_frame_t_length>.
-
-Instance eta_Types_kstate : Settable Types_kstate :=
-  settable! mk_Types_kstate <types_kstate_procs; types_kstate_sched; types_kstate_tsl_table; types_kstate_mon_table; types_kstate_ipc_table; types_kstate_message; types_kstate_active_pid; types_kstate_errcode>.
 
 (** * Auxiliary functions *)
 
@@ -225,18 +149,6 @@ Definition Types_reg_t_eq (x y: Types_reg_t) : bool :=
 
 Definition Types_reg_t_neq (x y: Types_reg_t) : bool :=
   negb (Types_reg_t_eq x y).
-
-Lemma Types_capty_t_eq_dec :
-  forall (x y: Types_capty_t), {x = y} + {x <> y}.
-Proof.
-  decide equality.
-Defined.
-
-Definition Types_capty_t_eq (x y: Types_capty_t) : bool :=
-  if Types_capty_t_eq_dec x y then true else false.
-
-Definition Types_capty_t_neq (x y: Types_capty_t) : bool :=
-  negb (Types_capty_t_eq x y).
 
 Lemma Syscall_syscall_eq_dec :
   forall (x y: Syscall_syscall), {x = y} + {x <> y}.
@@ -257,21 +169,21 @@ Definition Types_reg_t_to_Z (e: Types_reg_t) : Z :=
   | Types_Reg_sp => 2
   | Types_Reg_gp => 3
   | Types_Reg_tp => 4
-  | Types_Reg_a0 => 5
-  | Types_Reg_a1 => 6
-  | Types_Reg_a2 => 7
-  | Types_Reg_a3 => 8
-  | Types_Reg_a4 => 9
-  | Types_Reg_a5 => 10
-  | Types_Reg_a6 => 11
-  | Types_Reg_a7 => 12
-  | Types_Reg_t0 => 13
-  | Types_Reg_t1 => 14
-  | Types_Reg_t2 => 15
-  | Types_Reg_t3 => 16
-  | Types_Reg_t4 => 17
-  | Types_Reg_t5 => 18
-  | Types_Reg_t6 => 19
+  | Types_Reg_t0 => 5
+  | Types_Reg_t1 => 6
+  | Types_Reg_t2 => 7
+  | Types_Reg_t3 => 8
+  | Types_Reg_t4 => 9
+  | Types_Reg_t5 => 10
+  | Types_Reg_t6 => 11
+  | Types_Reg_a0 => 12
+  | Types_Reg_a1 => 13
+  | Types_Reg_a2 => 14
+  | Types_Reg_a3 => 15
+  | Types_Reg_a4 => 16
+  | Types_Reg_a5 => 17
+  | Types_Reg_a6 => 18
+  | Types_Reg_a7 => 19
   | Types_Reg_s0 => 20
   | Types_Reg_s1 => 21
   | Types_Reg_s2 => 22
@@ -286,74 +198,37 @@ Definition Types_reg_t_to_Z (e: Types_reg_t) : Z :=
   | Types_Reg_s11 => 31
   end.
 
-Definition Types_capty_t_to_Z (e: Types_capty_t) : Z :=
-  match e with
-  | Types_Capty_NONE => 0
-  | Types_Capty_MEM => 1
-  | Types_Capty_TSL => 2
-  | Types_Capty_MON => 3
-  | Types_Capty_IPC => 4
-  | Types_Capty_INVALID => 5
-  end.
-
 Definition Syscall_syscall_to_Z (e: Syscall_syscall) : Z :=
   match e with
   | Syscall_Syscall_pid_get => 0
-  | Syscall_Syscall_vreg_get => 1
-  | Syscall_Syscall_vreg_set => 2
-  | Syscall_Syscall_sync => 3
-  | Syscall_Syscall_sleep_until => 4
-  | Syscall_Syscall_mem_introspect => 5
-  | Syscall_Syscall_tsl_introspect => 6
-  | Syscall_Syscall_mon_introspect => 7
-  | Syscall_Syscall_ipc_introspect => 8
-  | Syscall_Syscall_mem_derive => 9
-  | Syscall_Syscall_tsl_derive => 10
-  | Syscall_Syscall_mon_derive => 11
-  | Syscall_Syscall_ipc_derive => 12
-  | Syscall_Syscall_mem_revoke => 13
-  | Syscall_Syscall_tsl_revoke => 14
+  | Syscall_Syscall_yield => 1
+  | Syscall_Syscall_sync => 2
+  | Syscall_Syscall_mem_introspect => 3
+  | Syscall_Syscall_mem_derive => 4
+  | Syscall_Syscall_mem_revoke => 5
+  | Syscall_Syscall_mem_delete => 6
+  | Syscall_Syscall_mem_grant => 7
+  | Syscall_Syscall_tsl_introspect => 8
+  | Syscall_Syscall_tsl_derive => 9
+  | Syscall_Syscall_tsl_revoke => 10
+  | Syscall_Syscall_tsl_delete => 11
+  | Syscall_Syscall_tsl_grant => 12
+  | Syscall_Syscall_mon_introspect => 13
+  | Syscall_Syscall_mon_derive => 14
   | Syscall_Syscall_mon_revoke => 15
-  | Syscall_Syscall_ipc_revoke => 16
-  | Syscall_Syscall_mem_delete => 17
-  | Syscall_Syscall_tsl_delete => 18
-  | Syscall_Syscall_mon_delete => 19
-  | Syscall_Syscall_ipc_delete => 20
-  | Syscall_Syscall_mem_pmp_get => 21
-  | Syscall_Syscall_mem_pmp_set => 22
-  | Syscall_Syscall_mem_pmp_clear => 23
-  | Syscall_Syscall_tsl_set => 24
-  | Syscall_Syscall_mon_suspend => 25
-  | Syscall_Syscall_mon_resume => 26
-  | Syscall_Syscall_mon_yield => 27
-  | Syscall_Syscall_mon_reg_get => 28
-  | Syscall_Syscall_mon_reg_set => 29
-  | Syscall_Syscall_mon_vreg_get => 30
-  | Syscall_Syscall_mon_vreg_set => 31
-  | Syscall_Syscall_mon_mem_introspect => 32
-  | Syscall_Syscall_mon_tsl_introspect => 33
-  | Syscall_Syscall_mon_mon_introspect => 34
-  | Syscall_Syscall_mon_ipc_introspect => 35
-  | Syscall_Syscall_mon_mem_grant => 36
-  | Syscall_Syscall_mon_tsl_grant => 37
-  | Syscall_Syscall_mon_mon_grant => 38
-  | Syscall_Syscall_mon_ipc_grant => 39
-  | Syscall_Syscall_mon_mem_derive => 40
-  | Syscall_Syscall_mon_tsl_derive => 41
-  | Syscall_Syscall_mon_mon_derive => 42
-  | Syscall_Syscall_mon_ipc_derive => 43
-  | Syscall_Syscall_mon_mem_pmp_get => 44
-  | Syscall_Syscall_mon_mem_pmp_set => 45
-  | Syscall_Syscall_mon_mem_pmp_clear => 46
-  | Syscall_Syscall_mon_tsl_set => 47
-  | Syscall_Syscall_ipc_send => 48
-  | Syscall_Syscall_ipc_recv => 49
-  | Syscall_Syscall_ipc_call => 50
-  | Syscall_Syscall_ipc_reply => 51
-  | Syscall_Syscall_ipc_replyrecv => 52
-  | Syscall_Syscall_ipc_asend => 53
-  | Syscall_Syscall_ipc_arecv => 54
-  | Syscall_Syscall_max => 55
+  | Syscall_Syscall_mon_delete => 16
+  | Syscall_Syscall_mon_grant => 17
+  | Syscall_Syscall_mem_set => 18
+  | Syscall_Syscall_mon_suspend => 19
+  | Syscall_Syscall_mon_yield => 20
+  | Syscall_Syscall_mon_reg_get => 21
+  | Syscall_Syscall_mon_reg_set => 22
+  | Syscall_Syscall_mon_mem_set => 23
+  | Syscall_Syscall_vreg_get => 24
+  | Syscall_Syscall_vreg_set => 25
+  | Syscall_Syscall_mon_vreg_get => 26
+  | Syscall_Syscall_mon_vreg_set => 27
+  | Syscall_Syscall_max => 28
   end.
 
 Definition Types_reg_t_of_Z (z: Z) : option Types_reg_t :=
@@ -363,6 +238,13 @@ Definition Types_reg_t_of_Z (z: Z) : option Types_reg_t :=
     Types_Reg_sp;
     Types_Reg_gp;
     Types_Reg_tp;
+    Types_Reg_t0;
+    Types_Reg_t1;
+    Types_Reg_t2;
+    Types_Reg_t3;
+    Types_Reg_t4;
+    Types_Reg_t5;
+    Types_Reg_t6;
     Types_Reg_a0;
     Types_Reg_a1;
     Types_Reg_a2;
@@ -371,13 +253,6 @@ Definition Types_reg_t_of_Z (z: Z) : option Types_reg_t :=
     Types_Reg_a5;
     Types_Reg_a6;
     Types_Reg_a7;
-    Types_Reg_t0;
-    Types_Reg_t1;
-    Types_Reg_t2;
-    Types_Reg_t3;
-    Types_Reg_t4;
-    Types_Reg_t5;
-    Types_Reg_t6;
     Types_Reg_s0;
     Types_Reg_s1;
     Types_Reg_s2;
@@ -392,73 +267,36 @@ Definition Types_reg_t_of_Z (z: Z) : option Types_reg_t :=
     Types_Reg_s11
   ] z.
 
-Definition Types_capty_t_of_Z (z: Z) : option Types_capty_t :=
-  cast_enum [
-    Types_Capty_NONE;
-    Types_Capty_MEM;
-    Types_Capty_TSL;
-    Types_Capty_MON;
-    Types_Capty_IPC;
-    Types_Capty_INVALID
-  ] z.
-
 Definition Syscall_syscall_of_Z (z: Z) : option Syscall_syscall :=
   cast_enum [
     Syscall_Syscall_pid_get;
-    Syscall_Syscall_vreg_get;
-    Syscall_Syscall_vreg_set;
+    Syscall_Syscall_yield;
     Syscall_Syscall_sync;
-    Syscall_Syscall_sleep_until;
     Syscall_Syscall_mem_introspect;
-    Syscall_Syscall_tsl_introspect;
-    Syscall_Syscall_mon_introspect;
-    Syscall_Syscall_ipc_introspect;
     Syscall_Syscall_mem_derive;
-    Syscall_Syscall_tsl_derive;
-    Syscall_Syscall_mon_derive;
-    Syscall_Syscall_ipc_derive;
     Syscall_Syscall_mem_revoke;
-    Syscall_Syscall_tsl_revoke;
-    Syscall_Syscall_mon_revoke;
-    Syscall_Syscall_ipc_revoke;
     Syscall_Syscall_mem_delete;
+    Syscall_Syscall_mem_grant;
+    Syscall_Syscall_tsl_introspect;
+    Syscall_Syscall_tsl_derive;
+    Syscall_Syscall_tsl_revoke;
     Syscall_Syscall_tsl_delete;
+    Syscall_Syscall_tsl_grant;
+    Syscall_Syscall_mon_introspect;
+    Syscall_Syscall_mon_derive;
+    Syscall_Syscall_mon_revoke;
     Syscall_Syscall_mon_delete;
-    Syscall_Syscall_ipc_delete;
-    Syscall_Syscall_mem_pmp_get;
-    Syscall_Syscall_mem_pmp_set;
-    Syscall_Syscall_mem_pmp_clear;
-    Syscall_Syscall_tsl_set;
+    Syscall_Syscall_mon_grant;
+    Syscall_Syscall_mem_set;
     Syscall_Syscall_mon_suspend;
-    Syscall_Syscall_mon_resume;
     Syscall_Syscall_mon_yield;
     Syscall_Syscall_mon_reg_get;
     Syscall_Syscall_mon_reg_set;
+    Syscall_Syscall_mon_mem_set;
+    Syscall_Syscall_vreg_get;
+    Syscall_Syscall_vreg_set;
     Syscall_Syscall_mon_vreg_get;
     Syscall_Syscall_mon_vreg_set;
-    Syscall_Syscall_mon_mem_introspect;
-    Syscall_Syscall_mon_tsl_introspect;
-    Syscall_Syscall_mon_mon_introspect;
-    Syscall_Syscall_mon_ipc_introspect;
-    Syscall_Syscall_mon_mem_grant;
-    Syscall_Syscall_mon_tsl_grant;
-    Syscall_Syscall_mon_mon_grant;
-    Syscall_Syscall_mon_ipc_grant;
-    Syscall_Syscall_mon_mem_derive;
-    Syscall_Syscall_mon_tsl_derive;
-    Syscall_Syscall_mon_mon_derive;
-    Syscall_Syscall_mon_ipc_derive;
-    Syscall_Syscall_mon_mem_pmp_get;
-    Syscall_Syscall_mon_mem_pmp_set;
-    Syscall_Syscall_mon_mem_pmp_clear;
-    Syscall_Syscall_mon_tsl_set;
-    Syscall_Syscall_ipc_send;
-    Syscall_Syscall_ipc_recv;
-    Syscall_Syscall_ipc_call;
-    Syscall_Syscall_ipc_reply;
-    Syscall_Syscall_ipc_replyrecv;
-    Syscall_Syscall_ipc_asend;
-    Syscall_Syscall_ipc_arecv;
     Syscall_Syscall_max
   ] z.
 
@@ -468,23 +306,11 @@ Definition neqb (b1 b2: bool) := negb (eqb b1 b2).
 
 Parameter Kernel_ks : Types_kstate.
 
-Parameter Machine_lock_acquire : bool -> option bool.
-
-Parameter Machine_lock_release : unit -> option u64.
-
-Parameter Machine_rtc_get_time : unit -> option u64.
-
-Parameter Machine_mem_transfer : Types_kstate -> u64 -> u64 -> u64 -> option Types_kstate.
-
-Parameter Machine_mem_valid_access : u64 -> u64 -> option bool.
-
-Parameter Syscall_delegate : Types_kstate -> option Types_kstate.
-
 Definition Platform_num_harts : u64 := 1UL.
 
 Definition Platform_rtchz : u64 := 10000000UL.
 
-Definition Config_ticks_per_us : u64 := 10UL.
+Definition Platform_num_mem_caps : u64 := 2UL.
 
 Definition Config_uint64_max : u64 := 18446744073709551615UL.
 
@@ -498,11 +324,19 @@ Definition Config_max_mon_fuel : u64 := 8UL.
 
 Definition Config_mon_table_size : u64 := 32UL.
 
-Definition Config_max_ipc_fuel : u64 := 16UL.
+Definition Config_max_mem_fuel : u64 := 16UL.
 
-Definition Config_ipc_table_size : u64 := 16UL.
+Definition Config_mem_table_size : u64 := 32UL.
 
 Definition Config_max_time_slot : u64 := 32UL.
+
+Definition Config_time_slot_us : u64 := 1000UL.
+
+Definition Config_time_slot_ticks : u64 := 10000UL.
+
+Definition Config_max_pmp_slot : u64 := 8UL.
+
+Definition Config_num_regs : u64 := 32UL.
 
 Definition Error_success : i64 := 0L.
 
@@ -514,37 +348,18 @@ Definition Error_invalid_argument : i64 := (-3)L.
 
 Definition Error_invalid_state : i64 := (-4)L.
 
-Definition Error_slot_in_use : i64 := (-5)L.
-
-Definition Error_timeout : i64 := (-6)L.
-
-Definition Error_continue : i64 := 1L.
-
 Definition Types_invalid_pid : u64 := 0UL.
 
-Definition Types_ipc_MODE_NONE : u32 := 0U.
+Definition Types_mem_PERM_NONE : u32 := 0U.
 
-Definition Types_ipc_MODE_USYNC : u32 := 1U.
+Definition Types_mem_PERM_R : u32 := 1U.
 
-Definition Types_ipc_MODE_BSYNC : u32 := 2U.
+Definition Types_mem_PERM_RWX : u32 := 7U.
 
-Definition Types_ipc_MODE_ASYNC : u32 := 3U.
+Definition Types_pmp_MODE_NAPOT : u64 := 24UL.
 
-Definition Types_ipc_MODE_MASK : u32 := 3U.
-
-Definition Types_ipc_MODE_REVOKE : u32 := 4U.
-
-Definition Types_ipc_FLAG_YIELD : u32 := 1U.
-
-Definition Types_ipc_FLAG_TSL : u32 := 2U.
-
-Definition Types_ipc_FLAG_MEM : u32 := 4U.
-
-Definition Types_ipc_FLAG_MON : u32 := 8U.
-
-Definition Types_ipc_FLAG_IPC : u32 := 16U.
-
-Definition Types_ipc_FLAG_MASK : u32 := 31U.
+Definition Types_cap_header_pack (owner: u64) (cfree: u64) (csize: u64) : u64 :=
+  (owner |₆₄ (cfree <<₆₄ 16UL)) |₆₄ (csize <<₆₄ 32UL).
 
 Definition Proc_set_reg (ks: Types_kstate) (pid: u64) (regid: Types_reg_t) (value: u64) : option Types_kstate :=
   let pid := pid -₆₄ 1UL in
@@ -559,19 +374,18 @@ Definition Proc_get_reg (ks: Types_kstate) (pid: u64) (regid: Types_reg_t) : opt
   let* b1 := ks.(types_kstate_procs).[(pid -₆₄ 1UL)] in
   b1.(types_proc_t_regs).[(U64.of_Z (Types_reg_t_to_Z regid))].
 
-Definition Proc_set_timeout (ks: Types_kstate) (pid: u64) (timeout: u64) : option Types_kstate :=
+Definition Proc_set_reg_idx (ks: Types_kstate) (pid: u64) (reg: u64) (value: u64) : option Types_kstate :=
   let pid := pid -₆₄ 1UL in
   let procs := ks.(types_kstate_procs) in
-  let* proc :=
-    let* b1 := procs.[pid] in
-    ret (b1 <| types_proc_t_timeout := timeout |>)
-  in
+  let* proc := procs.[pid] in
+  let* regs := proc.(types_proc_t_regs).[reg <- value] in
+  let proc := proc <| types_proc_t_regs := regs |> in
   let* procs := procs.[pid <- proc] in
   ret (ks <| types_kstate_procs := procs |>).
 
-Definition Proc_get_timeout (ks: Types_kstate) (pid: u64) : option u64 :=
+Definition Proc_get_reg_idx (ks: Types_kstate) (pid: u64) (reg: u64) : option u64 :=
   let* b1 := ks.(types_kstate_procs).[(pid -₆₄ 1UL)] in
-  ret b1.(types_proc_t_timeout).
+  b1.(types_proc_t_regs).[reg].
 
 Definition Proc_get_state (ks: Types_kstate) (pid: u64) : option u64 :=
   let* b1 := ks.(types_kstate_procs).[(pid -₆₄ 1UL)] in
@@ -591,27 +405,130 @@ Definition Proc_proc_STATE_READY : u64 := 0UL.
 
 Definition Proc_proc_STATE_ACQUIRED : u64 := 1UL.
 
-Definition Proc_proc_STATE_BLOCKED : u64 := 2UL.
+Definition Proc_proc_STATE_SUSPENDED : u64 := 2UL.
 
-Definition Proc_proc_STATE_SUSPENDED : u64 := 4UL.
-
-Definition Proc_ipc_can_acquire (ks: Types_kstate) (pid: u64) (i: u64) : option bool :=
+Definition Proc_is_busy (ks: Types_kstate) (pid: u64) : option bool :=
   let* b1 := Proc_get_state ks pid in
-  ret (Int64.eq b1 (Proc_proc_STATE_BLOCKED |₆₄ (i <<₆₄ 4UL))).
+  ret (Int64.cmpu Cne (b1 &₆₄ Proc_proc_STATE_ACQUIRED) 0UL).
 
-Definition Proc_ipc_acquire (ks: Types_kstate) (pid: u64) : option Types_kstate :=
-  Proc_set_state ks pid Proc_proc_STATE_ACQUIRED.
-
-Definition Proc_ipc_block (ks: Types_kstate) (pid: u64) (i: u64) : option Types_kstate :=
+Definition Proc_is_suspended (ks: Types_kstate) (pid: u64) : option bool :=
   let* b1 := Proc_get_state ks pid in
-  if (Int64.cmpu Cne b1 Proc_proc_STATE_ACQUIRED) then
-    ret ks
-  else
-    Proc_set_state ks pid ((Proc_proc_STATE_BLOCKED |₆₄ Proc_proc_STATE_ACQUIRED) |₆₄ (i <<₆₄ 4UL)).
+  ret (Int64.cmpu Cne (b1 &₆₄ Proc_proc_STATE_SUSPENDED) 0UL).
 
-Definition Proc_release (ks: Types_kstate) (pid: u64) : option Types_kstate :=
+Definition Proc_can_acquire (ks: Types_kstate) (pid: u64) : option bool :=
+  let flags := Proc_proc_STATE_ACQUIRED |₆₄ Proc_proc_STATE_SUSPENDED in
+  let* b1 := Proc_get_state ks pid in
+  ret (Int64.eq (b1 &₆₄ flags) 0UL).
+
+Definition Proc_acquire (ks: Types_kstate) (pid: u64) : option Types_kstate :=
   let* state := Proc_get_state ks pid in
-  Proc_set_state ks pid (state &₆₄ (Int64.not Proc_proc_STATE_ACQUIRED)).
+  Proc_set_state ks pid (state |₆₄ Proc_proc_STATE_ACQUIRED).
+
+Definition Proc_suspend_set (ks: Types_kstate) (pid: u64) (suspend: bool) : option Types_kstate :=
+  let* state :=
+    let* b1 := Proc_get_state ks pid in
+    ret (b1 &₆₄ (Int64.not Proc_proc_STATE_SUSPENDED))
+  in
+  if suspend then
+    Proc_set_state ks pid (state |₆₄ Proc_proc_STATE_SUSPENDED)
+  else
+    Proc_set_state ks pid state.
+
+Definition Proc_pmp_cfg_shift (slot: u64) : u64 :=
+  slot <<₆₄ 3UL.
+
+Definition Proc_pmp_set (ks: Types_kstate) (pid: u64) (slot: u64) (conf: u64) (addr: u64) : option Types_kstate :=
+  let pid := pid -₆₄ 1UL in
+  let procs := ks.(types_kstate_procs) in
+  let* proc := procs.[pid] in
+  let pmp := proc.(types_proc_t_pmp) in
+  let shift := Proc_pmp_cfg_shift slot in
+  let byte := conf &₆₄ 255UL in
+  let kept := pmp.(types_pmp_t_cfg) &₆₄ (Int64.not (255UL <<₆₄ shift)) in
+  let cfg := kept |₆₄ (byte <<₆₄ shift) in
+  let* addrs := pmp.(types_pmp_t_addr).[slot <- addr] in
+  let pmp := pmp <| types_pmp_t_addr := addrs |> in
+  let pmp := pmp <| types_pmp_t_cfg := cfg |> in
+  let proc := proc <| types_proc_t_pmp := pmp |> in
+  let* procs := procs.[pid <- proc] in
+  ret (ks <| types_kstate_procs := procs |>).
+
+Definition Proc_pmp_clear (ks: Types_kstate) (pid: u64) (slot: u64) : option Types_kstate :=
+  let pid := pid -₆₄ 1UL in
+  let procs := ks.(types_kstate_procs) in
+  let* proc := procs.[pid] in
+  let pmp := proc.(types_proc_t_pmp) in
+  let cfg := pmp.(types_pmp_t_cfg) &₆₄ (Int64.not (255UL <<₆₄ (Proc_pmp_cfg_shift slot))) in
+  let* addrs := pmp.(types_pmp_t_addr).[slot <- 0UL] in
+  let pmp := pmp <| types_pmp_t_addr := addrs |> in
+  let pmp := pmp <| types_pmp_t_cfg := cfg |> in
+  let proc := proc <| types_proc_t_pmp := pmp |> in
+  let* procs := procs.[pid <- proc] in
+  ret (ks <| types_kstate_procs := procs |>).
+
+Definition Proc_pmp_is_set (ks: Types_kstate) (pid: u64) (slot: u64) : option bool :=
+  let* b1 := ks.(types_kstate_procs).[(pid -₆₄ 1UL)] in
+  ret (Int64.cmpu Cne ((b1.(types_proc_t_pmp).(types_pmp_t_cfg) >>u₆₄ (Proc_pmp_cfg_shift slot)) &₆₄ 255UL) 0UL).
+
+Definition Proc_vreg_TPC : u64 := 0UL.
+
+Definition Proc_vreg_TSP : u64 := 1UL.
+
+Definition Proc_vreg_ECAUSE : u64 := 2UL.
+
+Definition Proc_vreg_EVAL : u64 := 3UL.
+
+Definition Proc_vreg_EPC : u64 := 4UL.
+
+Definition Proc_vreg_ESP : u64 := 5UL.
+
+Definition Proc_valid_vreg (vreg: u64) : bool :=
+  Int64.cmpu Cle vreg Proc_vreg_ESP.
+
+Definition Proc_get_vreg (ks: Types_kstate) (pid: u64) (vreg: u64) : option u64 :=
+  let* trap :=
+    let* b1 := ks.(types_kstate_procs).[(pid -₆₄ 1UL)] in
+    ret b1.(types_proc_t_trap)
+  in
+  if (Int64.eq vreg Proc_vreg_TPC) then
+    ret trap.(types_trap_t_tpc)
+  else if (Int64.eq vreg Proc_vreg_TSP) then
+    ret trap.(types_trap_t_tsp)
+  else if (Int64.eq vreg Proc_vreg_ECAUSE) then
+    ret trap.(types_trap_t_ecause)
+  else if (Int64.eq vreg Proc_vreg_EVAL) then
+    ret trap.(types_trap_t_eval)
+  else if (Int64.eq vreg Proc_vreg_EPC) then
+    ret trap.(types_trap_t_epc)
+  else if (Int64.eq vreg Proc_vreg_ESP) then
+    ret trap.(types_trap_t_esp)
+  else
+    ret 0UL.
+
+Definition Proc_set_vreg (ks: Types_kstate) (pid: u64) (vreg: u64) (value: u64) : option Types_kstate :=
+  let pid := pid -₆₄ 1UL in
+  let procs := ks.(types_kstate_procs) in
+  let* proc := procs.[pid] in
+  let trap := proc.(types_proc_t_trap) in
+  let trap :=
+    if (Int64.eq vreg Proc_vreg_TPC) then
+      trap <| types_trap_t_tpc := value |>
+    else if (Int64.eq vreg Proc_vreg_TSP) then
+      trap <| types_trap_t_tsp := value |>
+    else if (Int64.eq vreg Proc_vreg_ECAUSE) then
+      trap <| types_trap_t_ecause := value |>
+    else if (Int64.eq vreg Proc_vreg_EVAL) then
+      trap <| types_trap_t_eval := value |>
+    else if (Int64.eq vreg Proc_vreg_EPC) then
+      trap <| types_trap_t_epc := value |>
+    else if (Int64.eq vreg Proc_vreg_ESP) then
+      trap <| types_trap_t_esp := value |>
+    else
+      trap
+  in
+  let proc := proc <| types_proc_t_trap := trap |> in
+  let* procs := procs.[pid <- proc] in
+  ret (ks <| types_kstate_procs := procs |>).
 
 Definition Sched_set (sched: list (list Types_frame_t)) (hart: u64) (begin: u64) (pid: u64) (length: u64) : option (list (list Types_frame_t)) :=
   let* hsched := sched.[hart] in
@@ -621,6 +538,31 @@ Definition Sched_set (sched: list (list Types_frame_t)) (hart: u64) (begin: u64)
   in
   let* hsched := hsched.[begin <- frame] in
   sched.[hart <- hsched].
+
+Definition Sched_time_of_slot (t: u64) : u64 :=
+  t *₆₄ Config_time_slot_ticks.
+
+Definition Sched_sched (ks: Types_kstate) (hart: u64) (t: u64) : option Types_kstate :=
+  let* tslot := t modu₆₄ Config_max_time_slot in
+  let* pid :=
+    let* b1 := ks.(types_kstate_sched).[hart] in
+    let* b2 := b1.[tslot] in
+    ret b2.(types_frame_t_pid)
+  in
+  let* length :=
+    let* b3 := ks.(types_kstate_sched).[hart] in
+    let* b4 := b3.[tslot] in
+    ret b4.(types_frame_t_length)
+  in
+  if (Int64.eq pid Types_invalid_pid) then
+    ret ((ks <| types_kstate_active_pid := Types_invalid_pid |>) <| types_kstate_sched_timeout := t +₆₄ 1UL |>)
+  else
+    let* b5 := Proc_can_acquire ks pid in
+    if (negb b5) then
+      ret ((ks <| types_kstate_active_pid := Types_invalid_pid |>) <| types_kstate_sched_timeout := t +₆₄ length |>)
+    else
+      let* ks := Proc_acquire ks pid in
+      ret ((ks <| types_kstate_active_pid := pid |>) <| types_kstate_sched_timeout := t +₆₄ length |>).
 
 Definition Exception_handle_mret (proc: Types_proc_t) : option Types_proc_t :=
   let trap := proc.(types_proc_t_trap) in
@@ -689,7 +631,7 @@ Definition Tsl_delete (ks: Types_kstate) (owner: u64) (i: u64) : option Types_ks
   else
     ret (ks <| types_kstate_errcode := Error_invalid_access |>).
 
-Definition Tsl_derive (ks: Types_kstate) (owner: u64) (i: u64) (target: u64) (csize: u64) (size: u64) : option Types_kstate :=
+Definition Tsl_derive (ks: Types_kstate) (owner: u64) (i: u64) (csize: u64) (size: u64) : option Types_kstate :=
   let* b1 := Tsl_valid_access ks owner i in
   if b1 then
     let tsl_table := ks.(types_kstate_tsl_table) in
@@ -707,12 +649,12 @@ Definition Tsl_derive (ks: Types_kstate) (owner: u64) (i: u64) (target: u64) (cs
       let j_base := i_base +₆₄ i_free in
       let* cap_j :=
         let* b2 := tsl_table.[j] in
-        ret (((((((b2 <| types_tsl_t_owner := target |>) <| types_tsl_t_cfree := csize |>) <| types_tsl_t_csize := csize |>) <| types_tsl_t_hart := hart |>) <| types_tsl_t_base := j_base |>) <| types_tsl_t_size := size |>) <| types_tsl_t_free := size |>)
+        ret (((((((b2 <| types_tsl_t_owner := i_owner |>) <| types_tsl_t_cfree := csize |>) <| types_tsl_t_csize := csize |>) <| types_tsl_t_hart := hart |>) <| types_tsl_t_base := j_base |>) <| types_tsl_t_size := size |>) <| types_tsl_t_free := size |>)
       in
       let* tsl_table := tsl_table.[j <- cap_j] in
       let* sched :=
         let* b3 := Sched_set ks.(types_kstate_sched) hart i_base i_owner i_free in
-        Sched_set b3 hart j_base target size
+        Sched_set b3 hart j_base i_owner size
       in
       ret (((ks <| types_kstate_tsl_table := tsl_table |>) <| types_kstate_sched := sched |>) <| types_kstate_errcode := I64.of_u64 j |>)
   else
@@ -792,6 +734,25 @@ Definition Tsl_revoke (ks: Types_kstate) (owner: u64) (i: u64) : option Types_ks
   else
     ret (ks <| types_kstate_errcode := Error_invalid_access |>).
 
+Definition Tsl_introspect_check (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) : option i64 :=
+  let* b1 := Tsl_valid_access ks owner i in
+  if (negb b1) then
+    ret Error_invalid_access
+  else
+    let* b2 := ks.(types_kstate_tsl_table).[i] in
+    if (((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_tsl_t_csize)))) || (Int64.cmpu Cge j Config_tsl_table_size)) then
+      ret Error_invalid_access
+    else
+      ret Error_success.
+
+Definition Tsl_introspect_raw0 (ks: Types_kstate) (j: u64) : option u64 :=
+  let* cap := ks.(types_kstate_tsl_table).[j] in
+  ret ((Types_cap_header_pack cap.(types_tsl_t_owner) cap.(types_tsl_t_cfree) cap.(types_tsl_t_csize)) |₆₄ (cap.(types_tsl_t_hart) <<₆₄ 48UL)).
+
+Definition Tsl_introspect_raw1 (ks: Types_kstate) (j: u64) : option u64 :=
+  let* cap := ks.(types_kstate_tsl_table).[j] in
+  ret ((cap.(types_tsl_t_base) |₆₄ (cap.(types_tsl_t_free) <<₆₄ 16UL)) |₆₄ (cap.(types_tsl_t_size) <<₆₄ 32UL)).
+
 Definition Mon_valid_access (ks: Types_kstate) (owner: u64) (i: u64) : option bool :=
   if (Int64.ltu i Config_mon_table_size) then
     let* b1 := ks.(types_kstate_mon_table).[i] in
@@ -821,7 +782,7 @@ Definition Mon_delete (ks: Types_kstate) (owner: u64) (i: u64) : option Types_ks
   else
     ret (ks <| types_kstate_errcode := Error_invalid_access |>).
 
-Definition Mon_derive (ks: Types_kstate) (owner: u64) (i: u64) (target: u64) (csize: u64) : option Types_kstate :=
+Definition Mon_derive (ks: Types_kstate) (owner: u64) (i: u64) (csize: u64) : option Types_kstate :=
   let* b1 := Mon_valid_access ks owner i in
   if b1 then
     let mon_table := ks.(types_kstate_mon_table) in
@@ -832,10 +793,11 @@ Definition Mon_derive (ks: Types_kstate) (owner: u64) (i: u64) (target: u64) (cs
       let cap_i := cap_i <| types_mon_t_cfree := cap_i.(types_mon_t_cfree) -₆₄ csize |> in
       let j := i +₆₄ cap_i.(types_mon_t_cfree) in
       let pid := cap_i.(types_mon_t_pid) in
+      let i_owner := cap_i.(types_mon_t_owner) in
       let* mon_table := mon_table.[i <- cap_i] in
       let* cap_j :=
         let* b2 := mon_table.[j] in
-        ret ((((b2 <| types_mon_t_owner := target |>) <| types_mon_t_cfree := csize |>) <| types_mon_t_csize := csize |>) <| types_mon_t_pid := pid |>)
+        ret ((((b2 <| types_mon_t_owner := i_owner |>) <| types_mon_t_cfree := csize |>) <| types_mon_t_csize := csize |>) <| types_mon_t_pid := pid |>)
       in
       let* mon_table := mon_table.[j <- cap_j] in
       let ks := ks <| types_kstate_mon_table := mon_table |> in
@@ -889,491 +851,523 @@ Definition Mon_revoke (ks: Types_kstate) (owner: u64) (i: u64) : option Types_ks
   else
     ret (ks <| types_kstate_errcode := Error_invalid_access |>).
 
-Definition Ipc_valid_access (ks: Types_kstate) (owner: u64) (i: u64) : option bool :=
-  if (Int64.ltu i Config_ipc_table_size) then
-    let* b1 := ks.(types_kstate_ipc_table).[i] in
-    ret (Int64.eq b1.(types_ipc_t_owner) owner)
-  else
-    ret false.
-
-Definition Ipc_valid_derivation (cap: Types_ipc_t) (csize: u64) (mode: u32) (flag: u32) : bool :=
-  if ((Int64.cmpu Cge csize cap.(types_ipc_t_cfree)) && (Int64.cmpu Cgt csize 0UL)) then
-    false
-  else if (Int.cmpu Cne (cap.(types_ipc_t_mode) &₃₂ Types_ipc_MODE_REVOKE) 0U) then
-    false
-  else if (Int.eq cap.(types_ipc_t_mode) Types_ipc_MODE_NONE) then
-    (Int.cmpu Cne mode Types_ipc_MODE_NONE) || (Int.eq flag 0U)
-  else
-    ((Int.eq cap.(types_ipc_t_mode) mode) && (Int.eq cap.(types_ipc_t_flag) flag)) && (Int64.eq csize 1UL).
-
-Definition Ipc_valid_capability_send (ks: Types_kstate) (owner: u64) (i: u64) (capty: u64) (flag: u32) : option bool :=
-  let* b1 := Types_capty_t_of_Z (U64.to_Z capty) in
-  match b1 with
-  | Types_Capty_NONE =>
-      ret true
-  | Types_Capty_MEM =>
-      let* b2 := Machine_mem_valid_access owner i in
-      ret ((U32.to_bool (flag &₃₂ Types_ipc_FLAG_MEM)) && b2)
-  | Types_Capty_TSL =>
-      let* b3 := Tsl_valid_access ks owner i in
-      ret ((U32.to_bool (flag &₃₂ Types_ipc_FLAG_TSL)) && b3)
-  | Types_Capty_MON =>
-      let* b4 := Mon_valid_access ks owner i in
-      ret ((U32.to_bool (flag &₃₂ Types_ipc_FLAG_MON)) && b4)
-  | Types_Capty_IPC =>
-      let* b5 := Ipc_valid_access ks owner i in
-      ret ((U32.to_bool (flag &₃₂ Types_ipc_FLAG_IPC)) && b5)
-  | _ =>
-      ret false
-  end.
-
-Definition Ipc_invoke_valid_access (ks: Types_kstate) (owner: u64) (i: u64) (mode: u32) (sink: bool) : option bool :=
-  let* b1 := Ipc_valid_access ks owner i in
-  if (negb b1) then
-    ret false
-  else
-    let* b2 := ks.(types_kstate_ipc_table).[i] in
-    if (Int.cmpu Cne b2.(types_ipc_t_mode) mode) then
-      ret false
-    else if sink then
-      let* b3 := ks.(types_kstate_ipc_table).[i] in
-      ret (Int64.eq b3.(types_ipc_t_sink) i)
-    else
-      let* b4 := ks.(types_kstate_ipc_table).[i] in
-      ret (Int64.cmpu Cne b4.(types_ipc_t_sink) i).
-
-Definition Ipc_delete (ks: Types_kstate) (owner: u64) (i: u64) : option Types_kstate :=
-  let* b1 := Ipc_valid_access ks owner i in
+Definition Mon_suspend (ks: Types_kstate) (owner: u64) (i: u64) (suspend: bool) : option Types_kstate :=
+  let* b1 := Mon_valid_access ks owner i in
   if b1 then
-    let ipc_table := ks.(types_kstate_ipc_table) in
-    let* cap :=
-      let* b2 := ipc_table.[i] in
-      ret (b2 <| types_ipc_t_owner := 0UL |>)
+    let* ks :=
+      let* b2 := ks.(types_kstate_mon_table).[i] in
+      Proc_suspend_set ks b2.(types_mon_t_pid) suspend
     in
-    let* ipc_table := ipc_table.[i <- cap] in
-    let ks := ks <| types_kstate_ipc_table := ipc_table |> in
     ret (ks <| types_kstate_errcode := Error_success |>)
   else
     ret (ks <| types_kstate_errcode := Error_invalid_access |>).
 
-Definition Ipc_derive (ks: Types_kstate) (owner: u64) (i: u64) (target: u64) (csize: u64) (mode: u32) (flag: u32) : option Types_kstate :=
-  let* b1 := Ipc_valid_access ks owner i in
+Definition Mon_yield (ks: Types_kstate) (owner: u64) (i: u64) : option Types_kstate :=
+  let* b1 := Mon_valid_access ks owner i in
+  if (negb b1) then
+    ret (ks <| types_kstate_errcode := Error_invalid_access |>)
+  else
+    let* target :=
+      let* b2 := ks.(types_kstate_mon_table).[i] in
+      ret b2.(types_mon_t_pid)
+    in
+    let* b3 := Proc_can_acquire ks target in
+    if (negb b3) then
+      ret (ks <| types_kstate_errcode := Error_invalid_state |>)
+    else
+      let* ks := Proc_acquire ks target in
+      ret (((ks <| types_kstate_active_pid := target |>) <| types_kstate_reload := true |>) <| types_kstate_errcode := Error_success |>).
+
+Definition Mon_reg_get_check (ks: Types_kstate) (owner: u64) (i: u64) : option i64 :=
+  let* b1 := Mon_valid_access ks owner i in
+  if (negb b1) then
+    ret Error_invalid_access
+  else
+    let* b2 := ks.(types_kstate_mon_table).[i] in
+    let* b3 := Proc_is_busy ks b2.(types_mon_t_pid) in
+    if b3 then
+      ret Error_invalid_state
+    else
+      ret Error_success.
+
+Definition Mon_reg_set (ks: Types_kstate) (owner: u64) (i: u64) (reg: u64) (value: u64) : option Types_kstate :=
+  let* b1 := Mon_valid_access ks owner i in
+  if (negb b1) then
+    ret (ks <| types_kstate_errcode := Error_invalid_access |>)
+  else
+    let* target :=
+      let* b2 := ks.(types_kstate_mon_table).[i] in
+      ret b2.(types_mon_t_pid)
+    in
+    let* b3 := Proc_is_busy ks target in
+    if b3 then
+      ret (ks <| types_kstate_errcode := Error_invalid_state |>)
+    else
+      let* ks := Proc_set_reg_idx ks target reg value in
+      ret (ks <| types_kstate_errcode := Error_success |>).
+
+Definition Mon_vreg_get_check (ks: Types_kstate) (owner: u64) (i: u64) (vreg: u64) : option i64 :=
+  let* b1 := Mon_valid_access ks owner i in
+  if (negb b1) then
+    ret Error_invalid_access
+  else if (negb (Proc_valid_vreg vreg)) then
+    ret Error_invalid_argument
+  else
+    ret Error_success.
+
+Definition Mon_vreg_set (ks: Types_kstate) (owner: u64) (i: u64) (vreg: u64) (value: u64) : option Types_kstate :=
+  let* b1 := Mon_valid_access ks owner i in
+  if (negb b1) then
+    ret (ks <| types_kstate_errcode := Error_invalid_access |>)
+  else if (negb (Proc_valid_vreg vreg)) then
+    ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
+  else
+    let* ks :=
+      let* b2 := ks.(types_kstate_mon_table).[i] in
+      Proc_set_vreg ks b2.(types_mon_t_pid) vreg value
+    in
+    ret (ks <| types_kstate_errcode := Error_success |>).
+
+Definition Mon_introspect_check (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) : option i64 :=
+  let* b1 := Mon_valid_access ks owner i in
+  if (negb b1) then
+    ret Error_invalid_access
+  else
+    let* b2 := ks.(types_kstate_mon_table).[i] in
+    if (((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_mon_t_csize)))) || (Int64.cmpu Cge j Config_mon_table_size)) then
+      ret Error_invalid_access
+    else
+      ret Error_success.
+
+Definition Mon_introspect_raw (ks: Types_kstate) (j: u64) : option u64 :=
+  let* cap := ks.(types_kstate_mon_table).[j] in
+  ret ((Types_cap_header_pack cap.(types_mon_t_owner) cap.(types_mon_t_cfree) cap.(types_mon_t_csize)) |₆₄ (cap.(types_mon_t_pid) <<₆₄ 48UL)).
+
+Definition Mem_valid_access (ks: Types_kstate) (owner: u64) (i: u64) : option bool :=
+  if (Int64.ltu i Config_mem_table_size) then
+    let* b1 := ks.(types_kstate_mem_table).[i] in
+    ret (Int64.eq b1.(types_mem_t_owner) owner)
+  else
+    ret false.
+
+Definition Mem_perm_subset (perm: u64) (parent: u32) : bool :=
+  Int64.eq (perm &₆₄ (U64.of_u32 parent)) perm.
+
+Definition Mem_perm_valid (perm: u64) : bool :=
+  (Int64.eq (perm &₆₄ 6UL) 0UL) || (Int64.eq (perm &₆₄ 1UL) 1UL).
+
+Definition Mem_napot_decode_base (addr: u64) : u64 :=
+  let next := addr +₆₄ 1UL in
+  let base := next &₆₄ addr in
+  base <<₆₄ 2UL.
+
+Definition Mem_napot_decode_size (addr: u64) : u64 :=
+  let next := addr +₆₄ 1UL in
+  let mask := next ^₆₄ addr in
+  let size := mask +₆₄ 1UL in
+  size <<₆₄ 2UL.
+
+Definition Mem_clear_slot (ks: Types_kstate) (owner: u64) (slot: u32) : option Types_kstate :=
+  if ((Int64.cmpu Cne owner Types_invalid_pid) && (Int.cmpu Cne slot 0U)) then
+    Proc_pmp_clear ks owner (U64.of_u32 (slot -₃₂ 1U))
+  else
+    ret ks.
+
+Definition Mem_transfer (ks: Types_kstate) (owner: u64) (i: u64) (new_owner: u64) : option Types_kstate :=
+  let* b1 := Mem_valid_access ks owner i in
   if b1 then
-    let mode := mode &₃₂ Types_ipc_MODE_MASK in
-    let flag := flag &₃₂ Types_ipc_FLAG_MASK in
-    let ipc_table := ks.(types_kstate_ipc_table) in
-    let* cap_i := ipc_table.[i] in
-    if (negb (Ipc_valid_derivation cap_i csize mode flag)) then
+    let* ks :=
+      let* b2 := ks.(types_kstate_mem_table).[i] in
+      Mem_clear_slot ks owner b2.(types_mem_t_slot)
+    in
+    let mem_table := ks.(types_kstate_mem_table) in
+    let* cap :=
+      let* b3 := mem_table.[i] in
+      ret ((b3 <| types_mem_t_slot := 0U |>) <| types_mem_t_owner := new_owner |>)
+    in
+    let* mem_table := mem_table.[i <- cap] in
+    let ks := ks <| types_kstate_mem_table := mem_table |> in
+    ret (ks <| types_kstate_errcode := Error_success |>)
+  else
+    ret (ks <| types_kstate_errcode := Error_invalid_access |>).
+
+Definition Mem_derivable (parent: Types_mem_t) (csize: u64) (base: u64) (size: u64) (perm: u64) : bool :=
+  let pend := parent.(types_mem_t_base) +₆₄ parent.(types_mem_t_size) in
+  let cend := base +₆₄ size in
+  ((((((Int64.cmpu Cge cend base) && (Int64.cmpu Cne csize 0UL)) && (Int64.ltu csize parent.(types_mem_t_cfree))) && (Int64.cmpu Cne size 0UL)) && (Int64.cmpu Cge base parent.(types_mem_t_base))) && (Int64.ltu cend pend)) && (Mem_perm_subset perm parent.(types_mem_t_rwx)).
+
+Definition Mem_derive (ks: Types_kstate) (owner: u64) (i: u64) (csize: u64) (base: u64) (size: u64) (perm: u64) : option Types_kstate :=
+  let* b1 := Mem_valid_access ks owner i in
+  if b1 then
+    let mem_table := ks.(types_kstate_mem_table) in
+    let* cap_i := mem_table.[i] in
+    if (negb (Mem_derivable cap_i csize base size perm)) then
       ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
     else
-      let cap_i := cap_i <| types_ipc_t_cfree := cap_i.(types_ipc_t_cfree) -₆₄ csize |> in
-      let j := i +₆₄ cap_i.(types_ipc_t_cfree) in
-      let sink_j :=
-        if (Int.eq cap_i.(types_ipc_t_mode) Types_ipc_MODE_NONE) then
-          j
-        else
-          cap_i.(types_ipc_t_sink)
-      in
-      let* ipc_table := ipc_table.[i <- cap_i] in
+      let cap_i := cap_i <| types_mem_t_cfree := cap_i.(types_mem_t_cfree) -₆₄ csize |> in
+      let j := i +₆₄ cap_i.(types_mem_t_cfree) in
+      let i_owner := cap_i.(types_mem_t_owner) in
+      let* mem_table := mem_table.[i <- cap_i] in
       let* cap_j :=
-        let* b2 := ipc_table.[j] in
-        ret ((((((((b2 <| types_ipc_t_owner := target |>) <| types_ipc_t_cfree := csize |>) <| types_ipc_t_csize := csize |>) <| types_ipc_t_mode := mode |>) <| types_ipc_t_flag := flag |>) <| types_ipc_t_sink := sink_j |>) <| types_ipc_t_source := j |>) <| types_ipc_t_opt := 0U |>)
+        let* b2 := mem_table.[j] in
+        ret (((((((b2 <| types_mem_t_owner := i_owner |>) <| types_mem_t_cfree := csize |>) <| types_mem_t_csize := csize |>) <| types_mem_t_slot := 0U |>) <| types_mem_t_rwx := U32.of_u64 perm |>) <| types_mem_t_base := base |>) <| types_mem_t_size := size |>)
       in
-      let* ipc_table := ipc_table.[j <- cap_j] in
-      let ks := ks <| types_kstate_ipc_table := ipc_table |> in
+      let* mem_table := mem_table.[j <- cap_j] in
+      let ks := ks <| types_kstate_mem_table := mem_table |> in
       ret (ks <| types_kstate_errcode := I64.of_u64 j |>)
   else
     ret (ks <| types_kstate_errcode := Error_invalid_access |>).
 
-Definition Ipc_transfer (ks: Types_kstate) (owner: u64) (i: u64) (new_owner: u64) : option Types_kstate :=
-  let* b1 := Ipc_valid_access ks owner i in
-  if b1 then
-    let ipc_table := ks.(types_kstate_ipc_table) in
-    let* cap :=
-      let* b2 := ipc_table.[i] in
-      ret (b2 <| types_ipc_t_owner := new_owner |>)
+Definition Mem_revoke_once (ks: Types_kstate) (i: u64) : option Types_kstate :=
+  let mem_table := ks.(types_kstate_mem_table) in
+  let* b1 := mem_table.[i] in
+  let* b2 := mem_table.[i] in
+  if (Int64.ltu b1.(types_mem_t_cfree) b2.(types_mem_t_csize)) then
+    let* j :=
+      let* b3 := mem_table.[i] in
+      ret (i +₆₄ b3.(types_mem_t_cfree))
     in
-    let* ipc_table := ipc_table.[i <- cap] in
-    let ks := ks <| types_kstate_ipc_table := ipc_table |> in
+    let* j_cfree :=
+      let* b4 := mem_table.[j] in
+      ret b4.(types_mem_t_cfree)
+    in
+    let* j_owner :=
+      let* b5 := mem_table.[j] in
+      ret b5.(types_mem_t_owner)
+    in
+    let* j_slot :=
+      let* b6 := mem_table.[j] in
+      ret b6.(types_mem_t_slot)
+    in
+    let* cap_i := mem_table.[i] in
+    let cap_i := cap_i <| types_mem_t_cfree := cap_i.(types_mem_t_cfree) +₆₄ j_cfree |> in
+    let errcode := cap_i.(types_mem_t_csize) -₆₄ cap_i.(types_mem_t_cfree) in
+    let* mem_table := mem_table.[i <- cap_i] in
+    let* mem_table :=
+      let* b7 := mem_table.[j] in
+      mem_table.[j <- ((b7 <| types_mem_t_owner := 0UL |>) <| types_mem_t_cfree := 0UL |>)]
+    in
+    let ks := (ks <| types_kstate_mem_table := mem_table |>) <| types_kstate_errcode := I64.of_u64 errcode |> in
+    Mem_clear_slot ks j_owner j_slot
+  else
+    ret (ks <| types_kstate_errcode := Error_success |>).
+
+Definition Mem_revoke (ks: Types_kstate) (owner: u64) (i: u64) : option Types_kstate :=
+  let* b1 := Mem_valid_access ks owner i in
+  if b1 then
+    Mem_revoke_once ks i
+  else
+    ret (ks <| types_kstate_errcode := Error_invalid_access |>).
+
+Definition Mem_delete (ks: Types_kstate) (owner: u64) (i: u64) : option Types_kstate :=
+  let* b1 := Mem_valid_access ks owner i in
+  if b1 then
+    let* ks :=
+      let* b2 := ks.(types_kstate_mem_table).[i] in
+      Mem_clear_slot ks owner b2.(types_mem_t_slot)
+    in
+    let mem_table := ks.(types_kstate_mem_table) in
+    let* cap :=
+      let* b3 := mem_table.[i] in
+      ret (b3 <| types_mem_t_owner := 0UL |>)
+    in
+    let* mem_table := mem_table.[i <- cap] in
+    let ks := ks <| types_kstate_mem_table := mem_table |> in
     ret (ks <| types_kstate_errcode := Error_success |>)
   else
     ret (ks <| types_kstate_errcode := Error_invalid_access |>).
 
-Definition Ipc_revoke_once (ks: Types_kstate) (i: u64) : option Types_kstate :=
-  let ipc_table := ks.(types_kstate_ipc_table) in
-  let* b1 := ipc_table.[i] in
-  let* b2 := ipc_table.[i] in
-  if (Int64.ltu b1.(types_ipc_t_cfree) b2.(types_ipc_t_csize)) then
-    let* j :=
-      let* b3 := ipc_table.[i] in
-      ret (i +₆₄ b3.(types_ipc_t_cfree))
-    in
-    let* cap_j := ipc_table.[j] in
-    let j_cfree := cap_j.(types_ipc_t_cfree) in
-    let cap_j := (cap_j <| types_ipc_t_owner := 0UL |>) <| types_ipc_t_cfree := 0UL |> in
-    let* ipc_table := ipc_table.[j <- cap_j] in
-    let* cap_i := ipc_table.[i] in
-    let cap_i := (cap_i <| types_ipc_t_cfree := cap_i.(types_ipc_t_cfree) +₆₄ j_cfree |>) <| types_ipc_t_mode := Types_ipc_MODE_REVOKE |> in
-    let errcode := cap_i.(types_ipc_t_csize) -₆₄ cap_i.(types_ipc_t_cfree) in
-    let cap_i :=
-      if (Int64.eq errcode 0UL) then
-        cap_i <| types_ipc_t_mode := Types_ipc_MODE_NONE |>
-      else
-        cap_i
-    in
-    let* ipc_table := ipc_table.[i <- cap_i] in
-    ret ((ks <| types_kstate_ipc_table := ipc_table |>) <| types_kstate_errcode := I64.of_u64 errcode |>)
-  else
-    ret (ks <| types_kstate_errcode := Error_success |>).
+Definition Mem_pmpconf_byte (raw: u64) : u64 :=
+  let perm := (raw >>u₆₄ 56UL) &₆₄ 7UL in
+  Types_pmp_MODE_NAPOT |₆₄ perm.
 
-Definition Ipc_revoke (ks: Types_kstate) (owner: u64) (i: u64) : option Types_kstate :=
-  let* b1 := Ipc_valid_access ks owner i in
-  if b1 then
-    Ipc_revoke_once ks i
-  else
-    ret (ks <| types_kstate_errcode := Error_invalid_access |>).
+Definition Mem_pmpconf_addr (raw: u64) : u64 :=
+  (raw <<₆₄ 8UL) >>u₆₄ 8UL.
 
-Definition Ipc_do_send (ks: Types_kstate) (receiver: u64) (owner: u64) (capty: Types_capty_t) (i: u64) : option Types_kstate :=
-  let* ks := Proc_set_reg ks receiver Types_Reg_a0 (U64.of_i64 Error_success) in
-  let* ks :=
-    let* b1 := ks.(types_kstate_message).[0UL] in
-    Proc_set_reg ks receiver Types_Reg_a1 b1
-  in
-  let* ks :=
-    let* b2 := ks.(types_kstate_message).[1UL] in
-    Proc_set_reg ks receiver Types_Reg_a2 b2
-  in
-  let* ks := Proc_set_reg ks receiver Types_Reg_a3 (U64.of_Z (Types_capty_t_to_Z capty)) in
-  let* ks :=
-    let b3 :=
-      if (Types_capty_t_eq capty Types_Capty_NONE) then
-        0UL
-      else
-        i
-    in
-    Proc_set_reg ks receiver Types_Reg_a4 b3
-  in
-  match capty with
-  | Types_Capty_NONE =>
-      ret ks
-  | Types_Capty_MEM =>
-      Machine_mem_transfer ks owner i receiver
-  | Types_Capty_TSL =>
-      Tsl_transfer ks owner i receiver
-  | Types_Capty_MON =>
-      Mon_transfer ks owner i receiver
-  | Types_Capty_IPC =>
-      Ipc_transfer ks owner i receiver
-  | _ =>
-      ret ks
-  end.
+Definition Mem_valid_pmpconf (cap: Types_mem_t) (raw: u64) : bool :=
+  let perm := (Mem_pmpconf_byte raw) &₆₄ 7UL in
+  let addr := Mem_pmpconf_addr raw in
+  let base := Mem_napot_decode_base addr in
+  let top := base +₆₄ (Mem_napot_decode_size addr) in
+  ((((Int64.cmpu Cle cap.(types_mem_t_base) base) && (Int64.cmpu Cle base top)) && (Int64.cmpu Cle top (cap.(types_mem_t_base) +₆₄ cap.(types_mem_t_size)))) && (Mem_perm_subset perm cap.(types_mem_t_rwx))) && (Mem_perm_valid perm).
 
-Definition Ipc_call (ks: Types_kstate) (owner: u64) (i: u64) (capty: u64) (j: u64) : option Types_kstate :=
-  let* b1 := Ipc_invoke_valid_access ks owner i Types_ipc_MODE_BSYNC false in
+Definition Mem_pmp_set (ks: Types_kstate) (owner: u64) (i: u64) (reg: u64) (raw: u64) : option Types_kstate :=
+  let* b1 := Mem_valid_access ks owner i in
   if (negb b1) then
     ret (ks <| types_kstate_errcode := Error_invalid_access |>)
+  else if (Int64.eq reg 0UL) then
+    let* ks :=
+      let* b2 := ks.(types_kstate_mem_table).[i] in
+      Mem_clear_slot ks owner b2.(types_mem_t_slot)
+    in
+    let mem_table := ks.(types_kstate_mem_table) in
+    let* cap :=
+      let* b3 := mem_table.[i] in
+      ret (b3 <| types_mem_t_slot := 0U |>)
+    in
+    let* mem_table := mem_table.[i <- cap] in
+    let ks := ks <| types_kstate_mem_table := mem_table |> in
+    ret (ks <| types_kstate_errcode := Error_success |>)
   else
-    let* b2 := ks.(types_kstate_ipc_table).[i] in
-    let* b3 := Ipc_valid_capability_send ks owner j capty b2.(types_ipc_t_flag) in
-    if (negb b3) then
-      ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
+    let* b4 := ks.(types_kstate_mem_table).[i] in
+    if (Int.cmpu Cne b4.(types_mem_t_slot) 0U) then
+      ret (ks <| types_kstate_errcode := Error_invalid_state |>)
     else
-      let* sink :=
-        let* b4 := ks.(types_kstate_ipc_table).[i] in
-        ret b4.(types_ipc_t_sink)
-      in
-      let* receiver :=
-        let* b5 := ks.(types_kstate_ipc_table).[sink] in
-        ret b5.(types_ipc_t_owner)
-      in
-      if (Int64.eq receiver Types_invalid_pid) then
+      let* b5 := Proc_pmp_is_set ks owner (reg -₆₄ 1UL) in
+      if b5 then
         ret (ks <| types_kstate_errcode := Error_invalid_state |>)
       else
-        let* servtime :=
-          let* b6 := ks.(types_kstate_ipc_table).[sink] in
-          ret b6.(types_ipc_t_opt)
-        in
-        let* is_yield :=
-          let* b7 := ks.(types_kstate_ipc_table).[sink] in
-          ret (Int.cmpu Cne (b7.(types_ipc_t_flag) &₃₂ Types_ipc_FLAG_YIELD) 0U)
-        in
-        let* is_timeout :=
-          if is_yield then
-            let* curr_time := Machine_rtc_get_time tt in
-            let* timeout := Proc_get_timeout ks ks.(types_kstate_active_pid) in
-            ret (Int64.cmpu Cge (curr_time +₆₄ ((U64.of_u32 servtime) *₆₄ Config_ticks_per_us)) timeout)
-          else
-            ret false
-        in
-        if is_timeout then
-          ret (ks <| types_kstate_errcode := Error_invalid_state |>)
+        let* b6 := ks.(types_kstate_mem_table).[i] in
+        if (negb (Mem_valid_pmpconf b6 raw)) then
+          ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
         else
-          let* b8 := Proc_ipc_can_acquire ks receiver sink in
-          if (negb b8) then
-            ret (ks <| types_kstate_errcode := Error_invalid_state |>)
-          else
-            let* ks := Proc_ipc_acquire ks receiver in
-            let* ks :=
-              let* b9 := Types_capty_t_of_Z (U64.to_Z capty) in
-              Ipc_do_send ks receiver owner b9 j
-            in
-            let ipc_table := ks.(types_kstate_ipc_table) in
-            let* cap_sink :=
-              let* b10 := ipc_table.[sink] in
-              ret ((b10 <| types_ipc_t_source := i |>) <| types_ipc_t_opt := 0U |>)
-            in
-            let* ipc_table := ipc_table.[sink <- cap_sink] in
-            let ks := ks <| types_kstate_ipc_table := ipc_table |> in
-            let* ks := Proc_ipc_block ks owner i in
-            let sender := ks.(types_kstate_active_pid) in
-            let* ks :=
-              let* b11 := ks.(types_kstate_ipc_table).[i] in
-              if (U32.to_bool (b11.(types_ipc_t_flag) &₃₂ Types_ipc_FLAG_YIELD)) then
-                let ks := ks <| types_kstate_active_pid := receiver |> in
-                let* b12 := Proc_get_timeout ks sender in
-                Proc_set_timeout ks ks.(types_kstate_active_pid) b12
-              else
-                let* ks := Proc_release ks receiver in
-                Proc_set_timeout ks sender Config_uint64_max
-            in
-            ret (ks <| types_kstate_errcode := Error_timeout |>).
+          let* ks := Proc_pmp_set ks owner (reg -₆₄ 1UL) (Mem_pmpconf_byte raw) (Mem_pmpconf_addr raw) in
+          let mem_table := ks.(types_kstate_mem_table) in
+          let* cap :=
+            let* b7 := mem_table.[i] in
+            ret (b7 <| types_mem_t_slot := U32.of_u64 reg |>)
+          in
+          let* mem_table := mem_table.[i <- cap] in
+          let ks := ks <| types_kstate_mem_table := mem_table |> in
+          ret (ks <| types_kstate_errcode := Error_success |>).
 
-Definition Ipc_replyrecv (ks: Types_kstate) (owner: u64) (i: u64) (capty: u64) (j: u64) (servtime: u32) : option Types_kstate :=
-  let* b1 := Ipc_invoke_valid_access ks owner i Types_ipc_MODE_BSYNC true in
+Definition Mem_introspect_check (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) : option i64 :=
+  let* b1 := Mem_valid_access ks owner i in
   if (negb b1) then
-    ret (ks <| types_kstate_errcode := Error_invalid_access |>)
+    ret Error_invalid_access
   else
-    let* b2 := ks.(types_kstate_ipc_table).[i] in
-    let* b3 := Ipc_valid_capability_send ks owner j capty b2.(types_ipc_t_flag) in
-    if (negb b3) then
-      ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
+    let* b2 := ks.(types_kstate_mem_table).[i] in
+    if (((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_mem_t_csize)))) || (Int64.cmpu Cge j Config_mem_table_size)) then
+      ret Error_invalid_access
     else
-      let sender := ks.(types_kstate_active_pid) in
-      let ks := ks <| types_kstate_active_pid := Types_invalid_pid |> in
-      let* source :=
-        let* b4 := ks.(types_kstate_ipc_table).[i] in
-        ret b4.(types_ipc_t_source)
-      in
-      let* receiver :=
-        let* b5 := ks.(types_kstate_ipc_table).[source] in
-        ret b5.(types_ipc_t_owner)
-      in
-      let* ks :=
-        let* b6 := Proc_ipc_can_acquire ks receiver source in
-        if (((Int64.cmpu Cne source i) && (Int64.cmpu Cne receiver Types_invalid_pid)) && b6) then
-          let* ks := Proc_ipc_acquire ks receiver in
-          let* ks :=
-            let* b7 := Types_capty_t_of_Z (U64.to_Z capty) in
-            Ipc_do_send ks receiver owner b7 j
-          in
-          let ipc_table := ks.(types_kstate_ipc_table) in
-          let* cap_i :=
-            let* b8 := ipc_table.[i] in
-            ret (b8 <| types_ipc_t_source := i |>)
-          in
-          let* ipc_table := ipc_table.[i <- cap_i] in
-          let ks := ks <| types_kstate_ipc_table := ipc_table |> in
-          let* b9 := ks.(types_kstate_ipc_table).[i] in
-          if (U32.to_bool (b9.(types_ipc_t_flag) &₃₂ Types_ipc_FLAG_YIELD)) then
-            let ks := ks <| types_kstate_active_pid := receiver |> in
-            let* b10 := Proc_get_timeout ks sender in
-            Proc_set_timeout ks receiver b10
-          else
-            let* ks := Proc_release ks receiver in
-            Proc_set_timeout ks receiver 0UL
-        else
-          ret ks
-      in
-      let* ks := Proc_ipc_block ks owner i in
-      let ipc_table := ks.(types_kstate_ipc_table) in
-      let* cap_i :=
-        let* b11 := ipc_table.[i] in
-        ret (b11 <| types_ipc_t_opt := servtime |>)
-      in
-      let* ipc_table := ipc_table.[i <- cap_i] in
-      let ks := ks <| types_kstate_ipc_table := ipc_table |> in
-      let* ks := Proc_set_timeout ks sender Config_uint64_max in
-      ret (ks <| types_kstate_errcode := Error_success |>).
+      ret Error_success.
+
+Definition Mem_introspect_raw (ks: Types_kstate) (j: u64) : option u64 :=
+  let* cap := ks.(types_kstate_mem_table).[j] in
+  ret ((Types_cap_header_pack cap.(types_mem_t_owner) cap.(types_mem_t_cfree) cap.(types_mem_t_csize)) |₆₄ ((U64.of_u32 cap.(types_mem_t_rwx)) <<₆₄ 48UL)).
+
+Definition Mem_introspect_base (ks: Types_kstate) (j: u64) : option u64 :=
+  let* b1 := ks.(types_kstate_mem_table).[j] in
+  ret b1.(types_mem_t_base).
+
+Definition Mem_introspect_size (ks: Types_kstate) (j: u64) : option u64 :=
+  let* b1 := ks.(types_kstate_mem_table).[j] in
+  ret b1.(types_mem_t_size).
 
 Definition Syscall_pid_get (ks: Types_kstate) (pid: u64) : Types_kstate :=
   ks <| types_kstate_errcode := I64.of_u64 pid |>.
 
-Definition Syscall_set_message (ks: Types_kstate) (data0: u64) (data1: u64) : option Types_kstate :=
-  let msg := ks.(types_kstate_message) in
-  let* msg := msg.[0UL <- data0] in
-  let* msg := msg.[1UL <- data1] in
-  ret (ks <| types_kstate_message := msg |>).
+Definition Syscall_yield (ks: Types_kstate) : Types_kstate :=
+  (ks <| types_kstate_active_pid := Types_invalid_pid |>) <| types_kstate_errcode := Error_success |>.
 
-Definition Syscall_mon_tsl_grant (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) : option Types_kstate :=
-  let* target := Mon_get_pid ks owner i in
-  if (Int64.eq target 0UL) then
+Definition Syscall_sync (ks: Types_kstate) : Types_kstate :=
+  (ks <| types_kstate_reload := true |>) <| types_kstate_errcode := Error_success |>.
+
+Definition Syscall_mem_introspect (ks: Types_kstate) (pid: u64) (i: u64) (j: u64) : option Types_kstate :=
+  let* err := Mem_introspect_check ks pid i j in
+  if (Int64.cmp Cne err Error_success) then
+    let* ks := Proc_set_reg ks pid Types_Reg_a1 0UL in
+    let* ks := Proc_set_reg ks pid Types_Reg_a2 0UL in
+    let* ks := Proc_set_reg ks pid Types_Reg_a3 0UL in
+    ret (ks <| types_kstate_errcode := err |>)
+  else
+    let* raw := Mem_introspect_raw ks j in
+    let* base := Mem_introspect_base ks j in
+    let* size := Mem_introspect_size ks j in
+    let* ks := Proc_set_reg ks pid Types_Reg_a1 raw in
+    let* ks := Proc_set_reg ks pid Types_Reg_a2 base in
+    let* ks := Proc_set_reg ks pid Types_Reg_a3 size in
+    ret (ks <| types_kstate_errcode := Error_success |>).
+
+Definition Syscall_tsl_introspect (ks: Types_kstate) (pid: u64) (i: u64) (j: u64) : option Types_kstate :=
+  let* err := Tsl_introspect_check ks pid i j in
+  if (Int64.cmp Cne err Error_success) then
+    let* ks := Proc_set_reg ks pid Types_Reg_a1 0UL in
+    let* ks := Proc_set_reg ks pid Types_Reg_a2 0UL in
+    ret (ks <| types_kstate_errcode := err |>)
+  else
+    let* raw0 := Tsl_introspect_raw0 ks j in
+    let* raw1 := Tsl_introspect_raw1 ks j in
+    let* ks := Proc_set_reg ks pid Types_Reg_a1 raw0 in
+    let* ks := Proc_set_reg ks pid Types_Reg_a2 raw1 in
+    ret (ks <| types_kstate_errcode := Error_success |>).
+
+Definition Syscall_mon_introspect (ks: Types_kstate) (pid: u64) (i: u64) (j: u64) : option Types_kstate :=
+  let* err := Mon_introspect_check ks pid i j in
+  if (Int64.cmp Cne err Error_success) then
+    let* ks := Proc_set_reg ks pid Types_Reg_a1 0UL in
+    ret (ks <| types_kstate_errcode := err |>)
+  else
+    let* raw := Mon_introspect_raw ks j in
+    let* ks := Proc_set_reg ks pid Types_Reg_a1 raw in
+    ret (ks <| types_kstate_errcode := Error_success |>).
+
+Definition Syscall_mem_derive (ks: Types_kstate) (pid: u64) (i: u64) (csize: u64) (base: u64) (size: u64) (perm: u64) : option Types_kstate :=
+  let perm := perm &₆₄ 255UL in
+  if (Int64.cmpu Cne (perm &₆₄ 7UL) perm) then
+    ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
+  else
+    Mem_derive ks pid i csize base size perm.
+
+Definition Syscall_mem_grant (ks: Types_kstate) (pid: u64) (i: u64) (j: u64) : option Types_kstate :=
+  let* target := Mon_get_pid ks pid i in
+  if (Int64.eq target Types_invalid_pid) then
     ret (ks <| types_kstate_errcode := Error_invalid_access |>)
   else
-    Tsl_transfer ks owner j target.
+    Mem_transfer ks pid j target.
 
-Definition Syscall_mon_mon_grant (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) : option Types_kstate :=
-  let* target := Mon_get_pid ks owner i in
-  if (Int64.eq target 0UL) then
+Definition Syscall_tsl_grant (ks: Types_kstate) (pid: u64) (i: u64) (j: u64) : option Types_kstate :=
+  let* target := Mon_get_pid ks pid i in
+  if (Int64.eq target Types_invalid_pid) then
     ret (ks <| types_kstate_errcode := Error_invalid_access |>)
   else
-    Mon_transfer ks owner j target.
+    Tsl_transfer ks pid j target.
 
-Definition Syscall_mon_ipc_grant (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) : option Types_kstate :=
-  let* target := Mon_get_pid ks owner i in
-  if (Int64.eq target 0UL) then
+Definition Syscall_mon_grant (ks: Types_kstate) (pid: u64) (i: u64) (j: u64) : option Types_kstate :=
+  let* target := Mon_get_pid ks pid i in
+  if (Int64.eq target Types_invalid_pid) then
     ret (ks <| types_kstate_errcode := Error_invalid_access |>)
   else
-    Ipc_transfer ks owner j target.
+    Mon_transfer ks pid j target.
 
-Definition Syscall_mon_tsl_derive (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) (csize: u64) (size: u64) : option Types_kstate :=
-  let* target := Mon_get_pid ks owner i in
-  if (Int64.eq target 0UL) then
-    ret (ks <| types_kstate_errcode := Error_invalid_access |>)
+Definition Syscall_mem_set (ks: Types_kstate) (pid: u64) (i: u64) (reg: u64) (conf: u64) : option Types_kstate :=
+  if (Int64.cmpu Cgt reg Config_max_pmp_slot) then
+    ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
   else
-    Tsl_derive ks owner j target csize size.
+    Mem_pmp_set ks pid i reg conf.
 
-Definition Syscall_mon_mon_derive (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) (csize: u64) : option Types_kstate :=
-  let* target := Mon_get_pid ks owner i in
-  if (Int64.eq target 0UL) then
+Definition Syscall_mon_mem_set (ks: Types_kstate) (pid: u64) (i: u64) (j: u64) (reg: u64) (conf: u64) : option Types_kstate :=
+  let* target := Mon_get_pid ks pid i in
+  if (Int64.eq target Types_invalid_pid) then
     ret (ks <| types_kstate_errcode := Error_invalid_access |>)
+  else if (Int64.cmpu Cgt reg Config_max_pmp_slot) then
+    ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
   else
-    Mon_derive ks owner j target csize.
+    Mem_pmp_set ks target j reg conf.
 
-Definition Syscall_mon_ipc_derive (ks: Types_kstate) (owner: u64) (i: u64) (j: u64) (csize: u64) (mode: u32) (flag: u32) : option Types_kstate :=
-  let* target := Mon_get_pid ks owner i in
-  if (Int64.eq target 0UL) then
-    ret (ks <| types_kstate_errcode := Error_invalid_access |>)
+Definition Syscall_mon_reg_get (ks: Types_kstate) (pid: u64) (i: u64) (reg: u64) : option Types_kstate :=
+  if (Int64.cmpu Cge reg Config_num_regs) then
+    ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
   else
-    Ipc_derive ks owner j target csize mode flag.
+    let* err := Mon_reg_get_check ks pid i in
+    if (Int64.cmp Cne err Error_success) then
+      let* ks := Proc_set_reg ks pid Types_Reg_a1 0UL in
+      ret (ks <| types_kstate_errcode := err |>)
+    else
+      let* value :=
+        let* b1 := ks.(types_kstate_mon_table).[i] in
+        Proc_get_reg_idx ks b1.(types_mon_t_pid) reg
+      in
+      let* ks := Proc_set_reg ks pid Types_Reg_a1 value in
+      ret (ks <| types_kstate_errcode := Error_success |>).
+
+Definition Syscall_mon_reg_set (ks: Types_kstate) (pid: u64) (i: u64) (reg: u64) (value: u64) : option Types_kstate :=
+  if (Int64.cmpu Cge reg Config_num_regs) then
+    ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
+  else
+    Mon_reg_set ks pid i reg value.
+
+Definition Syscall_vreg_get (ks: Types_kstate) (pid: u64) (vreg: u64) : option Types_kstate :=
+  let* b1 := Proc_get_vreg ks pid vreg in
+  ret (ks <| types_kstate_errcode := I64.of_u64 b1 |>).
+
+Definition Syscall_vreg_set (ks: Types_kstate) (pid: u64) (vreg: u64) (value: u64) : option Types_kstate :=
+  let* ks := Proc_set_vreg ks pid vreg value in
+  ret (ks <| types_kstate_errcode := Error_success |>).
+
+Definition Syscall_mon_vreg_get (ks: Types_kstate) (pid: u64) (i: u64) (vreg: u64) : option Types_kstate :=
+  let* err := Mon_vreg_get_check ks pid i vreg in
+  if (Int64.cmp Cne err Error_success) then
+    ret (ks <| types_kstate_errcode := err |>)
+  else
+    let* value :=
+      let* b1 := ks.(types_kstate_mon_table).[i] in
+      Proc_get_vreg ks b1.(types_mon_t_pid) vreg
+    in
+    let* ks := Proc_set_reg ks pid Types_Reg_a1 value in
+    ret (ks <| types_kstate_errcode := Error_success |>).
 
 Definition Syscall_get_ret (ks: Types_kstate) : u64 :=
   U64.of_i64 ks.(types_kstate_errcode).
 
-Definition Syscall_ecall_u : u64 := 8UL.
-
-Definition Syscall_do (ks: Types_kstate) (pid: u64) (call: Syscall_syscall) : option Types_kstate :=
-  let* pc := Proc_get_reg ks pid Types_Reg_pc in
-  let* ks := Proc_set_reg ks pid Types_Reg_pc (pc +₆₄ 4UL) in
-  let* ks :=
-    match call with
-    | Syscall_Syscall_pid_get =>
-        ret (Syscall_pid_get ks pid)
-    | Syscall_Syscall_tsl_derive =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* csize := Proc_get_reg ks pid Types_Reg_a2 in
-        let* size := Proc_get_reg ks pid Types_Reg_a3 in
-        Tsl_derive ks pid i pid csize size
-    | Syscall_Syscall_mon_derive =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* csize := Proc_get_reg ks pid Types_Reg_a2 in
-        Mon_derive ks pid i pid csize
-    | Syscall_Syscall_ipc_derive =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* csize := Proc_get_reg ks pid Types_Reg_a2 in
-        let* mode :=
-          let* b1 := Proc_get_reg ks pid Types_Reg_a3 in
-          ret (U32.of_u64 b1)
-        in
-        let* flag :=
-          let* b2 := Proc_get_reg ks pid Types_Reg_a4 in
-          ret (U32.of_u64 b2)
-        in
-        Ipc_derive ks pid i pid csize mode flag
-    | Syscall_Syscall_tsl_revoke =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        Tsl_revoke ks pid i
-    | Syscall_Syscall_mon_revoke =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        Mon_revoke ks pid i
-    | Syscall_Syscall_ipc_revoke =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        Ipc_revoke ks pid i
-    | Syscall_Syscall_tsl_delete =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        Tsl_delete ks pid i
-    | Syscall_Syscall_mon_delete =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        Mon_delete ks pid i
-    | Syscall_Syscall_ipc_delete =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        Ipc_delete ks pid i
-    | Syscall_Syscall_mon_tsl_grant =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* j := Proc_get_reg ks pid Types_Reg_a2 in
-        Syscall_mon_tsl_grant ks pid i j
-    | Syscall_Syscall_mon_mon_grant =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* j := Proc_get_reg ks pid Types_Reg_a2 in
-        Syscall_mon_mon_grant ks pid i j
-    | Syscall_Syscall_mon_ipc_grant =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* j := Proc_get_reg ks pid Types_Reg_a2 in
-        Syscall_mon_ipc_grant ks pid i j
-    | Syscall_Syscall_mon_tsl_derive =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* j := Proc_get_reg ks pid Types_Reg_a2 in
-        let* csize := Proc_get_reg ks pid Types_Reg_a3 in
-        let* size := Proc_get_reg ks pid Types_Reg_a4 in
-        Syscall_mon_tsl_derive ks pid i j csize size
-    | Syscall_Syscall_mon_mon_derive =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* j := Proc_get_reg ks pid Types_Reg_a2 in
-        let* csize := Proc_get_reg ks pid Types_Reg_a3 in
-        Syscall_mon_mon_derive ks pid i j csize
-    | Syscall_Syscall_mon_ipc_derive =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* j := Proc_get_reg ks pid Types_Reg_a2 in
-        let* csize := Proc_get_reg ks pid Types_Reg_a3 in
-        let* mode :=
-          let* b3 := Proc_get_reg ks pid Types_Reg_a4 in
-          ret (U32.of_u64 b3)
-        in
-        let* flag :=
-          let* b4 := Proc_get_reg ks pid Types_Reg_a5 in
-          ret (U32.of_u64 b4)
-        in
-        Syscall_mon_ipc_derive ks pid i j csize mode flag
-    | Syscall_Syscall_ipc_call =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* ks :=
-          let* b5 := Proc_get_reg ks pid Types_Reg_a2 in
-          let* b6 := Proc_get_reg ks pid Types_Reg_a3 in
-          Syscall_set_message ks b5 b6
-        in
-        let* capty := Proc_get_reg ks pid Types_Reg_a4 in
-        let* j := Proc_get_reg ks pid Types_Reg_a5 in
-        Ipc_call ks pid i capty j
-    | Syscall_Syscall_ipc_replyrecv =>
-        let* i := Proc_get_reg ks pid Types_Reg_a1 in
-        let* ks :=
-          let* b7 := Proc_get_reg ks pid Types_Reg_a2 in
-          let* b8 := Proc_get_reg ks pid Types_Reg_a3 in
-          Syscall_set_message ks b7 b8
-        in
-        let* capty := Proc_get_reg ks pid Types_Reg_a4 in
-        let* j := Proc_get_reg ks pid Types_Reg_a5 in
-        let* servtime := Proc_get_reg ks pid Types_Reg_a6 in
-        Ipc_replyrecv ks pid i capty j (U32.of_u64 servtime)
-    | _ =>
-        Syscall_delegate ks
-    end
-  in
-  Proc_set_reg ks pid Types_Reg_a0 (U64.of_i64 ks.(types_kstate_errcode)).
+Definition Syscall_dispatch (ks: Types_kstate) (pid: u64) (call: Syscall_syscall) : option Types_kstate :=
+  let* a0 := Proc_get_reg ks pid Types_Reg_a0 in
+  let* a1 := Proc_get_reg ks pid Types_Reg_a1 in
+  let* a2 := Proc_get_reg ks pid Types_Reg_a2 in
+  let* a3 := Proc_get_reg ks pid Types_Reg_a3 in
+  let* a4 := Proc_get_reg ks pid Types_Reg_a4 in
+  match call with
+  | Syscall_Syscall_pid_get =>
+      ret (Syscall_pid_get ks pid)
+  | Syscall_Syscall_yield =>
+      ret (Syscall_yield ks)
+  | Syscall_Syscall_sync =>
+      ret (Syscall_sync ks)
+  | Syscall_Syscall_mem_introspect =>
+      Syscall_mem_introspect ks pid a0 a1
+  | Syscall_Syscall_mem_derive =>
+      Syscall_mem_derive ks pid a0 a1 a2 a3 a4
+  | Syscall_Syscall_mem_revoke =>
+      Mem_revoke ks pid a0
+  | Syscall_Syscall_mem_delete =>
+      Mem_delete ks pid a0
+  | Syscall_Syscall_mem_grant =>
+      Syscall_mem_grant ks pid a0 a1
+  | Syscall_Syscall_tsl_introspect =>
+      Syscall_tsl_introspect ks pid a0 a1
+  | Syscall_Syscall_tsl_derive =>
+      Tsl_derive ks pid a0 a1 a2
+  | Syscall_Syscall_tsl_revoke =>
+      Tsl_revoke ks pid a0
+  | Syscall_Syscall_tsl_delete =>
+      Tsl_delete ks pid a0
+  | Syscall_Syscall_tsl_grant =>
+      Syscall_tsl_grant ks pid a0 a1
+  | Syscall_Syscall_mon_introspect =>
+      Syscall_mon_introspect ks pid a0 a1
+  | Syscall_Syscall_mon_derive =>
+      Mon_derive ks pid a0 a1
+  | Syscall_Syscall_mon_revoke =>
+      Mon_revoke ks pid a0
+  | Syscall_Syscall_mon_delete =>
+      Mon_delete ks pid a0
+  | Syscall_Syscall_mon_grant =>
+      Syscall_mon_grant ks pid a0 a1
+  | Syscall_Syscall_mem_set =>
+      Syscall_mem_set ks pid a0 a1 a2
+  | Syscall_Syscall_mon_suspend =>
+      Mon_suspend ks pid a0 (Int64.cmpu Cne a1 0UL)
+  | Syscall_Syscall_mon_yield =>
+      Mon_yield ks pid a0
+  | Syscall_Syscall_mon_reg_get =>
+      Syscall_mon_reg_get ks pid a0 a1
+  | Syscall_Syscall_mon_reg_set =>
+      Syscall_mon_reg_set ks pid a0 a1 a2
+  | Syscall_Syscall_mon_mem_set =>
+      Syscall_mon_mem_set ks pid a0 a1 a2 a3
+  | Syscall_Syscall_vreg_get =>
+      Syscall_vreg_get ks pid a0
+  | Syscall_Syscall_vreg_set =>
+      Syscall_vreg_set ks pid a0 a1
+  | Syscall_Syscall_mon_vreg_get =>
+      Syscall_mon_vreg_get ks pid a0 a1
+  | Syscall_Syscall_mon_vreg_set =>
+      Mon_vreg_set ks pid a0 a1 a2
+  | _ =>
+      ret (ks <| types_kstate_errcode := Error_invalid_syscall |>)
+  end.
 
 Definition Syscall_handler (ks: Types_kstate) : option Types_kstate :=
   let pid := ks.(types_kstate_active_pid) in
-  let* call := Proc_get_reg ks pid Types_Reg_a0 in
-  if (Int64.cmpu Cge call (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) then
-    let ks := ks <| types_kstate_errcode := Error_invalid_access |> in
-    Exception_handler ks Syscall_ecall_u call
-  else
-    let* b1 := Machine_lock_acquire true in
-    if (negb b1) then
-      ret (ks <| types_kstate_active_pid := Types_invalid_pid |>)
+  let ks := ks <| types_kstate_reload := false |> in
+  let* call := Proc_get_reg ks pid Types_Reg_a7 in
+  let* ks :=
+    if (Int64.cmpu Cge call (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) then
+      ret (ks <| types_kstate_errcode := Error_invalid_syscall |>)
     else
-      let* ks :=
-        let* b2 := Syscall_syscall_of_Z (U64.to_Z call) in
-        Syscall_do ks pid b2
-      in
-      let* dummy := Machine_lock_release tt in
-      ret ks.
+      let* b1 := Syscall_syscall_of_Z (U64.to_Z call) in
+      Syscall_dispatch ks pid b1
+  in
+  let* pc := Proc_get_reg ks pid Types_Reg_pc in
+  let* ks := Proc_set_reg ks pid Types_Reg_pc (pc +₆₄ 4UL) in
+  Proc_set_reg ks pid Types_Reg_a0 (U64.of_i64 ks.(types_kstate_errcode)).
