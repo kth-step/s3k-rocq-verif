@@ -23,7 +23,7 @@ Proof.
   destruct (lookup_lt_is_Some_2 kb.(types_kstate_sched) h) as [hs Hhs]; [lia|].
   exists hs. split; [done|].
   assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
-    by (unfold sched_abs; setoid_rewrite array_abs_lookup; by rewrite Hhs).
+    by (unfold sched_abs; rewrite array_abs_lookup; by rewrite Hhs).
   destruct (Hwf _ _ Hq) as [Hsz _]. unfold hsched_abs, hsched_size in Hsz.
   by rewrite array_abs_length in Hsz.
 Qed.

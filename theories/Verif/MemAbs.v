@@ -41,9 +41,6 @@ Notation mem_abs := (@cap_abs Types_mem_t mem_t mem_repr).
 Notation mem_table_abs := (@cap_table_abs Types_mem_t mem_t mem_repr).
 Notation mem_wf := (@cap_wf Types_mem_t mem_t mem_repr Config_mem_table_size).
 
-Lemma pmp_slot_abs_zero : pmp_slot_abs Int.zero = None.
-Proof. done. Qed.
-
 (** ** PMP slots
 
 The implementation stores the slot argument [reg] of the PMP syscalls
@@ -80,15 +77,6 @@ Proof.
   rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; rep_lia).
   change (Z.to_nat (Int64.unsigned reg)) with (w2n reg).
   rewrite decide_False by lia. done.
-Qed.
-
-(** A slot within the PMP entries is none only if it is zero. *)
-Lemma pmp_slot_abs_None (s : int) :
-  Z.to_nat (Int.unsigned s) <= PMP_CNT -> pmp_slot_abs s = None -> s = Int.zero.
-Proof.
-  unfold pmp_slot_abs. intros Hs. case_decide as Hn; [|done]. intros _.
-  destruct Hn as [Hn|Hn]; [|lia]. pose proof (Int.unsigned_range s).
-  rewrite <- (Int.repr_unsigned s). change Int.zero with (Int.repr 0). f_equal. lia.
 Qed.
 
 (** The test of [Mem_pmp_set] on the slot of a capability. *)

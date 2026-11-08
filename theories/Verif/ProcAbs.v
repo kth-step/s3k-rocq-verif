@@ -33,7 +33,7 @@ Lemma pmp_abs_lookup p i :
   pmp_abs p !! i =
   (fun a => {| wpmp_conf := byte_at p.(types_pmp_t_cfg) i; wpmp_addr := a |})
     <$> p.(types_pmp_t_addr) !! i.
-Proof. unfold pmp_abs. by setoid_rewrite list_lookup_imap. Qed.
+Proof. unfold pmp_abs. by rewrite list_lookup_imap. Qed.
 
 (** Setting entry [j], as [Proc_pmp_set] does: its address, and its
 configuration byte to the low byte of [b]. *)

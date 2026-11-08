@@ -118,8 +118,10 @@ Record pmpconf_t := mk_pmpconf_t {
   wpmp_addr : int64;
 }.
 
-Definition regs_t := list int64.
-Definition pmp_t := list pmpconf_t.
+(* Notations rather than definitions, so that the instances of [list] (lookups,
+   inserts) are found on these types, and rewriting with lemmas on lists applies. *)
+Notation regs_t := (list int64) (only parsing).
+Notation pmp_t := (list pmpconf_t) (only parsing).
 
 Definition pmpconf_zero : pmpconf_t :=
   {| wpmp_conf := Byte.zero; wpmp_addr := Int64.zero |}.
@@ -139,7 +141,7 @@ Definition proc_wf (proc : proc_t) : Prop :=
 
 Definition ptable_wf (ptbl : list proc_t) : Prop := Forall proc_wf ptbl.
 
-Definition ptable_t := list proc_t.
+Notation ptable_t := (list proc_t) (only parsing).
 
 Definition ptable_get (p : nat) (ptable : ptable_t) : option proc_t :=
   ptable !! p.

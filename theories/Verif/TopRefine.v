@@ -43,10 +43,10 @@ Proof.
   intros [_ (_ & _ & _ & [Hc _] & _ & _ & Hwf)] Hhs Hf Hp.
   rewrite kabs_ksched, kabs_ktsl_tbl in Hwf. rewrite kabs_ktsl_tbl in Hc.
   assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
-    by (unfold sched_abs; setoid_rewrite array_abs_lookup; by rewrite Hhs).
+    by (unfold sched_abs; rewrite array_abs_lookup; by rewrite Hhs).
   destruct (Hwf _ _ Hq) as (_ & _ & Hzero & Hnz).
   assert (Hg : hsched_get (hsched_abs hs) i = Some (Some p, w2n f.(types_frame_t_length))).
-  { unfold hsched_get, hsched_abs. setoid_rewrite array_abs_lookup. rewrite Hf. cbn.
+  { unfold hsched_get, hsched_abs. rewrite array_abs_lookup. rewrite Hf. cbn.
     unfold frame_abs. by rewrite Hp. }
   destruct (decide (w2n f.(types_frame_t_length) = 0)) as [E|E].
   - specialize (Hzero _ _ _ (conj Hg E)). done.

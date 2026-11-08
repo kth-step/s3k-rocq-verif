@@ -145,8 +145,7 @@ Lemma cap_owner_get_abs t o ob i :
 Proof.
   intros Hob.
   unfold cap_owner_get, cap_get, cap_table_abs.
-  (* [setoid_rewrite]: the lookup is typed at [cap_table_t], not [list]. *)
-  setoid_rewrite array_abs_lookup.
+  rewrite array_abs_lookup.
   destruct (t !! i) as [b|]; [|done]; simpl.
   rewrite (eq_dec_bool (cr_owner b)).
   unfold cap_abs.

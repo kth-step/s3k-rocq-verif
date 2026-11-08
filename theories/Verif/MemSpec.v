@@ -97,7 +97,7 @@ Proof.
     rewrite cap_get_abs, Hv. cbn. rewrite (@cap_abs_nonempty _ _ mem_repr v Hnz). cbn.
     split; [by eexists | done]. }
   cbn [kabs kernel.kptable] in Hconf, Hpt. unfold ptable_pmp_get, ptable_get in Hconf.
-  setoid_rewrite array_abs_lookup in Hconf.
+  rewrite array_abs_lookup in Hconf.
   destruct (types_kstate_procs kb !! p) as [pr|] eqn:Hpr; [|done].
   exists pr. split; [done|].
   assert (Hl : array_abs proc_abs (types_kstate_procs kb) !! p = Some (proc_abs pr))

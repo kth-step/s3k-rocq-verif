@@ -24,11 +24,6 @@ Proof.
   by destruct (Int64.testbit s i), (Int64.testbit m i).
 Qed.
 
-(** Clearing flags is clearing them and setting none. *)
-Lemma clear_set_none (s m : int64) :
-  Int64.and s (Int64.not m) = Int64.or (Int64.and s (Int64.not m)) Int64.zero.
-Proof. by rewrite Int64.or_zero. Qed.
-
 Lemma or_eq_zero (a b : int64) :
   Int64.or a b = Int64.zero <-> a = Int64.zero /\ b = Int64.zero.
 Proof.

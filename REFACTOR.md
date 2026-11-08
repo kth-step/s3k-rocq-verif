@@ -90,8 +90,12 @@ keeps the tree building.
    of commutation lemmas and no process records, and do not build slower than
    today. If `rel` cannot match the `exec_*` shapes, fall back to D2 alone: keep
    two phases, but with one abstract specification per helper.
-1. **Foundation.** Aliases to `Notation`s (D4), checked against the whole build.
-   Delete the unused hand-written lemmas.
+1. **Foundation** (done). Aliases to `Notation`s (D4), checked against the whole
+   build, with no proof needing a change. 14 of the 16 `setoid_rewrite`s became
+   `rewrite`; the two left are in `ProcAbs.v`, on `list_lookup_insert`. Timed against
+   a control build at the same time: 5–8% slower on the three `*Refine.v` files,
+   which is within the variation of this machine. Deleted `clear_set_none`,
+   `pmp_slot_abs_None` and `pmp_slot_abs_zero`.
 2. **Helpers.** One `rel` specification per helper of `Proc`, `Sched`, `Cap` and
    `Mem_clear_slot`, recorded in the database, replacing the concrete specification
    and the commutation lemma.

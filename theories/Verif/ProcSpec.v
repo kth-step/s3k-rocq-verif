@@ -73,8 +73,8 @@ Hypothesis Hpr : procs !! p = Some pr.
 
 Lemma ptable_get_abs : ptable_get p (array_abs proc_abs procs) = Some (proc_abs pr).
 Proof.
-  unfold ptable_get. (* [setoid_rewrite]: the lookup is typed at [ptable_t] *)
-  setoid_rewrite array_abs_lookup. by rewrite Hpr.
+  unfold ptable_get.
+  rewrite array_abs_lookup. by rewrite Hpr.
 Qed.
 
 (** An update of the process, as the abstraction of the concrete update. *)
@@ -83,7 +83,7 @@ Lemma ptable_upd_abs (f : proc_t -> proc_t) pr' :
   ptable_upd p f (array_abs proc_abs procs) = Some (array_abs proc_abs (<[p := pr']> procs)).
 Proof.
   intros Hf. unfold ptable_upd. rewrite ptable_get_abs, Hf.
-  unfold ptable_set. by setoid_rewrite array_abs_insert.
+  unfold ptable_set. by rewrite array_abs_insert.
 Qed.
 
 Lemma ptable_reg_get_abs n v :
@@ -101,7 +101,7 @@ Lemma ptable_reg_upd_abs n v :
   Some (array_abs proc_abs (<[p := pr <| types_proc_t_regs := <[n := v]> pr.(types_proc_t_regs) |>]> procs)).
 Proof.
   intros Hn. unfold ptable_reg_upd. rewrite ptable_get_abs. cbn.
-  rewrite decide_True by done. unfold ptable_set. setoid_rewrite array_abs_insert.
+  rewrite decide_True by done. unfold ptable_set. rewrite array_abs_insert.
   by rewrite proc_abs_set_types_proc_t_regs.
 Qed.
 
@@ -161,7 +161,7 @@ Lemma ptable_pmp_upd_some_abs r c b a :
 Proof.
   intros Hb Ha Hn Hlen. unfold ptable_pmp_upd. rewrite ptable_get_abs. cbn.
   rewrite pmp_abs_length, decide_True by done.
-  unfold ptable_set. setoid_rewrite array_abs_insert. do 2 f_equal.
+  unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
   rewrite proc_abs_set_types_proc_t_pmp. unfold proc_pmp_set. cbn. do 2 f_equal.
   rewrite pmp_abs_set by (pose proof (pmpreg_t2num_bound r); lia). rewrite Hb, Ha. by destruct c.
 Qed.
@@ -178,7 +178,7 @@ Lemma ptable_pmp_upd_none_abs r :
 Proof.
   intros Hn Hlen. unfold ptable_pmp_upd. rewrite ptable_get_abs. cbn.
   rewrite pmp_abs_length, decide_True by done.
-  unfold ptable_set. setoid_rewrite array_abs_insert. do 2 f_equal.
+  unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
   rewrite proc_abs_set_types_proc_t_pmp. unfold proc_pmp_set. cbn. do 2 f_equal.
   rewrite pmp_abs_clear by (pose proof (pmpreg_t2num_bound r); lia). done.
 Qed.

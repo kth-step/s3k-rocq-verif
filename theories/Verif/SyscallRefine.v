@@ -110,13 +110,13 @@ Qed.
 Lemma ptable_get_alter (f : proc_t -> proc_t) p (t : ptable_t) :
   ptable_get p (alter f p t) = f <$> ptable_get p t.
 Proof.
-  unfold ptable_get. setoid_rewrite list_lookup_alter. by rewrite decide_True.
+  unfold ptable_get. rewrite list_lookup_alter. by rewrite decide_True.
 Qed.
 
 Lemma ptable_set_alter (f : proc_t -> proc_t) p x (t : ptable_t) :
   ptable_set p x (alter f p t) = ptable_set p x t.
 Proof.
-  unfold ptable_set, ptable_t in *. revert p.
+  unfold ptable_set. revert p.
   induction t as [|y t IH]; intros [|p]; cbn; f_equal; auto.
 Qed.
 

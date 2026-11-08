@@ -7,7 +7,7 @@ From S3K.ExecSem Require Import config cap.
 Inductive hsched_t := HSched : list (option nat * nat) -> hsched_t.
 
 (** Scheduler datatype *)
-Definition sched_t := list hsched_t.
+Notation sched_t := (list hsched_t) (only parsing).
 
 Definition hsched_size (h : hsched_t) : nat :=
   match h with HSched hsched => length hsched end.
