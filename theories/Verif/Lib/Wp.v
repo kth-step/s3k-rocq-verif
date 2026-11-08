@@ -217,6 +217,10 @@ Proof.
   rewrite Z2Nat.inj_sub by lia. done.
 Qed.
 
+(** A non-zero word has a positive value. *)
+Lemma w2n_pos (w : int64) : w <> Int64.zero -> 0 < w2n w.
+Proof. intros Hw. apply unsigned_nonzero in Hw. pose proof (Int64.unsigned_range w). unfold w2n. lia. Qed.
+
 (** A word with a non-zero value is non-zero. *)
 Lemma w2n_nonzero (w : int64) : w2n w <> 0 -> w <> Int64.zero.
 Proof. intros Hw ->. done. Qed.
@@ -282,7 +286,31 @@ Proof.
     rewrite <- (Int64.repr_unsigned w). f_equal. lia.
 Qed.
 
+(** A word of value zero is zero. *)
+Lemma w2n_eq_0 (w : int64) : w2n w = 0 -> w = Int64.zero.
+Proof. intros H. apply Int64.same_if_eq. change Int64.zero with (Int64.repr 0). by rewrite eq_zero_nat, bool_decide_eq_true. Qed.
+
 (** A word given by its value, e.g. an error code built from an index. *)
 Lemma repr_of_unsigned (z : Z) (w : int64) :
   z = Int64.unsigned w -> Int64.repr z = w.
 Proof. intros ->. apply Int64.repr_unsigned. Qed.
+
+(** ** More machine integers *)
+
+Lemma w2n_modu a b : w2n b <> 0 -> w2n (Int64.modu a b) = w2n a `mod` w2n b.
+Proof.
+  intros Hb. unfold w2n in *. pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
+  unfold Int64.modu. assert (Hb' : (0 < Int64.unsigned b)%Z) by lia.
+  pose proof (Z.mod_pos_bound (Int64.unsigned a) (Int64.unsigned b) Hb').
+  rewrite Int64.unsigned_repr by (unfold Int64.max_unsigned in *; lia).
+  rewrite Z2Nat.inj_mod by lia. reflexivity.
+Qed.
+
+Lemma U64_of_i64_id (x : int64) : U64.of_i64 x = x.
+Proof. apply Int64.repr_signed. Qed.
+
+(** The values of the small constants of the code. *)
+Lemma w2n_repr_0 : w2n (Int64.repr 0) = 0%nat.
+Proof. done. Qed.
+Lemma w2n_repr_1 : w2n (Int64.repr 1) = 1%nat.
+Proof. done. Qed.

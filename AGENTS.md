@@ -8,6 +8,7 @@ Rocq specification and verification of the S3K separation kernel. See `README.md
 - `theories/Barocq/` — shallow embedding in Rocq of the Barocq implementation (package `rocq-s3k-barocq`, logical path `S3K.Barocq`).
 - `theories/Verif/` — refinement proofs of the shallow embedding against the specification (package `rocq-s3k-verif`, logical path `S3K.Verif`).
 - `theories/Lem/` — Rocq export of the Lem specification of the executable semantics in s3k-verif, and its equivalence proof against `S3K.ExecSem` (package `rocq-s3k-lem`, logical path `S3K.Lem`). Subdirectories `Lib` (Lem's Coq library, patched), `Semantics` (generated in s3k-verif, except `s3k_word_target.v`; do not edit by hand) and `Proofs`, with one `Make` file in `theories/Lem`.
+- `theories/Verif/Lib/` — the generic part: weakest preconditions, symbolic execution, generators and data-refinement combinators for any Barocq program (logical path `S3K.Verif.Lib`).
 - `src/` — Barocq sources (`.brc`) of the implementation.
 
 ## Dependency rules
@@ -16,7 +17,11 @@ The opam packages encode which project parts may depend on which. Keep it that w
 
 - `ExecSem` and `Barocq` must not depend on each other, on `Verif` or on `Lem`.
 - `Verif` may depend on both `ExecSem` and `Barocq`.
+<<<<<<< HEAD
 - `Lem` may depend on `ExecSem` only.
+=======
+- `Verif/Lib` must not depend on `ExecSem`, `Barocq`, or the rest of `Verif`. A file that mentions S3K (its specification or its implementation) belongs outside `Lib`.
+>>>>>>> 204dada (Verif: reorganize files by role, generic part in Lib)
 
 `theories/Barocq/S3K_ShallowR.v` is generated from `src/` by the Barocq compiler. Do not edit it by hand.
 
@@ -60,17 +65,28 @@ Run these static checks so that CI doesn't fail on something cheap to catch. Eac
 
 ```sh
 # Dependency rules: ExecSem and Barocq must not import other project parts,
+<<<<<<< HEAD
 # Lem only ExecSem
 grep -nE 'S3K\.(Verif|Barocq|Lem)' theories/ExecSem/*.v
 grep -nE 'S3K\.(Verif|ExecSem|Lem)' theories/Barocq/*.v
 grep -nE 'S3K\.(Verif|Barocq)' theories/Lem/*/*.v
+=======
+# and Verif/Lib imports only Verif/Lib
+grep -nE 'S3K\.(Verif|Barocq)' theories/ExecSem/*.v
+grep -nE 'S3K\.(Verif|ExecSem)' theories/Barocq/*.v
+grep -nE 'S3K\.(ExecSem|Barocq)|S3K\.Verif Require' theories/Verif/Lib/*.v
+>>>>>>> 204dada (Verif: reorganize files by role, generic part in Lib)
 
 # File lists: each Make and _RocqProject must match the .v files on disk
 for d in ExecSem Barocq Verif; do
-  diff <(cd theories/$d && ls *.v | sort) <(grep '\.v$' theories/$d/Make | sort)
+  diff <(cd theories/$d && find . -name '*.v' | sed 's|^\./||' | sort) <(grep '\.v$' theories/$d/Make | sort)
 done
+<<<<<<< HEAD
 diff <(cd theories/Lem && ls */*.v | sort) <(grep '\.v$' theories/Lem/Make | sort)
 diff <(ls theories/*/*.v theories/Lem/*/*.v | sort) <(grep '\.v$' _RocqProject | sort)
+=======
+diff <(find theories -name '*.v' | sort) <(grep '\.v$' _RocqProject | sort)
+>>>>>>> 204dada (Verif: reorganize files by role, generic part in Lib)
 ```
 
 Also check that any new external library (a new `From <lib> Require`) is listed in the `depends` of the `*.opam` file for the package that uses it.

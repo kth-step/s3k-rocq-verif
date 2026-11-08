@@ -1,6 +1,6 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
-From S3K.Verif Require Import Wp.
+From S3K.Verif.Lib Require Import Wp.
 
 (** * Data-refinement combinators
 
@@ -84,3 +84,8 @@ Lemma array_abs_insert t i b :
 Proof. apply list_fmap_insert. Qed.
 
 End array_abs.
+
+(** ** Pairs *)
+
+Lemma some_pair_eq {A B} (a a' : A) (b b' : B) : a = a' -> b = b' -> Some (a, b) = Some (a', b').
+Proof. by intros -> ->. Qed.

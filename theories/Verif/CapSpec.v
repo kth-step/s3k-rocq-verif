@@ -1,9 +1,10 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.ExecSem Require Import util cap exec.
+From S3K.ExecSem Require Import util cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Gen Abs CapAbs CapTactics.
+From S3K.Verif.Lib Require Import Wp Arith WpTactics Gen Abs.
+From S3K.Verif Require Import CapAbs CapTactics KernelAbs KernelInv KernelTactics.
 
 Import BarrayNotations.
 (* [S3K_ShallowR] opens [Z_scope]. *)
@@ -16,6 +17,29 @@ Local Open Scope nat_scope.
 The helpers of the [Mon], [Tsl] and [Mem] modules that only read the header
 of a capability have the same code; their specifications are instances of the
 ones below. *)
+
+(** Authorization, with what is known of the slot read: its abstraction (the
+capability given by its fields), that it is owned by [ob], not empty, within
+the table, and the property [P] of the slots of the table. A notation, so that
+[wp_open] splits it, [P] included. *)
+(* Its arguments are used in positions of different scopes; they are terms of
+   known types, so the scopes do not matter. *)
+#[warnings="-inconsistent-scopes"]
+Notation cap_read_post sz t o i P :=
+  (fun b : bool =>
+     if b then
+       exists v, t !! w2n i = Some v /\
+         cap_abs v = Some {| cowner := id_abs (cr_owner v); cfree := w2n (cr_free v);
+                             csize := w2n (cr_size v); cdata := cr_data v |} /\
+         cap_owner_get (cap_table_abs t) o (w2n i) =
+           Some {| cowner := id_abs (cr_owner v); cfree := w2n (cr_free v);
+                   csize := w2n (cr_size v); cdata := cr_data v |} /\
+         id_abs (cr_owner v) = Some o /\
+         cr_free v <> Int64.zero /\
+         w2n i + w2n (cr_size v) <= length t /\ w2n (cr_free v) <= w2n (cr_size v) /\
+         length t = w2n sz /\
+         P v
+     else cap_owner_get (cap_table_abs t) o (w2n i) = None) (only parsing).
 
 Section CapSpec.
 
@@ -48,6 +72,26 @@ Proof.
     by rewrite lookup_ge_None_2 by wp_side.
 Qed.
 
+(** Authorization, with what is known of the slot read ([cap_read_post]). *)
+Lemma cap_read_spec (sz : int64) (P : B -> Prop) (t : list B) ob o i :
+  ctable_inv sz P t ->
+  id_abs ob = Some o ->
+  wp (if Int64.ltu i sz then
+        let* b := t.[USIZE.of_u64 i] in ret (Int64.eq (cr_owner b) ob)
+      else ret false) (cap_read_post sz t o i P).
+Proof.
+  intros [Hwf Hrepr Hslot] Hob.
+  eapply wp_mono; [apply (cap_valid_access_spec sz t ob o i Hwf Hob)|].
+  intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
+  pose proof Hc as Hc'. apply cap_abs_Some in Hc' as [Hne ->].
+  exists v. split_and!; try done.
+  - exact (cap_owner_get_owner _ _ _ _ Ho).
+  - exact (cap_wf_range _ _ Hwf _ _ Hv).
+  - exact (cap_wf_free_le _ _ Hwf _ _ Hv).
+  - exact (cap_wf_len _ _ Hwf).
+  - exact (Hslot _ _ Hv Hne).
+Qed.
+
 (** ** Introspection *)
 
 (** The check of introspection: [i] is an authorized capability and [j] is in
@@ -63,8 +107,7 @@ Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) o i
       if negb b1 then ret Error_invalid_access
       else
         let* b2 := t.[USIZE.of_u64 i] in
-        if ((Int64.ltu j i) || (Int64.cmpu Cge j (Int64.add i (cr_size b2)))) ||
-           (Int64.cmpu Cge j sz)
+        if (Int64.ltu j i) || (Int64.cmpu Cge j (Int64.add i (cr_size b2)))
         then ret Error_invalid_access
         else ret Error_success)
      (fun e =>
@@ -85,55 +128,23 @@ Proof.
     cap_bounds.
     wp_run; idx_norm; rewrite Hpost0 in *; simplify_eq.
     + (* out of range *)
-      rewrite decide_False; [done|].
-      rewrite !orb_true_iff, ltu_nat, !cmpu_ge_nat, !bool_decide_eq_true in Hcond.
-      rewrite w2n_add in Hcond by wp_side. lia.
+      rewrite decide_False; [done | lia].
     + (* in range *)
-      rewrite !orb_false_iff, ltu_nat, !cmpu_ge_nat, !bool_decide_eq_false in Hcond.
-      rewrite w2n_add in Hcond by wp_side.
       rewrite decide_True by lia. split; [done | lia].
   - (* not authorized *)
     rewrite Hpost. wp_run. done.
 Qed.
-
-(** ** Header of a capability *)
-
-Lemma nat_to_int64_w2n w : nat_to_int64 (w2n w) = w.
-Proof.
-  unfold nat_to_int64, w2n. rewrite Z2Nat.id by apply Int64.unsigned_range.
-  apply Int64.repr_unsigned.
-Qed.
-
-(** A non-zero identifier stored one-based, as the specification encodes it. *)
-Lemma nat_to_int64_S_pred w : w <> Int64.zero -> nat_to_int64 (S (w2n w - 1)) = w.
-Proof.
-  intros Hw. apply unsigned_nonzero in Hw. pose proof (Int64.unsigned_range w).
-  replace (S (w2n w - 1)) with (w2n w) by (unfold w2n; lia). apply nat_to_int64_w2n.
-Qed.
-
-(** The owner as the specification encodes it ([Some p] as [p + 1]) is the
-stored word. *)
-Lemma id_abs_word w :
-  match id_abs w with None => Int64.zero | Some v => nat_to_int64 (S v) end = w.
-Proof.
-  destruct (id_abs w) as [v|] eqn:E.
-  - pose proof (id_abs_Some_nonzero _ _ E) as Hnz. apply unsigned_nonzero in Hnz.
-    unfold id_abs in E. destruct (Int64.eq w Int64.zero); [done|]. injection E as <-.
-    pose proof (Int64.unsigned_range w).
-    replace (S (w2n w - 1)) with (w2n w) by (unfold w2n; lia). apply nat_to_int64_w2n.
-  - symmetry. by apply id_abs_None.
-Qed.
-
-(** The packed header of a non-empty capability, as the specification packs
-its abstraction. *)
-Lemma cap_header_abs b c :
-  cap_abs b = Some c ->
-  Types_cap_header_pack (cr_owner b) (cr_free b) (cr_size b) =
-  cap_header_pack (match c.(cowner) with None => Int64.zero | Some v => nat_to_int64 (S v) end)
-                  (nat_to_int64 c.(cfree)) (nat_to_int64 c.(csize)).
-Proof.
-  intros Hc. destruct (cap_abs_Some _ _ Hc) as [_ ->]. cbn.
-  rewrite id_abs_word, !nat_to_int64_w2n. reflexivity.
-Qed.
-
 End CapSpec.
+
+(** * Specification of a capability operation
+
+[cap_op_spec m a]: the concrete computation [m] succeeds, the abstract operation
+[a] succeeds as well, with the abstraction of the concrete result (state and
+error code), the representation invariant is preserved, and the control fields
+of the initial state [kb], which the abstraction forgets, are unchanged
+([ctl_same]). Most operations of the specification return a kernel state and an
+error code, the partial ones in [option]. *)
+
+Definition cap_op_spec (kb : Types_kstate) (m : option Types_kstate)
+  (a : option (kernel_t * int64)) : Prop :=
+  wp m (fun kb' => a = Some (kabs kb', kb'.(types_kstate_errcode)) /\ repr_wf kb' /\ ctl_same kb kb').

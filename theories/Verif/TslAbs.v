@@ -3,7 +3,8 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Abs CapAbs.
+From S3K.Verif.Lib Require Import Wp WpTactics Abs.
+From S3K.Verif Require Import CapAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -30,3 +31,18 @@ As [wtsl_cap_abs] of HOL4: the hart and the slots are read as numbers. *)
 Notation tsl_abs := (@cap_abs Types_tsl_t tsl_t tsl_repr).
 Notation tsl_table_abs := (@cap_table_abs Types_tsl_t tsl_t tsl_repr).
 Notation tsl_wf := (@cap_wf Types_tsl_t tsl_t tsl_repr Config_tsl_table_size).
+
+(** ** The check of derive *)
+
+(** The check of [Tsl_derive], as the condition of [exec_tsl_derive]. *)
+Lemma Tsl_not_derivable_abs b csz sz :
+  Tsl_not_derivable b csz sz =
+  bool_decide (w2n csz = 0 \/ w2n b.(types_tsl_t_cfree) <= w2n csz \/ w2n sz = 0 \/
+               w2n b.(types_tsl_t_free) < w2n sz).
+Proof.
+  unfold Tsl_not_derivable. rewrite cmpu_le_nat, cmpu_gt_nat, !eq_zero_nat.
+  rewrite <- !bool_decide_or. apply bool_decide_ext. lia.
+Qed.
+
+(** Side conditions read the check as its condition. *)
+#[export] Hint Rewrite Tsl_not_derivable_abs : wp_norm.

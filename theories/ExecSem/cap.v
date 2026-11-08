@@ -18,7 +18,7 @@ Record cap_t := mk_cap_t {
   cdata : A;
 }.
 
-Definition cap_table_t := list (option cap_t).
+Local Notation cap_table_t := (list (option cap_t)) (only parsing).
 
 Definition cap_get (l : cap_table_t) (i : nat) : option (option cap_t) :=
   l !! i.
@@ -77,13 +77,15 @@ Definition ctable_wf (τ : cap_table_t) (sz : nat) : Prop :=
 
 End Cap.
 
+Notation cap_table_t A := (list (option (cap_t A))) (only parsing).
+
 (** ** Monitor table *)
 
 Record mon_t := mk_mon_t {
   mpid : nat
 }.
 
-Definition mon_table_t := cap_table_t mon_t.
+Notation mon_table_t := (cap_table_t mon_t) (only parsing).
 
 Definition mon_get (τ : mon_table_t) (i : nat) : option nat :=
   match cap_get τ i with
@@ -113,7 +115,7 @@ Record tsl_t := mk_tsl_t {
   tfree : nat;
 }.
 
-Definition tsl_table_t := cap_table_t tsl_t.
+Notation tsl_table_t := (cap_table_t tsl_t) (only parsing).
 
 Definition tsl_frame (τ : tsl_table_t) (i : nat) : propset nat :=
   match cap_get τ i with
@@ -162,7 +164,7 @@ Record mem_t := mk_mem_t {
   mperm : gset perm_t;
 }.
 
-Definition mem_table_t := cap_table_t mem_t.
+Notation mem_table_t := (cap_table_t mem_t) (only parsing).
 
 Definition mem_mslot (τ : mem_table_t) (i : nat) : option pmpreg_t :=
   match cap_get τ i with
