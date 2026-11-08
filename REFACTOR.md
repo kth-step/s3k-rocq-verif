@@ -13,7 +13,131 @@ Three mechanisms are available, used for different things:
 - **Elpi** (`Gen.v`), when the *statement* itself must be derived from the code
   or the specification, or when a table should be indexed by head constant.
 
-## Summary
+## Plan: design issues first
+
+The items below this section are mostly symptoms. Three design decisions cause
+most of them, so they come first; the rest is reassessed afterwards, since much of
+it should disappear.
+
+### The design issues
+
+**D1. Proofs run in two phases that meet only at the end.** `wp_run` executes the
+whole concrete side, then `abs_step` rewrites the whole abstract side, then
+`ks_finish` compares the results. Hence the staged `all:` scripts, final states
+that are long update chains (the 17 s `ks_finish` of revoke), and the need for
+record and `abs` lemmas to take those chains apart.
+
+**D2. A helper has two disconnected specifications.** `PLAN.md`, § Helper
+specifications, asked for one statement: "`kabs` of the result is the primitive
+applied to `kabs` of the argument", so that proofs never unfold a helper. Step 7
+split this into a concrete specification with an exact result, taking the process
+record and its lookup as arguments, and a separate commutation lemma. Only the
+proof that uses a helper connects the two. This is why 9 of 31 specifications are
+applied automatically, why there are 26 hand invocations passing process records,
+why `prim` fires 3 of 11, and why `kset_reg` exists beside `Proc_set_reg_spec`.
+`repr_wf` now records table and register shapes, so a process lookup can be derived
+from `p < PROC_CNT`, and the record argument is no longer needed.
+
+**D3. Facts are ambient.** Bounds and slot facts are posted into the context by
+per-kind hooks (`cap_bounds`, `*_slot_facts`, `mon_target_facts`, the `*_run`
+loops), and every side condition rewrites and searches that context: 1088 of 1614
+firings are word constants. Each capability read should return its facts instead.
+
+**D4. The specification's aliases defeat rewriting** (item 3). Smaller than the
+others, but it is cheap, and everything else is built on top of it.
+
+### The proposed design: one relational triple
+
+D1 and D2 have one fix: step both sides together, with helpers specified once.
+A sketch, not yet checked:
+
+```coq
+Definition rel {C A} (m : option C) (a : option A) (Phi : C -> A -> Prop) : Prop :=
+  wp m (fun c => exists x, a = Some x /\ Phi c x).
+
+(* one specification per helper; no process record, frame included *)
+Lemma Proc_acquire_rel kb pid p :
+  repr_wf kb -> pid_abs pid = Some p -> p < PROC_CNT ->
+  rel (Proc_acquire kb pid) (ptable_busy_upd p true (kabs kb).(kptable))
+    (fun kb' t => kabs kb' = kabs kb <| kptable := t |> /\
+                  repr_wf kb' /\ same_tables kb kb' /\ ctl_same kb kb').
+```
+
+With rules for bind and for steps on one side only, `rel_run` advances both sides
+and leaves `kb'` a variable with facts. D3 follows: the read of capability `i`
+returns the slot, its abstraction and its bounds.
+
+The code suits this. Of 74 functions, 54 never rebind the state, and reading after
+writing is limited to tables read after `Mem_clear_slot` (which only touches
+processes, so `same_tables` covers it), and the syscall epilogue.
+
+Limits: writes to capability tables are inline record updates in the operations,
+so `ks_finish` stays for those fields, on much shorter terms. `exec_*` are nested
+`match`es and `decide`s rather than binds, which `rel` must match; this is the main
+technical risk.
+
+### Steps
+
+The statements of `refines`, `sys_refines`, `syscall_refine`, `sched_refine` and
+the `*_kinv` theorems stay fixed throughout, as the acceptance test. Each step
+keeps the tree building.
+
+0. **Spike (decision gate).** In one new file, without touching existing proofs:
+   `rel` and its rules, then `mon_delete`, `mon_suspend` (a process helper),
+   `mem_delete` (a read across `Mem_clear_slot`) and `syscall_mon_yield_refine`
+   (two primitives). Continue if these need no staged `all:`, no hand application
+   of commutation lemmas and no process records, and do not build slower than
+   today. If `rel` cannot match the `exec_*` shapes, fall back to D2 alone: keep
+   two phases, but with one abstract specification per helper.
+1. **Foundation.** Aliases to `Notation`s (D4), checked against the whole build.
+   Delete the unused hand-written lemmas.
+2. **Helpers.** One `rel` specification per helper of `Proc`, `Sched`, `Cap` and
+   `Mem_clear_slot`, recorded in the database, replacing the concrete specification
+   and the commutation lemma.
+3. **Capability reads returning their facts** (D3), generic over `CapRepr`.
+4. **Migrate the operations.** Monitor, time slice, memory, then the syscall arms
+   and `TopRefine.v`, one commit per group. `kset_reg` and the `ret{2,3,4}` families
+   are replaced here.
+5. **Arithmetic normal form.** After 3, on purpose: its stated risk is that eager
+   rewriting changes the hypothesis shapes that the fact-posting tactics and the
+   database match, and those tactics will be gone. `arith-normal-form` needs
+   rebasing, or redoing from its plan.
+6. **Generators, by measurement.** Rerun the instrumented build, then remove what
+   does not fire. Decide `Barocq.record` then: most of its use comes from the update
+   chains that step 4 removes. Add the generators that item 1 calls for.
+7. **Genericity across kinds** (item 5), which is easier to see once the proofs are
+   short.
+8. **Step 11 of `PLAN.md`**, discharging the axioms, and the extensions, on the
+   new infrastructure.
+
+### What happens to the items below
+
+| Item | Outcome |
+|---|---|
+| 1. Syscall arm table | step 6 |
+| 2. Result registers | step 4, likely simpler |
+| 3. Aliases | step 1 |
+| 4. Uniform operation proof | replaced by `rel_run` |
+| 5. Generic operations | step 7 |
+| 6. `wp_run` control | expected to disappear; recheck after step 4 |
+| 7. Arithmetic | step 5 |
+| 8. Frame lemmas of `repr_wf` | recheck after step 2 |
+| 9. Further proof work | step 8 |
+
+### Measures
+
+Baseline at `94bb565`: clean build about 2m50s; 1,778 lines in `*Spec.v` and the
+monitor, time slice and memory `*Refine.v`, plus 1,162 in `SyscallRefine.v` and `TopRefine.v`;
+404 registered lemmas with 106 firing; 9 of 31 specifications applied automatically.
+Rerun the same instrumentation after step 4.
+
+**Cost.** Steps 2–4 rewrite most of the proofs that currently work, while no
+result changes: the theorems are already proved. The case for doing it is the
+remaining work (step 11, the extensions, changes to the sources). If that work is
+not going ahead, items 1, 3 and 7 alone give most of the value at a fraction of the
+cost.
+
+## Inventory
 
 | # | Target | Evidence | Mechanism | Payoff | Risk |
 |---|---|---|---|---|---|
@@ -248,12 +372,15 @@ current proofs. A lemma that fires may still be unnecessary: see the first doubt
 ### The databases, compared with their stated purpose
 
 - **The `prim` tag barely works as designed.** `PLAN.md` describes commutation
-  lemmas applied automatically by `abs_step`. Of 11, 3 fire, 7 times in total;
-  `ptable_get_abs` fires 4 times and is named by hand 17 times, usually because
-  `kptable (kabs kb)` must be rewritten first or the lookup hypothesis is not yet
-  in the context. Four are never used at all (`ptable_busy_get_abs`,
-  `ptable_pmp_get_abs`, `ptable_reg_get_abs`, `ptable_suspend_get_abs`). Either
-  fix the matching or drop the tag and accept that these are applied by hand.
+  lemmas applied automatically by `abs_step`. Of 11, 3 fire, 7 times in total. Part
+  of this is by construction: `SyscallRefine.v` and `TopRefine.v` never call
+  `abs_step`, and hold 11 of the 14 hand applications of these lemmas in proofs
+  (`ptable_get_abs` has 17 named uses: 9 in such proofs, 8 inside other commutation
+  lemmas). Those proofs were written by hand because each needs the concrete
+  process record, known only once a fact is posted, and the state is by then a
+  chain of updates. Four lemmas are never used at all (`ptable_busy_get_abs`,
+  `ptable_pmp_get_abs`, `ptable_reg_get_abs`, `ptable_suspend_get_abs`). See
+  design issue D2.
 
 - **The specification database is used for a minority of specifications.** Of 31
   recorded, 9 are ever applied by `wp_run` (29 applications in total). Another 20
@@ -298,15 +425,3 @@ Nothing was removed, and no replacement was tried.
   where a mistake would be meaningful.
 - `kinv_sched_proc` and other arguments from `kernel_wf`: short, and the reasoning
   is the content.
-
-## Suggested order
-
-1. Item 3: it removes friction from everything after it.
-2. Items 1 and 2: self-contained, low risk, and they exercise the database.
-3. Item 6, then item 4, which depends on it.
-4. Rebase and finish item 7; then shorten `mem_pmp_set_refine`.
-5. Item 5.
-
-Each should keep the build time in view (a clean root build is about 2m50s, with
-`MonRefine.v` and `TslRefine.v` the slowest files): database lookups run at every
-`wp_step`.
