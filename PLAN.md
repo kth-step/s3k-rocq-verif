@@ -382,7 +382,10 @@ goal and new hypotheses (step 5).
     - Frame lemma for the extensions (virtual register syscalls and
       `Exception_handler`): they change only the `trap` field and the caller's
       registers.
-    - Preservation of `kernel_wf` by the spec's operations.
+    - Preservation of `kernel_wf` by the spec's operations: taken as axioms
+      from the abstract model in HOL4 (`ExecSem/preservation.v`, from
+      `src/proofs/wf/wfExecScript.sml`), used by `syscall_step_kinv` and
+      `sched_kinv`. Proving them in Rocq would discharge the axioms.
 
 ## Open decisions
 

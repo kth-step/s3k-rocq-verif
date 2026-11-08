@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.ExecSem Require Import util config cap proc sched kernel exec.
+From S3K.ExecSem Require Import util config cap proc sched kernel exec preservation.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics ProcAbs SchedAbs
   KernelAbs KernelInv Refine CapSpec ProcSpec SchedSpec SyscallRefine.
@@ -413,4 +413,36 @@ Proof.
   { apply (dispatch_refine kb0 (types_kstate_active_pid kb) p pr r Hinv0 Hob eq_refl eq_refl Hpr0 Hregs Hb Hr Hext'). }
   intros kb1 [Ha Hr1]. cbv beta.
   exact (epilogue kb1 _ p _ Hob Hlt Ha Hr1).
+Qed.
+
+(** ** Preservation of the invariant
+
+With the preservation of [kernel_wf] by the specification ([preservation.v]),
+the invariant [kinv] holds after each step, so that the theorems compose. *)
+
+Theorem syscall_step_kinv kb p :
+  kinv kb ->
+  pid_abs kb.(types_kstate_active_pid) = Some p ->
+  ptable_busy_get p (kabs kb).(kptable) = Some true ->
+  (forall proc, ptable_get p (kabs kb).(kptable) = Some proc ->
+     ~ (24 <= w2n (proc_reg_get proc reg_a7) < 28)) ->
+  wp (syscall_step kb) (fun kb' => kinv kb' /\
+    exec_syscall_handler (kabs kb) p =
+      Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), kb'.(types_kstate_reload))).
+Proof.
+  intros Hinv Hob Hb Hext. eapply wp_mono; [by apply syscall_refine|].
+  intros kb' [Hr He]. split; [|done]. split; [done|].
+  exact (exec_syscall_handler_wf _ _ _ _ _ (proj2 Hinv) Hb He).
+Qed.
+
+Theorem sched_kinv kb h t :
+  kinv kb -> w2n h < HART_CNT ->
+  wp (Sched_sched kb h t) (fun kb' => kinv kb' /\ exists fin,
+    exec_sched (kabs kb) (w2n h) (w2n t) =
+      Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), fin) /\
+    kb'.(types_kstate_sched_timeout) = nat_to_int64 fin).
+Proof.
+  intros Hinv Hh. eapply wp_mono; [by apply sched_refine|].
+  intros kb' (Hr & fin & He & Ht). split; [|by exists fin]. split; [done|].
+  exact (exec_sched_wf_any _ _ _ _ _ _ (proj2 Hinv) He).
 Qed.

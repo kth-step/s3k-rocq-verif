@@ -9,6 +9,7 @@ theories/ExecSem/proc.v
 theories/ExecSem/sched.v
 theories/ExecSem/kernel.v
 theories/ExecSem/exec.v
+theories/ExecSem/preservation.v
 
 theories/Verif/Arith.v
 theories/Verif/Wp.v
