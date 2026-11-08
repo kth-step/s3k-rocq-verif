@@ -49,7 +49,8 @@ others, but it is cheap, and everything else is built on top of it.
 ### The proposed design: one relational triple
 
 D1 and D2 have one fix: step both sides together, with helpers specified once.
-A sketch, not yet checked:
+The original sketch follows; see the spike result below for what was actually
+needed, which is simpler:
 
 ```coq
 Definition rel {C A} (m : option C) (a : option A) (Phi : C -> A -> Prop) : Prop :=
@@ -109,6 +110,57 @@ keeps the tree building.
    short.
 8. **Step 11 of `PLAN.md`**, discharging the axioms, and the extensions, on the
    new infrastructure.
+
+### Spike result (step 0)
+
+`theories/Verif/RelSpike.v`: all four proofs end in `Qed`, with no change to
+existing files. One compile of each file, in sequence:
+
+| Proof | Old lines | Old time | New lines | New time |
+|---|---|---|---|---|
+| `mon_delete` | 4 | 0.76 s | 4 | 0.57 s |
+| `mon_suspend` | 5 | 0.91 s | 4 | 0.39 s |
+| `mem_delete` | 4 | 2.07 s | 4 | 0.89 s |
+| `syscall_mon_yield` | 30 | 1.38 s | 15 | 1.62 s |
+
+Against the gate:
+
+- No staged `all:`: met. Each proof is `rel_run`, then one `all:` on the final
+  goals.
+- No hand application of commutation lemmas: met for the operations, and the
+  abstract steps of yield. Yield still uses `ptable_get_abs` once, in its argument
+  that the caller is not the target.
+- No process records: met. The only one left is in the statement of yield, for
+  the busy hypothesis.
+- Not slower: met overall (4.0 s down to 3.5 s). Yield alone is slightly slower,
+  mostly in its hand-written finish; a single run does not separate that from noise.
+
+What the spike changed in the design:
+
+- **No `rel` definition is needed.** Plain `wp` works, if each helper's
+  postcondition is an equation on the abstract side and that equation is rewritten
+  into the goal right after the step (`rel_sync`). This also removes the feared
+  mismatch with the `match`es of `exec_*`: they reduce as their scrutinees are
+  rewritten.
+- **Helpers return the state as an update.** `kb' = kb <| procs := procs' |>`, as
+  `Mem_clear_slot_cap_spec` already did, not a variable with frame facts. It keeps
+  the existing finishing tactics working.
+- Booleans are returned as `if b then e = false else e = true`, which the sync
+  can use directly.
+
+Two findings about cost. Dispatching by head constant rather than by `first` was
+needed. And an unreduced `if negb true` cost 6 s in yield, because `wp_branch` runs
+the full side-condition solver on closed conditions before failing. Reducing them
+first may speed up the existing proofs as well; this has not been tried there.
+
+Not shown by the spike:
+
+- The hard shapes are untested: arithmetic in derive, the abstract `decide`s of
+  revoke, `mem_pmp_set`. Try derive and revoke first in step 4.
+- Line counts improve only for yield. The gain so far is structure and time.
+- The six helper specifications wrap the old ones. Step 2 must replace them, not
+  add to them.
+- `ks_finish` is unchanged, including its update chains.
 
 ### What happens to the items below
 
