@@ -32,7 +32,7 @@ Theorem tsl_delete_refine kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  refines (Tsl_delete kb ob ib) (Some (exec_tsl_delete (kabs kb) oa ia)).
+  refines kb (Tsl_delete kb ob ib) (Some (exec_tsl_delete (kabs kb) oa ia)).
 Proof.
   intros Hinv Hob <-. tsl_facts Hinv.
   unfold refines, Tsl_delete, exec_tsl_delete.
@@ -45,7 +45,7 @@ Theorem tsl_transfer_refine kb oa ob ia ib ta tb :
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   pid_abs tb = Some ta ->
-  refines (Tsl_transfer kb ob ib tb) (Some (exec_tsl_transfer (kabs kb) oa ia ta)).
+  refines kb (Tsl_transfer kb ob ib tb) (Some (exec_tsl_transfer (kabs kb) oa ia ta)).
 Proof.
   intros Hinv Hob <- Htb. tsl_facts Hinv.
   unfold refines, Tsl_transfer, exec_tsl_transfer.
@@ -63,7 +63,7 @@ Theorem tsl_derive_refine kb oa ob ia ib csa csb tsa tsb :
   w2n ib = ia ->
   w2n csb = csa ->
   w2n tsb = tsa ->
-  refines (Tsl_derive kb ob ib csb tsb) (exec_tsl_derive (kabs kb) oa ia csa tsa).
+  refines kb (Tsl_derive kb ob ib csb tsb) (exec_tsl_derive (kabs kb) oa ia csa tsa).
 Proof.
   intros Hinv Hob <- <- <-. tsl_facts Hinv.
   unfold refines, Tsl_derive, exec_tsl_derive.
@@ -113,7 +113,7 @@ Lemma Tsl_revoke_once_spec kb ib v c :
   kinv kb ->
   kb.(types_kstate_tsl_table) !! w2n ib = Some v ->
   tsl_abs v = Some c ->
-  refines (Tsl_revoke_once kb ib) (exec_tsl_revoke_found (kabs kb) (w2n ib) c).
+  refines kb (Tsl_revoke_once kb ib) (exec_tsl_revoke_found (kabs kb) (w2n ib) c).
 Proof.
   intros Hinv Hv Hc. tsl_facts Hinv.
   destruct (cap_abs_Some _ _ Hc) as [Hne Hceq].
@@ -134,7 +134,7 @@ Theorem tsl_revoke_refine kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  refines (Tsl_revoke kb ob ib) (exec_tsl_revoke (kabs kb) oa ia).
+  refines kb (Tsl_revoke kb ob ib) (exec_tsl_revoke (kabs kb) oa ia).
 Proof.
   intros Hinv Hob <-. tsl_facts Hinv.
   unfold refines, Tsl_revoke. rewrite exec_tsl_revoke_split.

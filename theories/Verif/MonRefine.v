@@ -20,7 +20,7 @@ Theorem mon_delete_refine kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  refines (Mon_delete kb ob ib) (Some (exec_mon_delete (kabs kb) oa ia)).
+  refines kb (Mon_delete kb ob ib) (Some (exec_mon_delete (kabs kb) oa ia)).
 Proof.
   intros Hinv Hob <-. kinv_facts Hinv.
   unfold refines, Mon_delete, exec_mon_delete.
@@ -32,7 +32,7 @@ Theorem mon_transfer_refine kb oa ob ia ib ta tb :
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   pid_abs tb = Some ta ->
-  refines (Mon_transfer kb ob ib tb) (Some (exec_mon_transfer (kabs kb) oa ia ta)).
+  refines kb (Mon_transfer kb ob ib tb) (Some (exec_mon_transfer (kabs kb) oa ia ta)).
 Proof.
   intros Hinv Hob <- Htb. kinv_facts Hinv.
   unfold refines, Mon_transfer, exec_mon_transfer.
@@ -47,7 +47,7 @@ Theorem mon_derive_refine kb oa ob ia ib csa csb :
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   w2n csb = csa ->
-  refines (Mon_derive kb ob ib csb) (exec_mon_derive (kabs kb) oa ia csa).
+  refines kb (Mon_derive kb ob ib csb) (exec_mon_derive (kabs kb) oa ia csa).
 Proof.
   intros Hinv Hob <- <-. kinv_facts Hinv.
   unfold refines, Mon_derive, exec_mon_derive.
@@ -89,7 +89,7 @@ Lemma Mon_revoke_once_spec kb ib v c :
   repr_wf kb ->
   kb.(types_kstate_mon_table) !! w2n ib = Some v ->
   mon_abs v = Some c ->
-  refines (Mon_revoke_once kb ib) (exec_mon_revoke_found (kabs kb) (w2n ib) c).
+  refines kb (Mon_revoke_once kb ib) (exec_mon_revoke_found (kabs kb) (w2n ib) c).
 Proof.
   intros Hwf Hrepr Hv Hc.
   destruct (cap_abs_Some _ _ Hc) as [Hne Hceq].
@@ -108,7 +108,7 @@ Theorem mon_revoke_refine kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  refines (Mon_revoke kb ob ib) (exec_mon_revoke (kabs kb) oa ia).
+  refines kb (Mon_revoke kb ob ib) (exec_mon_revoke (kabs kb) oa ia).
 Proof.
   intros Hinv Hob <-. kinv_facts Hinv.
   unfold refines, Mon_revoke. rewrite exec_mon_revoke_split.
@@ -125,7 +125,7 @@ Theorem mon_suspend_refine kb oa ob ia ib b :
   kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  refines (Mon_suspend kb ob ib b) (exec_mon_suspend (kabs kb) oa ia b).
+  refines kb (Mon_suspend kb ob ib b) (exec_mon_suspend (kabs kb) oa ia b).
 Proof.
   intros Hinv Hob <-. kinv_facts Hinv.
   unfold refines, Mon_suspend, exec_mon_suspend.
@@ -143,7 +143,7 @@ Theorem mon_reg_set_refine kb oa ob ia ib reg v :
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   w2n reg < REG_CNT ->
-  refines (Mon_reg_set kb ob ib reg v) (exec_mon_reg_set (kabs kb) oa ia (w2n reg) v).
+  refines kb (Mon_reg_set kb ob ib reg v) (exec_mon_reg_set (kabs kb) oa ia (w2n reg) v).
 Proof.
   intros Hinv Hob <- Hreg. kinv_facts Hinv.
   unfold refines, Mon_reg_set, exec_mon_reg_set.

@@ -53,7 +53,7 @@ Theorem mem_delete_refine kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  refines (Mem_delete kb ob ib) (exec_mem_delete (kabs kb) oa ia).
+  refines kb (Mem_delete kb ob ib) (exec_mem_delete (kabs kb) oa ia).
 Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold refines, Mem_delete, exec_mem_delete.
@@ -65,7 +65,7 @@ Theorem mem_transfer_refine kb oa ob ia ib ta tb :
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   pid_abs tb = Some ta ->
-  refines (Mem_transfer kb ob ib tb) (exec_mem_transfer (kabs kb) oa ia ta).
+  refines kb (Mem_transfer kb ob ib tb) (exec_mem_transfer (kabs kb) oa ia ta).
 Proof.
   intros Hinv Hob <- Htb. mem_facts Hinv.
   unfold refines, Mem_transfer, exec_mem_transfer.
@@ -86,7 +86,7 @@ Theorem mem_derive_refine kb oa ob ia ib csa csb ba bb sa sb pa pb :
   w2n sb = sa ->
   Int64.and pb (Int64.repr 7) = pb ->
   rwx_decode (int64_to_byte pb) = pa ->
-  refines (Mem_derive kb ob ib csb bb sb pb) (exec_mem_derive (kabs kb) oa ia csa ba sa pa).
+  refines kb (Mem_derive kb ob ib csb bb sb pb) (exec_mem_derive (kabs kb) oa ia csa ba sa pa).
 Proof.
   intros Hinv Hob <- <- <- <- Hp <-. mem_facts Hinv.
   unfold refines, Mem_derive, exec_mem_derive.
@@ -132,7 +132,7 @@ Lemma Mem_revoke_once_spec kb ib v c :
   kinv kb ->
   kb.(types_kstate_mem_table) !! w2n ib = Some v ->
   mem_abs v = Some c ->
-  refines (Mem_revoke_once kb ib) (exec_mem_revoke_found (kabs kb) (w2n ib) c).
+  refines kb (Mem_revoke_once kb ib) (exec_mem_revoke_found (kabs kb) (w2n ib) c).
 Proof.
   intros Hinv Hv Hc. mem_facts Hinv.
   destruct (cap_abs_Some _ _ Hc) as [Hne Hceq].
@@ -153,7 +153,7 @@ Theorem mem_revoke_refine kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
   w2n ib = ia ->
-  refines (Mem_revoke kb ob ib) (exec_mem_revoke (kabs kb) oa ia).
+  refines kb (Mem_revoke kb ob ib) (exec_mem_revoke (kabs kb) oa ia).
 Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold refines, Mem_revoke. rewrite exec_mem_revoke_split.
@@ -174,7 +174,7 @@ Theorem mem_pmp_set_refine kb oa ob ia ib reg raw :
   pid_abs ob = Some oa ->
   w2n ib = ia ->
   w2n reg <= PMP_CNT ->
-  refines (Mem_pmp_set kb ob ib reg raw)
+  refines kb (Mem_pmp_set kb ob ib reg raw)
     (exec_mem_pmp_set (kabs kb) oa ia (pmp_slot_abs (U32.of_u64 reg)) (pmpconf_unpack raw)).
 Proof.
   intros Hinv Hob <- Hreg. mem_facts Hinv.
@@ -239,6 +239,7 @@ Proof.
       (@cap_abs_nonempty _ _ mem_repr (x <| types_mem_t_slot := U32.of_u64 reg |>)) by exact Hne.
     cap_fields_goal. rewrite pmp_slot_abs_of_u64 by lia.
     split; [apply some_pair_eq; [kabs_eq | err_eq] |].
+    split; [|ctl_finish].
     (* the representation invariant, with the new PMP entry *)
     apply repr_wf_set_errcode.
     apply repr_wf_set_mem_table; [repr_table repr_slot_zero | repr_table repr_mem_slot |].

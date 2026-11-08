@@ -337,11 +337,11 @@ goal and new hypotheses (step 5).
    - Delete and transfer are now `wp_run; abs_step; ks_finish`. Remaining cost:
      `MonRefine.v` takes about 35 s, mostly in `wp_run` and `ks_finish`.
    - Not done: named postconditions, alias-agnostic rewriting.
-9. **Operations** (in progress). Monitor: delete, transfer, derive, revoke,
+9. **Operations** (done). Monitor: delete, transfer, derive, revoke,
    suspend, `reg_set` refined; `Mon_reg_get_check` gives the error code of
    `exec_mon_reg_get`; the virtual register helpers leave `kabs` unchanged.
    `Mon_yield`, introspection and grant are refined with their syscall
-   wrappers (step 10): their counterparts are `exec_syscall_*`. `MonRefine.v`
+   wrappers: their counterparts are `exec_syscall_*`. `MonRefine.v`
    takes about 57 s: a performance round is due before time slices and memory.
    Time slice (`TslRefine.v`): delete, transfer, derive and revoke refined;
    revoke is split into `Tsl_valid_access` and `Tsl_revoke_once`
@@ -356,12 +356,20 @@ goal and new hypotheses (step 5).
    (`mem_slots_wf`), and PMP set gets the caller's (`kinv_mem_owner_proc`).
    The checks of derive and PMP set are stated on the abstraction
    (`Mem_derivable_abs`, `Mem_valid_pmpconf_abs`).
-   Original description: Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,
-   grant), time slice (with the schedule), memory (with the PMP), and the
-   syscall wrappers of `Syscall`.
+   Syscall wrappers (`SyscallRefine.v`): every arm of `Syscall_dispatch` except
+   the virtual register extensions, one theorem per arm, stated as
+   `sys_refines ob p arm (exec_syscall_* (kabs kb) p ...)`. `sys_finish` is the
+   abstract epilogue of the state an arm reaches, with the release of the
+   caller when another process was selected. `refines` now also says that the
+   operation leaves `active_pid` and `reload` unchanged (`ctl_same`). Result
+   registers are written through `kset_reg`.
+   The arms assume `kinv kb`, `pid_abs ob = Some p`, `active_pid = ob` and
+   `reload = false`; those writing result registers also the caller's process
+   with all its registers, and `Mon_yield` that the caller is busy.
 10. **Top level.** `syscall_refine`: case analysis on `Syscall_syscall`,
-    matched with `exec_syscall_decode`, and the common epilogue (`pc + 4`,
-    `a0`) against `exec_syscall_retl`. `sched_refine`.
+    matched with `exec_syscall_decode`, using the theorems of `SyscallRefine.v`;
+    the concrete epilogue (`pc + 4`, `a0`, the release in `syscall_step`)
+    against `sys_finish`. `sched_refine`.
 11. **Optional.**
     - Models of the glue's trap entry and timeout release, with refinement of
       `exec_trap_entry` and `exec_sched_yield`; then one refinement lemma per

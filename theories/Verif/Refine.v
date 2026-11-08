@@ -13,12 +13,18 @@ Local Open Scope nat_scope.
 
 [refines m a]: the concrete computation [m] succeeds, the abstract operation
 [a] succeeds as well, with the abstraction of the concrete result (state and
-error code), and the representation invariant is preserved. Most operations
-of the specification return a kernel state and an error code, the partial
-ones in [option]. *)
+error code), the representation invariant is preserved, and the control fields
+of the initial state [kb], which the abstraction forgets, are unchanged. Most
+operations of the specification return a kernel state and an error code, the
+partial ones in [option]. *)
 
-Definition refines (m : option Types_kstate) (a : option (kernel_t * int64)) : Prop :=
-  wp m (fun kb' => a = Some (kabs kb', kb'.(types_kstate_errcode)) /\ repr_wf kb').
+Definition ctl_same (kb kb' : Types_kstate) : Prop :=
+  kb'.(types_kstate_active_pid) = kb.(types_kstate_active_pid) /\
+  kb'.(types_kstate_reload) = kb.(types_kstate_reload).
+
+Definition refines (kb : Types_kstate) (m : option Types_kstate)
+  (a : option (kernel_t * int64)) : Prop :=
+  wp m (fun kb' => a = Some (kabs kb', kb'.(types_kstate_errcode)) /\ repr_wf kb' /\ ctl_same kb kb').
 
 Lemma some_pair_eq {A B} (a a' : A) (b b' : B) : a = a' -> b = b' -> Some (a, b) = Some (a', b').
 Proof. by intros -> ->. Qed.
@@ -113,12 +119,15 @@ Ltac repr_finish :=
 (** ** Final states
 
 The abstract result is [Some] state and error code, which equal the
-abstraction of the concrete ones ([kabs_eq], [err_eq]), and the invariant is
-preserved ([repr_finish]). *)
+abstraction of the concrete ones ([kabs_eq], [err_eq]), the invariant is
+preserved ([repr_finish]), and the final state is the initial one updated at
+other fields than the control fields. *)
+Ltac ctl_finish := split; reflexivity.
+
 Ltac ks_finish :=
   lazymatch goal with
-  | |- Some _ = Some _ /\ repr_wf _ =>
-    split; [apply some_pair_eq; [kabs_eq | err_eq] | repr_finish]
+  | |- Some _ = Some _ /\ repr_wf _ /\ ctl_same _ _ =>
+    split; [apply some_pair_eq; [kabs_eq | err_eq] | split; [repr_finish | ctl_finish]]
   end.
 
 (** ** Facts from the invariant
