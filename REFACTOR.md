@@ -155,12 +155,61 @@ first may speed up the existing proofs as well; this has not been tried there.
 
 Not shown by the spike:
 
-- The hard shapes are untested: arithmetic in derive, the abstract `decide`s of
-  revoke, `mem_pmp_set`. Try derive and revoke first in step 4.
+- `mem_pmp_set` is untested. Derive and revoke are covered in part 2 below.
 - Line counts improve only for yield. The gain so far is structure and time.
 - The six helper specifications wrap the old ones. Step 2 must replace them, not
   add to them.
 - `ks_finish` is unchanged, including its update chains.
+
+### Spike result, part 2: derive and revoke
+
+All six proofs (`{mon,tsl,mem}_{derive,revoke}_rel`) end in `Qed`. Revoke is proved
+as a whole: the `exec_*_revoke_found` definitions, `_split` lemmas and
+`*_revoke_once_spec` are not needed, because `rel_run` unfolds through
+`*_revoke_once` and the abstract side reduces with it.
+
+| Proof | Old lines | Old time | New lines | New time |
+|---|---|---|---|---|
+| `mon_derive` | 13 | 6.4 s | 9 | 22.1 s |
+| `mon_revoke` | 58 | 5.2 s | 12 | 21.2 s |
+| `tsl_derive` | 14 | 22.0 s | 11 | 57.3 s |
+| `tsl_revoke` | 68 | 36.6 s | 13 | 102.0 s |
+| `mem_derive` | 18 | 22.1 s | 12 | 53.4 s |
+| `mem_revoke` | 63 | 15.6 s | 13 | 50.2 s |
+| total | 234 | 108 s | 70 | 306 s |
+
+Old lines include the revoke scaffolding. New lines exclude the shared helpers and
+tactics of the spike.
+
+**The time column is not a fair comparison.** `RelSpike.v` imports the
+specifications of all kinds, and `MonRefine.v` only those of monitors. Measured on
+`mon_derive` alone, one run each, all in the imports of the spike:
+
+| Variant | `run` | facts and abstract | finish | Total |
+|---|---|---|---|---|
+| Old tactics (`wp_run`, same imports as the spike) | 3.9 s | 6.8 s | 4.9 s | 15.6 s |
+| New, as written | 6.6 s | 9.0 s | 7.8 s | 23.4 s |
+| New, unused facts cleared | 7.3 s | 7.0 s | 5.1 s | 19.4 s |
+| New, unused facts cleared, only `Hmon_wf` posted | 5.8 s | 6.2 s | 3.8 s | 15.9 s |
+
+- The same old tactics take 6.4 s in `MonRefine.v` and 15.6 s here: imports alone
+  cost about 2.5×. Each extra rule in the databases and `wp_norm` slows every side
+  condition. Which ones are responsible has not been isolated.
+- Against the same imports, the new proof is 1.5× slower as written, and equal once
+  facts nothing uses are out of the context. This confirms D3 on one proof: the cost
+  is what the context holds.
+
+Consequences for the steps:
+
+- Keep one file per capability kind, importing only that kind's specifications.
+- Helpers should return only facts that are used, and `rel_intro` should post only
+  the invariant of the table at hand. The `Hpost`s that `cap_slot_facts` inflates
+  with record terms are the first to go.
+- D3 stays unsolved here: `cap_slot_facts`, `*_slot_facts` and the child facts of
+  revoke are still posted by hand in the tails, so these proofs are still staged.
+
+**Not met yet:** the gate's "no staged `all:`" holds for the first four proofs, not
+for these six, and "not slower" holds only after the changes above.
 
 ### What happens to the items below
 
