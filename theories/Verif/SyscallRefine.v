@@ -103,7 +103,7 @@ Lemma repr_wf_kset_reg kb p n v pr :
   repr_wf kb -> repr_wf (kset_reg kb p n v).
 Proof.
   intros Hpr Hwf. rewrite <- (kset_reg_eq _ _ _ _ _ Hpr).
-  by apply (repr_wf_set_proc_same_pmp _ _ pr).
+  apply (repr_wf_set_proc_same_pmp _ _ pr); [done | done | done | apply length_insert | done].
 Qed.
 
 (** Lookups in, and updates of, a process table updated at the same process. *)

@@ -54,10 +54,11 @@ Definition syscall_step (kb : Types_kstate) : option Types_kstate :=
   else proc_release kb' p.          (* clears the busy bit of p *)
 
 Theorem syscall_refine kb p :
-  repr_wf kb -> kernel_wf (kabs kb) ->
+  kinv kb ->                                   (* repr_wf kb /\ kernel_wf (kabs kb) *)
   pid_abs kb.(types_kstate_active_pid) = Some p ->
   ptable_busy_get p (kabs kb).(kptable) = Some true ->
-  ~ is_extension (caller_a7 kb) ->                       (* a7 ∉ [24, 28) *)
+  (forall proc, ptable_get p (kabs kb).(kptable) = Some proc ->
+     ~ (24 <= w2n (proc_reg_get proc reg_a7) < 28)) ->   (* a7 ∉ [24, 28) *)
   wp (syscall_step kb) (fun kb' => repr_wf kb' /\
     exec_syscall_handler (kabs kb) p =
       Some (kabs kb', pid_abs kb'.(types_kstate_active_pid),
@@ -71,11 +72,11 @@ As in HOL4, the timeout is the word of the abstract result
 
 ```coq
 Theorem sched_refine kb h t :
-  repr_wf kb -> kernel_wf (kabs kb) -> w2n h < HART_CNT ->
+  kinv kb -> w2n h < HART_CNT ->
   wp (Sched_sched kb h t) (fun kb' => repr_wf kb' /\ exists fin,
     exec_sched (kabs kb) (w2n h) (w2n t) =
       Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), fin) /\
-    kb'.(types_kstate_sched_timeout) = Int64.repr fin).
+    kb'.(types_kstate_sched_timeout) = nat_to_int64 fin).
 ```
 
 ### Notes
@@ -366,10 +367,14 @@ goal and new hypotheses (step 5).
    The arms assume `kinv kb`, `pid_abs ob = Some p`, `active_pid = ob` and
    `reload = false`; those writing result registers also the caller's process
    with all its registers, and `Mon_yield` that the caller is busy.
-10. **Top level.** `syscall_refine`: case analysis on `Syscall_syscall`,
-    matched with `exec_syscall_decode`, using the theorems of `SyscallRefine.v`;
-    the concrete epilogue (`pc + 4`, `a0`, the release in `syscall_step`)
-    against `sys_finish`. `sched_refine`.
+10. **Top level** (done, `TopRefine.v`). `syscall_refine`: case analysis on
+    `Syscall_syscall` (`dispatch_refine`), matched with `exec_syscall_decode`,
+    using the theorems of `SyscallRefine.v`; the concrete epilogue (`pc + 4`,
+    `a0`, the release in `syscall_step`) against `sys_finish` (`epilogue`).
+    `sched_refine`: a scheduled process exists, by `sched_wf` and the owners
+    of time slices (`kinv_sched_proc`). `repr_wf` now records the length of
+    the process table and the registers of each process, which the epilogue
+    reads after the operation.
 11. **Optional.**
     - Models of the glue's trap entry and timeout release, with refinement of
       `exec_trap_entry` and `exec_sched_yield`; then one refinement lemma per

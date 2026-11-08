@@ -59,7 +59,7 @@ Lemma repr_wf_set_pmp kb p pr n c pmp' :
   repr_wf (kb <| types_kstate_procs :=
              <[p := pr <| types_proc_t_pmp := pmp' |>]> kb.(types_kstate_procs) |>).
 Proof.
-  intros Hpr Hpmp Hc Hwf. apply (repr_wf_set_proc _ _ pr); [done | | done | done].
+  intros Hpr Hpmp Hc Hwf. apply (repr_wf_set_proc _ _ pr); [done | | done | done | done].
   barocq_simpl "records" goal. rewrite Hpmp.
   apply Forall_insert; [|done]. by destruct (repr_wf_procs _ Hwf p pr Hpr).
 Qed.

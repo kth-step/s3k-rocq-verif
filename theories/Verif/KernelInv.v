@@ -54,6 +54,9 @@ Record repr_wf (kb : Types_kstate) : Prop := {
   repr_wf_mem : cap_repr_wf kb.(types_kstate_mem_table);
   repr_wf_mon_cap : Forall mon_cap_repr_wf kb.(types_kstate_mon_table);
   repr_wf_mem_cap : Forall mem_cap_repr_wf kb.(types_kstate_mem_table);
+  repr_wf_nprocs : length kb.(types_kstate_procs) = PROC_CNT;
+  repr_wf_regs : forall i p, kb.(types_kstate_procs) !! i = Some p ->
+                 length p.(types_proc_t_regs) = REG_CNT;
 }.
 
 (** ** The representation invariant under updates *)
@@ -94,20 +97,25 @@ Lemma repr_wf_set_mem_table kb t :
   repr_wf kb -> repr_wf (kb <| types_kstate_mem_table := t |>).
 Proof. intros Ht Hc []. by split. Qed.
 
-(** Updating a process preserves it if its PMP entries remain valid and its
-identifier unchanged. *)
+(** Updating a process preserves it if its PMP entries remain valid, its
+identifier unchanged, and it keeps its registers. *)
 Lemma repr_wf_set_proc kb p pr pr' :
   kb.(types_kstate_procs) !! p = Some pr ->
   Forall pmpconf_repr_wf (pmp_abs pr'.(types_proc_t_pmp)) ->
   pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
+  length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
   repr_wf kb ->
   repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
 Proof.
-  intros Hpr Hpmp Hpid [Hprocs Ht Hm He Hmc Hme]. split; barocq_simpl "records" goal; try done.
-  intros i q. rewrite list_lookup_insert. case_decide as Hi.
-  - destruct Hi as [Hi _]. subst i. intros [= <-]. split; [done|].
-    rewrite Hpid. by apply (Hprocs p pr).
-  - apply Hprocs.
+  intros Hpr Hpmp Hpid Hlen [Hprocs Ht Hm He Hmc Hme Hn Hr]. split; barocq_simpl "records" goal; try done.
+  - intros i q. rewrite list_lookup_insert. case_decide as Hi.
+    + destruct Hi as [Hi _]. subst i. intros [= <-]. split; [done|].
+      rewrite Hpid. by apply (Hprocs p pr).
+    + apply Hprocs.
+  - by rewrite length_insert.
+  - intros i q. rewrite list_lookup_insert. case_decide as Hi.
+    + destruct Hi as [Hi _]. subst i. intros [= <-]. rewrite Hlen. by apply (Hr p pr).
+    + apply Hr.
 Qed.
 
 (** The common case: the PMP entries are unchanged. *)
@@ -115,10 +123,11 @@ Lemma repr_wf_set_proc_same_pmp kb p pr pr' :
   kb.(types_kstate_procs) !! p = Some pr ->
   pr'.(types_proc_t_pmp) = pr.(types_proc_t_pmp) ->
   pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
+  length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
   repr_wf kb ->
   repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
 Proof.
-  intros Hpr Hpmp Hpid Hwf. apply (repr_wf_set_proc _ _ pr); [done | | done | done].
+  intros Hpr Hpmp Hpid Hlen Hwf. apply (repr_wf_set_proc _ _ pr); [done | | done | done | done].
   rewrite Hpmp. by destruct (repr_wf_procs _ Hwf p pr Hpr).
 Qed.
 

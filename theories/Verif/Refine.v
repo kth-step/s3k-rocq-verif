@@ -110,7 +110,9 @@ Ltac repr_finish :=
                | eapply repr_wf_set_proc_same_pmp;
                  [ eassumption
                  | barocq_simpl "records" goal; reflexivity
-                 | barocq_simpl "records" goal; reflexivity | ] ];
+                 | barocq_simpl "records" goal; reflexivity
+                 | barocq_simpl "records" goal; first [reflexivity | apply length_insert]
+                 | ] ];
   (* the initial state, or one that a specification says keeps the invariant,
      from a state reached the same way *)
   first [ assumption
