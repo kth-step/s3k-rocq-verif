@@ -3,7 +3,6 @@ From S3K.ExecSem Require Import config cap.
 
 (** * Scheduler definitions *)
 
-(** Scheduler data structure per hart *)
 Inductive hsched_t := HSched : list (option nat * nat) -> hsched_t.
 
 (** Scheduler datatype *)
