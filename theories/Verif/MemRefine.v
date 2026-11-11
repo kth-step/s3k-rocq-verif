@@ -24,7 +24,6 @@ Ltac mem_facts Hinv :=
 (** The check of derive, as the condition of the specification
 ([Mem_derivable_abs]), from the invariant of the parent. *)
 Ltac mem_derivable :=
-  mem_cap_facts;
   repeat match goal with
   | H : negb (Mem_derivable _ _ _ _ _) = true |- _ =>
     rewrite Mem_derivable_abs in H by assumption;

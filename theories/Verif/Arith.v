@@ -118,9 +118,3 @@ Ltac word_lia_goal_w2n w2n_def :=
   unfold w2n_def;
   word_lia_goal.
 
-(** Solve a linear goal over machine words: expose additions and subtractions
-as [repr] of their exact values, remove [repr] where in range, then [rep_lia]. *)
-Ltac word_lia :=
-  unfold Int64.add, Int64.sub in *;
-  repr_elim;
-  rep_lia.

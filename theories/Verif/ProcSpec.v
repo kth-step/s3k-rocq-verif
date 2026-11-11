@@ -78,9 +78,6 @@ Lemma ptable_get_abs (procs : list Types_proc_t) p pr :
   procs !! p = Some pr -> ptable_get p (array_abs proc_abs procs) = Some (proc_abs pr).
 Proof. intros Hpr. unfold ptable_get. rewrite array_abs_lookup. by rewrite Hpr. Qed.
 
-(** Used by [abs_step] on the abstract side. *)
-Elpi Barocq.rewrite "prim" ptable_get_abs.
-
 (** An update of a process, as the abstraction of the concrete update. *)
 Lemma ptable_upd_abs (procs : list Types_proc_t) p pr (f : proc_t -> proc_t) pr' :
   procs !! p = Some pr -> f (proc_abs pr) = proc_abs pr' ->
@@ -108,17 +105,6 @@ Proof.
   unfold ptable_busy_upd, ptable_upd. destruct (ptable_get p T) as [proc|]; [|done].
   intros [= <-]. by exists proc.
 Qed.
-
-Lemma ptable_get_set_eq p proc proc' T :
-  ptable_get p T = Some proc' -> ptable_get p (ptable_set p proc T) = Some proc.
-Proof.
-  unfold ptable_get, ptable_set. intros H.
-  apply list_lookup_insert_eq. by eapply lookup_lt_Some.
-Qed.
-
-Lemma ptable_set_set_eq p proc proc' T :
-  ptable_set p proc (ptable_set p proc' T) = ptable_set p proc T.
-Proof. unfold ptable_set. apply list_insert_insert_eq. Qed.
 
 (** Updating a process in a way its abstraction does not see leaves the
 abstraction of the state unchanged. *)

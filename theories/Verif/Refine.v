@@ -64,28 +64,16 @@ Ltac repr_initial_table :=
   end.
 
 (** A memory capability inserted has the fields of one looked up (whose
-invariant is recorded), or new ones that the side condition solver bounds; a
-slot set to none is zero. *)
+invariant its read returned), or new ones that the side condition solver
+bounds; a slot set to none is zero. *)
 Lemma slot_unsigned_repr_0 : Z.to_nat (Int.unsigned (Int.repr 0)) = 0.
 Proof. done. Qed.
-
-(** Record the invariant [mem_cap_repr_wf] of every memory capability looked
-up in a state with [repr_wf], once. *)
-Ltac mem_cap_facts :=
-  repeat match goal with
-  | Hr : repr_wf ?k, Hv : types_kstate_mem_table ?k !! _ = Some ?v |- _ =>
-    lazymatch goal with
-    | _ : Z.to_nat (Int.unsigned v.(types_mem_t_slot)) <= PMP_CNT |- _ => fail
-    | _ => destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ Hr) Hv) as (? & ? & ?)
-    end
-  end.
 
 (* The lemmas are applied only to goals of their syntactic shape: [apply]
    on another bound, e.g. [_ <= MEM_ADDR_LIMIT], would unify [PMP_CNT] with
    [MEM_ADDR_LIMIT = 2 ^ 56] and compute the unary [nat], which never ends. *)
 Ltac repr_mem_slot :=
   unfold mem_cap_repr_wf; cap_fields_goal;
-  mem_cap_facts;
   split_and!;
   first [ assumption
         | lazymatch goal with
