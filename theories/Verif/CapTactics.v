@@ -140,9 +140,11 @@ Ltac cap_bounds :=
   end;
   repeat match goal with
   | Hwf : cap_wf ?sz ?t, Hv : ?t !! ?i = Some ?v |- _ =>
+    assert_fails (assert (i + w2n (cr_size v) <= length t) by assumption);
     lazymatch goal with
-    | _ : i + w2n (cr_size v) <= length t |- _ => fail
-    | _ => pose proof (cap_wf_range _ _ Hwf _ _ Hv); pose proof (cap_wf_free_le _ _ Hwf _ _ Hv)
+    | _ => let H1 := fresh "Hb" in let H2 := fresh "Hb" in
+           pose proof (cap_wf_range _ _ Hwf _ _ Hv) as H1; pose proof (cap_wf_free_le _ _ Hwf _ _ Hv) as H2;
+           simpl cr_size in H1, H2; simpl cr_free in H2
     end
   end;
   repeat match goal with
@@ -155,9 +157,9 @@ Ltac cap_bounds :=
   (* a slot with an abstraction is not empty *)
   repeat match goal with
   | Hc : cap_abs ?v = Some _ |- _ =>
+    assert_fails (assert (cr_free v <> Int64.zero) by assumption);
     lazymatch goal with
-    | _ : cr_free v <> Int64.zero |- _ => fail
-    | _ => pose proof (proj1 (cap_abs_Some _ _ Hc))
+    | _ => let H := fresh "Hne" in pose proof (proj1 (cap_abs_Some _ _ Hc)) as H; simpl cr_free in H
     end
   end.
 
@@ -168,11 +170,20 @@ recorded under "words"). Set once, here: extend it by recording lemmas in
 [barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
 independent abstraction files compose. *)
 Ltac wp_side_hook ::=
-  cap_bounds; cap_repr_simpl; barocq_simpl "records" goal;
-  change int64_to_nat with w2n in *; barocq_simpl "config".
+  cap_bounds; cap_repr_simpl_goal; barocq_simpl "records" goal;
+  change int64_to_nat with w2n; barocq_simpl "config".
 
-(** The values of constants, in the links of their [w2n] to [Int64.unsigned]. *)
-Ltac wp_side_hook_post ::= barocq_simpl "words".
+(** Facts entering the context: their header projections and [int64_to_nat].
+Not the configuration parameters: specifications state their preconditions with
+them, which side conditions only read as the implementation's constants. *)
+Ltac wp_hyp_hook H ::=
+  simpl cr_owner in H; simpl cr_free in H; simpl cr_size in H; simpl cr_data in H;
+  change int64_to_nat with w2n in H.
+
+(** The values of constants, in the links of their [w2n] to [Int64.unsigned],
+and in the goal. *)
+Ltac wp_link_hook H ::= barocq_simpl "words" in H.
+Ltac wp_side_hook_post ::= barocq_simpl "words" goal.
 
 (** A word computed from bounded fields is non-zero: its value is, and the
 computation does not wrap. *)

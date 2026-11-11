@@ -368,13 +368,15 @@ Ltac wp_hook ::= wp_db.
 
 Ltac barocq_rw H := rewrite ?H in *.
 Ltac barocq_rw_goal H := rewrite ?H.
+Ltac barocq_rw_in L H := rewrite ?L in H.
 (* For lemmas with hypotheses that determine variables of the right-hand
    side (e.g. a lookup), found in the context or proved as side conditions. *)
 Ltac barocq_erw_goal H := try (erewrite H by first [eassumption | wp_side]).
 
 (** [barocq_simpl] rewrites, in the goal and all hypotheses, with every lemma
 recorded in [barocq.db]; [barocq_simpl "tag"] only with those tagged [tag];
-[barocq_simpl "tag" goal] only in the goal, which is much cheaper. *)
+[barocq_simpl "tag" goal] only in the goal, which is much cheaper;
+[barocq_simpl "tag" in H] only in the hypothesis [H]. *)
 Elpi Tactic barocq_simpl.
 Elpi Accumulate Db barocq.db.
 Elpi Accumulate lp:{{
@@ -385,6 +387,13 @@ Elpi Accumulate lp:{{
   rewrite-all Tac [C|Cs] G GL :-
     coq.ltac.open (g\ gl\ coq.ltac.call Tac [trm (global (const C))] g gl ok) G [G1], !,
     rewrite-all Tac Cs G1 GL.
+
+  % The same in one hypothesis [H].
+  pred rewrite-all-in i:list constant, i:term, i:sealed-goal, o:list sealed-goal.
+  rewrite-all-in [] _ G [G].
+  rewrite-all-in [C|Cs] H G GL :-
+    coq.ltac.open (g\ gl\ coq.ltac.call "barocq_rw_in" [trm (global (const C)), trm H] g gl ok) G [G1], !,
+    rewrite-all-in Cs H G1 GL.
 
   pred undup i:list constant, o:list constant.
   undup [] [].
@@ -442,6 +451,8 @@ Elpi Accumulate lp:{{
 
   solve (goal _ _ Ty _ [str Tag, str "goal"] as G) GL :- !,
     relevant Tag [Ty] Cs, rewrite-all "barocq_rw_goal" Cs (seal G) GL.
+  solve (goal _ _ _ _ [str Tag, str "hyp", trm H] as G) GL :- !,
+    coq.typecheck H HTy ok, relevant Tag [HTy] Cs, rewrite-all-in Cs H (seal G) GL.
   solve (goal _ _ Ty _ [str Tag, str "erewrite"] as G) GL :- !,
     relevant Tag [Ty] Cs, rewrite-all "barocq_erw_goal" Cs (seal G) GL.
   solve (goal Ctx _ Ty _ [str Tag] as G) GL :- !,
@@ -460,3 +471,5 @@ Tactic Notation "barocq_simpl" string(tag) "goal" :=
   repeat progress (elpi barocq_simpl ltac_string:(tag) "goal").
 Tactic Notation "barocq_simpl" string(tag) "erewrite" :=
   repeat progress (elpi barocq_simpl ltac_string:(tag) "erewrite").
+Tactic Notation "barocq_simpl" string(tag) "in" hyp(H) :=
+  repeat progress (elpi barocq_simpl ltac_string:(tag) "hyp" ltac_term:(H)).

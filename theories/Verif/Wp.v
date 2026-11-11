@@ -286,6 +286,10 @@ Proof.
     rewrite <- (Int64.repr_unsigned w). f_equal. lia.
 Qed.
 
+(** A word of value zero is zero. *)
+Lemma w2n_eq_0 (w : int64) : w2n w = 0 -> w = Int64.zero.
+Proof. intros H. apply Int64.same_if_eq. change Int64.zero with (Int64.repr 0). by rewrite eq_zero_nat, bool_decide_eq_true. Qed.
+
 (** A word given by its value, e.g. an error code built from an index. *)
 Lemma repr_of_unsigned (z : Z) (w : int64) :
   z = Int64.unsigned w -> Int64.repr z = w.

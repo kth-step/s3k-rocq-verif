@@ -120,12 +120,8 @@ Proof.
     cap_bounds.
     wp_run; idx_norm; rewrite Hpost0 in *; simplify_eq.
     + (* out of range *)
-      rewrite decide_False; [done|].
-      rewrite !orb_true_iff, ltu_nat, !cmpu_ge_nat, !bool_decide_eq_true in Hcond.
-      rewrite w2n_add in Hcond by wp_side. lia.
+      rewrite decide_False; [done | lia].
     + (* in range *)
-      rewrite !orb_false_iff, ltu_nat, !cmpu_ge_nat, !bool_decide_eq_false in Hcond.
-      rewrite w2n_add in Hcond by wp_side.
       rewrite decide_True by lia. split; [done | lia].
   - (* not authorized *)
     rewrite Hpost. wp_run. done.

@@ -74,10 +74,10 @@ Proof.
   { rewrite kabs_ksched, sched_get_abs, Hhs, <- Hidx. cbn. rewrite Hf. reflexivity. }
   unfold Sched_sched, U64.mod, exec_sched. rewrite Hget.
   wp_run.
-  { apply Int64.same_if_eq in Hcond. rewrite Hcond. split; [repr_finish|]. exists (w2n t + 1).
+  { apply w2n_eq_0 in Hcond. rewrite Hcond. split; [repr_finish|]. exists (w2n t + 1).
     split; [reflexivity | symmetry; exact (nat_to_int64_add t (Int64.repr 1))]. }
   destruct (id_abs (types_frame_t_pid f)) as [p|] eqn:Hp.
-  2: { apply id_abs_None in Hp. rewrite Hp in Hcond. discriminate Hcond. }
+  2: { apply id_abs_None in Hp. rewrite Hp in Hcond. done. }
   pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf Hp) as Hlt.
   rewrite kabs_kptable.
   wp_apply (Proc_can_acquire_spec kb _ p Hprocs Hp Hlt).
@@ -157,7 +157,8 @@ Proof.
   wp_run. all: split; [repr_finish|].
   (* the abstract side, and the writes and the release, as explicit updates of
      the process table *)
-  all: unfold sys_finish, exec_release; barocq_simpl "records"; rewrite ?Hcond.
+  all: unfold sys_finish, exec_release; barocq_simpl "records";
+    first [rewrite Hcond, Int64.eq_true | rewrite Int64.eq_false by exact Hcond]; cbv iota.
   all: barocq_simpl "abs" goal; rewrite ?kabs_kptable.
   all: ptable_explicit.
   all: repeat match goal with H : array_abs proc_abs ?t = _ |- _ => rewrite H in *; clear H end.
@@ -174,7 +175,7 @@ Proof.
   all: match goal with H : array_abs proc_abs _ !! _ = Some ?x |- _ => destruct x as [regs pmp st] end.
   all: unfold proc_reg_set, proc_busy_set, proc_reg_get in *; cbn in *.
   all: rewrite ?list_lookup_insert_eq by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia); cbn.
-  all: rewrite decide_False by (rewrite ?length_insert; lia).
+  all: try rewrite decide_False by (rewrite ?length_insert; lia).
   all: rewrite ?list_insert_insert_eq, ?U64_of_i64_id, (list_insert_insert_ne _ 0 12) by lia; reflexivity.
 Qed.
 

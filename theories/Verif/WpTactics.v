@@ -49,24 +49,47 @@ Ltac wp_lookup_bounds :=
 (** Project-specific facts for side conditions (e.g. invariants); extend with [::=]. *)
 Ltac wp_side_hook := idtac.
 
-(** Prepare the context for side conditions. *)
+(** ** Normal form on entry
+
+Facts are put in normal form once, when they enter the context: the conditions
+of branches, reads of arrays, and the postconditions of specifications
+([wp_norm_hyp]). Side conditions then normalize their goal only. *)
+
+(** Project-specific normalization of one hypothesis (e.g. configuration
+constants); extend with [::=]. *)
+Ltac wp_hyp_hook H := idtac.
+
+Ltac wp_norm_hyp H :=
+  autorewrite with wp_norm0 in H;
+  autorewrite with wp_norm in H;
+  lazymatch type of H with
+  | bool_decide _ = true => apply bool_decide_eq_true_1 in H
+  | bool_decide _ = false => apply bool_decide_eq_false_1 in H
+  | _ => idtac
+  end;
+  wp_hyp_hook H.
+
+(** Project-specific rewriting of a new link of a value [w2n w] to
+[Int64.unsigned w], e.g. the values of constants; extend with [::=]. *)
+Ltac wp_link_hook H := idtac.
+
 (** Link every value [w2n w] in the context to [Int64.unsigned w], once. *)
 Ltac wp_w2n_facts :=
   repeat match goal with
   | |- context[w2n ?w] =>
     lazymatch goal with
     | _ : Z.of_nat (w2n w) = _ |- _ => fail
-    | _ => pose proof (w2n_unsigned w)
+    | _ => let H := fresh "Hw" in pose proof (w2n_unsigned w) as H; wp_link_hook H
     end
   | _ : context[w2n ?w] |- _ =>
     lazymatch goal with
     | _ : Z.of_nat (w2n w) = _ |- _ => fail
-    | _ => pose proof (w2n_unsigned w)
+    | _ => let H := fresh "Hw" in pose proof (w2n_unsigned w) as H; wp_link_hook H
     end
   end.
 
-(** Project-specific rewriting after the links, e.g. the values of constants;
-extend with [::=]. *)
+(** Project-specific rewriting of the goal after the links, e.g. the values of
+constants; extend with [::=]. *)
 Ltac wp_side_hook_post := idtac.
 
 (** Record that every word known to be non-zero has a positive value, once. *)
@@ -79,9 +102,11 @@ Ltac wp_nonzero_facts :=
     end
   end.
 
+(** Prepare a side condition: its goal only is normalized; the facts in the
+context are already (see above). *)
 Ltac wp_prepare :=
-  autorewrite with wp_norm0 in *;
-  autorewrite with wp_norm in *;
+  autorewrite with wp_norm0;
+  autorewrite with wp_norm;
   wp_unfold_decisions;
   wp_lookup_bounds;
   wp_nonzero_facts;
@@ -135,7 +160,7 @@ Ltac wp_branch :=
             is_var b; destruct b
           | apply wp_if_true; [solve [wp_cond] |]
           | apply wp_if_false; [solve [wp_cond] |]
-          | apply wp_if; intros ?Hcond ]
+          | let H := fresh "Hcond" in apply wp_if; intros H; wp_norm_hyp H ]
   end.
 
 Ltac wp_step :=
@@ -147,7 +172,7 @@ Ltac wp_step :=
   | |- wp (Option.bind2 _ _) _ => apply wp_bind2
   | |- wp (Barray.get _ _) _ =>
       first [ eapply wp_get; [solve [wp_side] |]
-            | apply wp_get_lt; [solve [wp_side] | intros ?v ?Hv] ]
+            | let H := fresh "Hv" in apply wp_get_lt; [solve [wp_side] | intros ?v H; wp_norm_hyp H] ]
   | |- wp (Barray.set _ _ _) _ => apply wp_set; [solve [wp_side] |]
   | |- wp (if _ then _ else _) _ => wp_branch
   | |- wp _ _ => wp_hook
@@ -158,8 +183,9 @@ Ltac wp_open H :=
   cbv beta zeta in H;
   repeat match type of H with
   | ex _ => destruct H as [? H]
-  | _ /\ _ => let H' := fresh "Hpost" in destruct H as [H' H]
-  end.
+  | _ /\ _ => let H' := fresh "Hpost" in destruct H as [H' H]; wp_norm_hyp H'
+  end;
+  try wp_norm_hyp H.
 
 (** Use a proved specification [spec : wp m P] for the computation [m] at
 hand (possibly under binds). The result is introduced as [r] and the

@@ -296,7 +296,8 @@ keeps the tree building.
    condition solver: about 0.4 s per call in the contexts of revoke, most of it
    rewriting the whole context (`wp_prepare`). That is where step 5 should
    start.
-5. **Normal form on entry** (rescoped after step 4, see § Reflection after step 4).
+5. **Normal form on entry** (rescoped after step 4, see § Reflection after step 4;
+   in progress, see below).
    Each fact is put in normal form once, when it enters the context: the
    postconditions opened by `wp_open`, the reads of tables, the conditions of
    branches, the facts of children. Side conditions then normalize the goal only,
@@ -304,6 +305,44 @@ keeps the tree building.
    `MemRefine.v` first. This subsumes the arithmetic normal form of
    `arith-normal-form`, whose stated risk (changing the shapes that fact-posting
    tactics match) is gone with those tactics.
+
+   Done, first part:
+   - `wp_norm_hyp` normalizes one fact (comparisons and decisions, header
+     projections, `int64_to_nat`), applied where facts enter: `wp_branch`,
+     `wp_get_lt`, `wp_open` and so `wp_use_spec`. `wp_prepare` normalizes the
+     goal only. The values of constants are rewritten in each new link of a
+     `w2n` (`wp_link_hook`), with a new mode of `barocq_simpl` for one hypothesis
+     (`barocq_simpl "tag" in H`). The configuration parameters are left out of
+     entry normalization: specifications state their preconditions with them.
+     `cap_bounds` checks what it already posted up to conversion.
+   - Hand proofs adapted to conditions arriving normalized: shorter in
+     `cap_introspect_check_spec`; `w2n_eq_0` in `sched_refine`; the epilogue.
+   - Measured: one side condition in the contexts of revoke went from about 1.0 s
+     to about 0.3 s, but the build of `theories/Verif` only from 388 s to 376 s.
+
+   **What the measurement showed.** The side conditions are not what makes the
+   slowest proofs slow. The final line of `tsl_revoke_refine` (59 s, half of
+   `TslRefine.v`) spends, over its four goals: `barocq_simpl "records" goal`
+   (inside `abs_fields`, called twice) about 18 s; `kabs_eq` 20 s; `abs_decide`
+   15 s; `abs_sync` 7 s (`idx_norm` rewriting `in *`). `barocq_simpl "records"
+   goal` costs 9 s on a first call and still 2 s when it rewrites nothing: the
+   Elpi search walks every subterm of the goal against the 331 generated
+   lemmas, and the abstract side is large, as the capability's record literal
+   appears about ten times. A plain unfolding of `RecordSet.set` is no
+   replacement: it expands every update in the goal, not only the projected
+   ones.
+
+   Next, by this measurement:
+   - Replace `barocq_simpl "records"` by a simplifier of projections of updates
+     only (`proj (set g f r)` to `f (proj r)` or `proj r`), found by a
+     traversal that does not try lemmas: this is the `Barocq.record` item of
+     step 7, moved here.
+   - Keep the abstract side small: the capability's literal is substituted
+     everywhere its fields are used; reducing its projections as it is
+     substituted, or keeping it as a variable with the equations of its fields,
+     would shrink the goals that `kabs_eq` and `abs_decide` work on.
+   - `abs_decide`: decide with a cheap solver first, the full one only if both
+     directions fail with it.
 6. **Cheap and certain reductions.** The dispatch table (item 1): generate
    `decode_of`, the arm table and the bounds. The introspection arms (item 5): one
    generic lemma over `CapRepr` with the new read specification, which also
