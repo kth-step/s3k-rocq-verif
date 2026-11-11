@@ -208,16 +208,16 @@ Proof.
     rewrite bool_decide_eq_false_2 by (intros [? ?]; done).
     (* the entry of the caller is free *)
     wp_step.
-    rewrite (ptable_get_abs _ _ _ Hpr). cbv iota.
-    rewrite pmpreg_t2num_num2pmpreg_t by lia.
-    rewrite proc_abs_ppmp, pmp_abs_length, Hlen, decide_False by lia.
-    eapply wp_mono;
-      [apply (Proc_pmp_is_set_spec kb ob oa pr Hob Hpr); rewrite ?Hsub; unfold PMP_CNT in *; lia |].
-    intros b ->.
-    unfold proc_pmp_get. rewrite proc_abs_ppmp, pmpreg_t2num_num2pmpreg_t, Hsub by lia.
-    destruct (pmp_abs (types_proc_t_pmp pr) !! (w2n reg - 1) ≫= pmpconf_view) as [e|] eqn:He.
-    { rewrite bool_decide_eq_true_2 by (eexists; done). wp_run. ks_finish. }
-    rewrite bool_decide_eq_false_2 by (intros [? ?]; done).
+    assert (Hoa : oa < PROC_CNT).
+    { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ Hrepr) in Hpr. }
+    assert (Hs1 : w2n (Int64.sub reg (Int64.repr 1)) < PMP_CNT) by (rewrite Hsub; unfold PMP_CNT in *; lia).
+    wp_apply (Proc_pmp_is_set_spec kb ob oa Hprocs Hob Hoa _ Hs1).
+    all: rewrite Hsub in Hpost2; rewrite Hpost3; cbv iota.
+    all: rewrite pmpreg_t2num_num2pmpreg_t by lia.
+    all: rewrite (ptable_get_abs _ _ _ Hpr) in Hpost3; injection Hpost3 as <-.
+    all: rewrite proc_abs_ppmp, pmp_abs_length, Hlen, decide_False by lia.
+    { destruct Hpost2 as [e ->]. wp_run. ks_finish. }
+    rewrite Hpost2.
     (* the configuration fits in the capability *)
     wp_step. wp_step. wp_step.
     all: rewrite pmp_decode_unpack; cbv iota beta;
@@ -226,13 +226,10 @@ Proof.
       wp_run. ks_finish. }
     apply negb_false_iff, bool_decide_eq_true_1 in Hcond. rewrite decide_True by done.
     (* the update *)
-    rewrite (ptable_pmp_upd_some_abs _ _ _ Hpr _ _ (Mem_pmpconf_byte raw) (Mem_pmpconf_addr raw)
-               (pmpconf_byte_abs raw) (pmpconf_addr_abs raw))
-      by (rewrite ?pmpreg_t2num_num2pmpreg_t; unfold PMP_CNT in *; lia).
-    rewrite pmpreg_t2num_num2pmpreg_t by lia. cbv iota.
-    eapply wp_bind, wp_mono;
-      [apply (Proc_pmp_set_spec kb ob oa pr Hob Hpr); rewrite ?Hsub; unfold PMP_CNT in *; lia |].
-    intros kb' ->. rewrite Hsub.
+    eapply wp_bind, wp_mono.
+    { apply (Proc_pmp_set_spec kb ob oa Hprocs Hob Hoa _ _ _ (pmpconf_unpack raw) Hs1
+               (pmpconf_byte_abs raw) (pmpconf_addr_abs raw) (pmpconf_unpack_repr_wf raw)). }
+    intros kb' (procs' & -> & Hupd & Hw'). rewrite Hsub in Hupd. rewrite Hupd. cbv iota.
     wp_run. mem_step.
     (* the slot of the capability, on the abstraction *)
     rewrite cap_table_abs_insert,
@@ -240,10 +237,7 @@ Proof.
     cap_fields_goal. rewrite pmp_slot_abs_of_u64 by lia.
     split; [apply some_pair_eq; [kabs_eq | err_eq] |].
     split; [|ctl_finish].
-    (* the representation invariant, with the new PMP entry *)
     apply repr_wf_set_errcode.
     apply repr_wf_set_mem_table; [repr_table repr_slot_zero | repr_table repr_mem_slot |].
-    eapply repr_wf_set_pmp; [exact Hpr | | apply pmpconf_unpack_repr_wf | exact Hrepr].
-    rewrite pmp_abs_set by (unfold PMP_CNT in *; lia).
-    rewrite pmpconf_byte_abs, pmpconf_addr_abs. reflexivity.
+    apply repr_wf_set_procs; [exact Hw' | exact Hrepr].
 Qed.

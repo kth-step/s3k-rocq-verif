@@ -30,20 +30,18 @@ Proof. by destruct kb. Qed.
 
 (** [Mem_clear_slot] clears the PMP entry of a memory capability with owner
 [owner] and slot [slot], if both are present ([ptable_pmp_try_clear]). The
-owner, if any, is a process with all its PMP entries, and the slot is one of
-them or none. *)
+owner, if any, is a process, and the slot is a PMP entry or none. *)
 Lemma Mem_clear_slot_spec kb owner slot :
+  procs_wf kb.(types_kstate_procs) ->
   Z.to_nat (Int.unsigned slot) <= PMP_CNT ->
-  (forall p r, pid_abs owner = Some p -> pmp_slot_abs slot = Some r ->
-     exists pr, kb.(types_kstate_procs) !! p = Some pr /\
-     length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT) ->
+  (forall p r, pid_abs owner = Some p -> pmp_slot_abs slot = Some r -> p < PROC_CNT) ->
   wp (Mem_clear_slot kb owner slot) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
     ptable_pmp_try_clear (pid_abs owner) (pmp_slot_abs slot) (array_abs proc_abs kb.(types_kstate_procs)) =
       Some (array_abs proc_abs procs') /\
-    (repr_wf kb -> repr_wf kb')).
+    procs_wf procs').
 Proof.
-  intros Hslot Hown. unfold Mem_clear_slot, Types_invalid_pid.
+  intros Hw Hslot Hown. unfold Mem_clear_slot, Types_invalid_pid.
   unfold Int64.cmpu, Int.cmpu. rewrite eq_dec_bool.
   destruct (decide (owner = Int64.repr 0)) as [->|Hno].
   - (* no owner *)
@@ -63,28 +61,25 @@ Proof.
            destruct Hn as [Hn|Hn]; [|lia]. apply Hs'.
            pose proof (Int.unsigned_range slot).
            rewrite <- (Int.repr_unsigned slot). change Int.zero with (Int.repr 0). f_equal. lia. }
-      destruct (Hown p r eq_refl eq_refl) as (pr & Hpr & Hlen).
       destruct (pmp_slot_abs_index _ _ Hr) as [_ Hidx].
       pose proof (pmpreg_t2num_bound r).
       eapply wp_mono.
-      { apply (Proc_pmp_clear_spec kb owner p pr Hp Hpr); unfold PMP_CNT in *; lia. }
-      intros kb' ->. rewrite Hidx.
-      eexists. split; [reflexivity|]. split.
-      * cbn. apply ptable_pmp_upd_none_abs; [done | unfold PMP_CNT in *; lia | unfold PMP_CNT in *; lia].
-      * intros Hwf. eapply repr_wf_set_pmp; [done | | apply pmpconf_zero_repr_wf | done].
-        cbn. apply pmp_abs_clear; unfold PMP_CNT in *; lia.
+      { apply (Proc_pmp_clear_spec kb owner p Hw Hp (Hown p r eq_refl eq_refl)).
+        rewrite Hidx. unfold PMP_CNT. lia. }
+      intros kb' (procs' & -> & Hclear & Hw'). rewrite Hidx, num2pmpreg_t_pmpreg_t2num in Hclear.
+      exists procs'. done.
 Qed.
 
 (** The facts [Mem_clear_slot] needs about the slot of every capability of a
 table [t]: it is a PMP entry or none, and if the capability is owned and has
-an entry, its owner is a process with all its PMP entries ([mem_table_wf]). *)
-Definition mem_slots_wf (t : list Types_mem_t) (procs : list Types_proc_t) : Prop :=
+an entry, its owner is a process ([mem_table_wf]). *)
+Definition mem_slots_wf (t : list Types_mem_t) : Prop :=
   forall i v, t !! i = Some v ->
     Z.to_nat (Int.unsigned v.(types_mem_t_slot)) <= PMP_CNT /\
     forall p r, pid_abs v.(types_mem_t_owner) = Some p -> pmp_slot_abs v.(types_mem_t_slot) = Some r ->
-      exists pr, procs !! p = Some pr /\ length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
+      p < PROC_CNT.
 
-Lemma kinv_mem_slots_wf kb : kinv kb -> mem_slots_wf kb.(types_kstate_mem_table) kb.(types_kstate_procs).
+Lemma kinv_mem_slots_wf kb : kinv kb -> mem_slots_wf kb.(types_kstate_mem_table).
 Proof.
   intros [Hrepr (_ & Hpt & (_ & _ & _ & Hslot & _) & _)] i v Hv.
   destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ Hrepr) Hv) as (_ & Hs & _).
@@ -96,14 +91,9 @@ Proof.
   { cbn [kabs kernel.kmem_tbl]. unfold cap_owner, mem_mslot.
     rewrite cap_get_abs, Hv. cbn. rewrite (@cap_abs_nonempty _ _ mem_repr v Hnz). cbn.
     split; [by eexists | done]. }
-  cbn [kabs kernel.kptable] in Hconf, Hpt. unfold ptable_pmp_get, ptable_get in Hconf.
-  rewrite array_abs_lookup in Hconf.
-  destruct (types_kstate_procs kb !! p) as [pr|] eqn:Hpr; [|done].
-  exists pr. split; [done|].
-  assert (Hl : array_abs proc_abs (types_kstate_procs kb) !! p = Some (proc_abs pr))
-    by (rewrite array_abs_lookup, Hpr; done).
-  destruct (Forall_lookup_1 _ _ _ _ Hpt Hl) as [_ Hlen].
-  by rewrite proc_abs_ppmp, pmp_abs_length in Hlen.
+  cbn [kabs kernel.kptable] in Hconf. unfold ptable_pmp_get, ptable_get in Hconf.
+  destruct (array_abs proc_abs (types_kstate_procs kb) !! p) eqn:Hq; [|done].
+  apply lookup_lt_Some in Hq. rewrite array_abs_length, (repr_wf_nprocs _ Hrepr) in Hq. exact Hq.
 Qed.
 
 (** The owner of an authorized capability is a process with all its PMP
@@ -131,17 +121,18 @@ Qed.
 [mem_slots_wf], e.g. the memory table of a state with [kinv]. The owner word
 passed may be another word for the same process (the caller). *)
 Lemma Mem_clear_slot_cap_spec kb t i v owner :
-  mem_slots_wf t kb.(types_kstate_procs) ->
+  procs_wf kb.(types_kstate_procs) ->
+  mem_slots_wf t ->
   t !! i = Some v ->
   pid_abs owner = pid_abs v.(types_mem_t_owner) ->
   wp (Mem_clear_slot kb owner v.(types_mem_t_slot)) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
     ptable_pmp_try_clear (pid_abs v.(types_mem_t_owner)) (pmp_slot_abs v.(types_mem_t_slot))
       (array_abs proc_abs kb.(types_kstate_procs)) = Some (array_abs proc_abs procs') /\
-    (repr_wf kb -> repr_wf kb')).
+    procs_wf procs').
 Proof.
-  intros Ht Hv Ho. destruct (Ht i v Hv) as [Hs Hp]. rewrite <- Ho.
-  apply Mem_clear_slot_spec; [done|]. intros p r Hp' Hr. apply (Hp p r); [congruence | done].
+  intros Hw Ht Hv Ho. destruct (Ht i v Hv) as [Hs Hp]. rewrite <- Ho.
+  apply Mem_clear_slot_spec; [done | done |]. intros p r Hp' Hr. apply (Hp p r); [congruence | done].
 Qed.
 
 (** ** Checks of derive and PMP set

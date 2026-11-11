@@ -17,16 +17,6 @@ arguments; the abstract side is rewritten after every step. *)
 
 (** ** The processes of a state with the representation invariant *)
 
-Lemma repr_proc kb p :
-  repr_wf kb -> p < PROC_CNT ->
-  exists pr, kb.(types_kstate_procs) !! p = Some pr /\ length pr.(types_proc_t_regs) = REG_CNT.
-Proof.
-  intros Hr Hp.
-  destruct (lookup_lt_is_Some_2 kb.(types_kstate_procs) p) as [pr Hpr].
-  { by rewrite (repr_wf_nprocs _ Hr). }
-  exists pr. split; [done | exact (repr_wf_regs _ Hr _ _ Hpr)].
-Qed.
-
 Lemma repr_kptable_length kb : repr_wf kb -> length (kptable (kabs kb)) = PROC_CNT.
 Proof. intros Hr. rewrite kabs_kptable, array_abs_length. apply (repr_wf_nprocs _ Hr). Qed.
 
@@ -46,9 +36,8 @@ Proof.
   intros Hinv Hob. rewrite kabs_kmon_tbl.
   eapply wp_mono; [apply (Mon_valid_access_spec _ _ _ i (kinv_mon_wf _ Hinv) Hob)|].
   intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
-  destruct (mon_target _ _ _ _ Hinv Hv Hc) as (Ht & pr & Hpr & _).
-  exists v, c. split_and!; try done.
-  apply lookup_lt_Some in Hpr. rewrite (repr_wf_nprocs _ (proj1 Hinv)) in Hpr. exact Hpr.
+  destruct (mon_target _ _ _ _ Hinv Hv Hc) as (Ht & Hlt & _).
+  exists v, c. split_and!; done.
 Qed.
 
 Lemma Mem_valid_access_rel kb ob o i :
@@ -66,63 +55,22 @@ Proof.
   exists v, c. split_and!; try done. rewrite Hob. symmetry. exact (cap_owner_get_owner _ _ _ _ Ho).
 Qed.
 
-Lemma Proc_suspend_set_rel kb pid p b :
-  repr_wf kb -> pid_abs pid = Some p -> p < PROC_CNT ->
-  wp (Proc_suspend_set kb pid b) (fun kb' => exists procs',
-    kb' = kb <| types_kstate_procs := procs' |> /\
-    ptable_suspend_upd p b (kptable (kabs kb)) = Some (array_abs proc_abs procs') /\
-    repr_wf kb').
-Proof.
-  intros Hr Hp Hlt. destruct (repr_proc _ _ Hr Hlt) as (pr & Hpr & _).
-  eapply wp_mono; [apply (Proc_suspend_set_spec kb pid p pr Hp Hpr b)|]. intros kb' ->.
-  eexists. split; [reflexivity|]. split.
-  - rewrite kabs_kptable. exact (ptable_suspend_upd_abs _ _ _ Hpr b).
-  - apply (repr_wf_set_proc_same_pmp _ _ pr); done.
-Qed.
-
-Lemma Proc_acquire_rel kb pid p :
-  repr_wf kb -> pid_abs pid = Some p -> p < PROC_CNT ->
-  wp (Proc_acquire kb pid) (fun kb' => exists procs',
-    kb' = kb <| types_kstate_procs := procs' |> /\
-    ptable_busy_upd p true (kptable (kabs kb)) = Some (array_abs proc_abs procs') /\
-    repr_wf kb').
-Proof.
-  intros Hr Hp Hlt. destruct (repr_proc _ _ Hr Hlt) as (pr & Hpr & _).
-  eapply wp_mono; [apply (Proc_acquire_spec kb pid p pr Hp Hpr)|]. intros kb' ->.
-  eexists. split; [reflexivity|]. split.
-  - rewrite kabs_kptable. exact (ptable_busy_upd_true_abs _ _ _ Hpr).
-  - apply (repr_wf_set_proc_same_pmp _ _ pr); done.
-Qed.
-
-Lemma Proc_can_acquire_rel kb pid p :
-  repr_wf kb -> pid_abs pid = Some p -> p < PROC_CNT ->
-  wp (Proc_can_acquire kb pid) (fun b => exists proc,
-    ptable_get p (kptable (kabs kb)) = Some proc /\
-    if b then (proc_busy_get proc || proc_suspend_get proc)%bool = false
-    else (proc_busy_get proc || proc_suspend_get proc)%bool = true).
-Proof.
-  intros Hr Hp Hlt. destruct (repr_proc _ _ Hr Hlt) as (pr & Hpr & _).
-  eapply wp_mono; [apply (Proc_can_acquire_spec kb pid p pr Hp Hpr)|]. intros b Hb.
-  exists (proc_abs pr). split.
-  - rewrite kabs_kptable. exact (ptable_get_abs _ _ _ Hpr).
-  - destruct (_ || _)%bool, b; done.
-Qed.
-
+(** The helpers of [Proc] now have specifications of this form in the
+database ([ProcSpec], REFACTOR.md step 2). [Mem_clear_slot] has one too
+([MemSpec]), on the concrete slot; the spike states it on the abstract
+capability. *)
 Lemma Mem_clear_slot_rel kb i v c owner :
-  kinv kb ->
+  procs_wf kb.(types_kstate_procs) -> mem_slots_wf kb.(types_kstate_mem_table) ->
   kb.(types_kstate_mem_table) !! i = Some v -> mem_abs v = Some c ->
   pid_abs owner = c.(cowner) ->
   wp (Mem_clear_slot kb owner v.(types_mem_t_slot)) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
-    ptable_pmp_try_clear c.(cowner) c.(cdata).(mslot) (kptable (kabs kb)) =
+    ptable_pmp_try_clear c.(cowner) c.(cdata).(mslot) (array_abs proc_abs kb.(types_kstate_procs)) =
       Some (array_abs proc_abs procs') /\
-    repr_wf kb').
+    procs_wf procs').
 Proof.
-  intros Hinv Hv Hc Ho.
-  destruct (cap_abs_Some _ _ Hc) as [_ ->]. cbn [cowner cdata mslot] in *.
-  eapply wp_mono; [apply (Mem_clear_slot_cap_spec kb _ i v owner (kinv_mem_slots_wf _ Hinv) Hv Ho)|].
-  intros kb' (procs' & -> & Hclear & Hrepr).
-  exists procs'. split; [reflexivity|]. split; [exact Hclear | exact (Hrepr (proj1 Hinv))].
+  intros Hw Hs Hv Hc Ho. destruct (cap_abs_Some _ _ Hc) as [_ ->]. cbn [cowner cdata mslot] in *.
+  exact (Mem_clear_slot_cap_spec kb _ i v owner Hw Hs Hv Ho).
 Qed.
 
 (** ** The tactic *)
@@ -134,14 +82,13 @@ Ltac rel_spec :=
   lazymatch goal with
   | |- wp (Mon_valid_access _ _ _) _ => wp_use_spec Mon_valid_access_rel
   | |- wp (Mem_valid_access _ _ _) _ => wp_use_spec Mem_valid_access_rel
-  | |- wp (Proc_suspend_set _ _ _) _ => wp_use_spec Proc_suspend_set_rel
-  | |- wp (Proc_acquire _ _) _ => wp_use_spec Proc_acquire_rel
-  | |- wp (Proc_can_acquire _ _) _ => wp_use_spec Proc_can_acquire_rel
   | |- wp (Mem_clear_slot _ _ _) _ => wp_use_spec Mem_clear_slot_rel
   end.
 
 (** Rewrite the abstract side with what the last step established. *)
 Ltac rel_sync :=
+  (* the specifications are stated on the normal form of the process table *)
+  rewrite ?kabs_kptable;
   repeat match goal with
   | H : ?a = Some _ |- context[?a] => progress (rewrite H)
   | H : ?a = None |- context[?a] => progress (rewrite H)
@@ -151,6 +98,7 @@ Ltac rel_sync :=
   cbv iota;
   repeat match goal with
   | Hr : repr_wf ?k |- context[length (kptable (kabs ?k))] => rewrite (repr_kptable_length _ Hr)
+  | Hw : procs_wf ?t |- context[length (array_abs proc_abs ?t)] => rewrite array_abs_length, (proj1 Hw)
   | H : ?P |- context[decide ?P] => rewrite (decide_True (P:=P)) by exact H
   end;
   cbn [negb]; cbv iota.
@@ -159,7 +107,9 @@ Ltac rel_run :=
   repeat (lazymatch goal with |- wp _ _ => first [rel_spec | wp_step]; rel_sync end).
 
 Ltac rel_intro Hinv :=
-  pose proof (proj1 Hinv) as ?Hrepr.
+  pose proof (proj1 Hinv) as ?Hrepr;
+  pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as ?Hprocs;
+  pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots.
 
 (** ** Proofs *)
 
@@ -206,7 +156,7 @@ Proof.
   (* the caller is busy, so it is not the process yielded to *)
   assert (Hne : types_mon_t_pid x <> ob).
   { intros E. rewrite E, Hob in Hpost3. injection Hpost3 as Hm. rewrite <- Hm in Hpost5.
-    rewrite kabs_kptable, (ptable_get_abs _ _ _ Hpr) in Hpost5. injection Hpost5 as <-.
+    rewrite (ptable_get_abs _ _ _ Hpr) in Hpost5. injection Hpost5 as <-.
     rewrite Hbusy in Hpost4. done. }
   split; [|repr_finish].
   unfold sys_finish, exec_release. barocq_simpl "records" goal.

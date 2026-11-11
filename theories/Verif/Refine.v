@@ -104,6 +104,7 @@ Ltac repr_finish :=
   repeat first [ apply repr_wf_set_errcode | apply repr_wf_set_active_pid
                | apply repr_wf_set_reload | apply repr_wf_set_sched_timeout
                | apply repr_wf_set_sched
+               | apply repr_wf_set_procs; [assumption |]
                | apply repr_wf_set_mon_table; [repr_table repr_slot_zero | repr_table repr_mon_slot |]
                | apply repr_wf_set_tsl_table; [repr_table repr_slot_zero |]
                | apply repr_wf_set_mem_table; [repr_table repr_slot_zero | repr_table repr_mem_slot |]
@@ -135,9 +136,11 @@ Ltac ks_finish :=
 (** ** Facts from the invariant
 
 [kinv_facts Hinv] records what the operation proofs use of [kinv kb]: the
-invariant of each capability table and the representation invariant. *)
+invariant of each capability table, the representation invariant, and its part
+about the process table. *)
 Ltac kinv_facts Hinv :=
   pose proof (kinv_mon_wf _ Hinv) as ?Hmon_wf;
   pose proof (kinv_tsl_wf _ Hinv) as ?Htsl_wf;
   pose proof (kinv_mem_wf _ Hinv) as ?Hmem_wf;
-  pose proof (proj1 Hinv) as ?Hrepr.
+  pose proof (proj1 Hinv) as ?Hrepr;
+  pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as ?Hprocs.

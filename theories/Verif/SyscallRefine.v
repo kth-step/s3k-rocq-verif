@@ -42,7 +42,8 @@ Definition sys_refines (ob : int64) (p : nat) (m : option Types_kstate)
 (** ** Writing registers of a process
 
 The concrete arms write the result registers one at a time. [kset_reg] is
-such a write, as a function of the state, and [ks_set_reg] its abstraction. *)
+such a write, as a function of the state, and [ks_set_reg] its abstraction.
+(To be replaced by [Proc_set_reg_spec], REFACTOR.md step 4.) *)
 
 Definition proc_set_reg (n : nat) (v : int64) (pr : Types_proc_t) : Types_proc_t :=
   pr <| types_proc_t_regs := <[n := v]> pr.(types_proc_t_regs) |>.
@@ -94,8 +95,9 @@ Lemma Proc_set_reg_kset kb pid p pr r v :
   reg_t2num (reg_abs r) < length pr.(types_proc_t_regs) ->
   wp (Proc_set_reg kb pid r v) (fun kb' => kb' = kset_reg kb p (reg_t2num (reg_abs r)) v).
 Proof.
-  intros Hpid Hpr Hr. eapply wp_mono; [by apply (Proc_set_reg_spec kb pid p pr)|].
-  intros kb' ->. apply (kset_reg_eq _ _ _ _ _ Hpr).
+  intros Hpid Hpr Hr. unfold Proc_set_reg. pid_index Hpid.
+  rewrite <- reg_abs_index in Hr |- *. wp_run. idx_norm. simplify_eq.
+  apply (kset_reg_eq _ _ _ _ _ Hpr).
 Qed.
 
 Lemma repr_wf_kset_reg kb p n v pr :
@@ -650,18 +652,18 @@ Proof.
   wp_apply (Mon_valid_access_spec _ _ _ i Hmon_wf Hob).
   all: rewrite kabs_kmon_tbl, Hpost; cbn [negb].
   2: { apply wp_ret. apply wp_if_true; [reflexivity|]. exact (sys_ret2_arm _ _). }
-  destruct (mon_target _ _ _ _ Hinv Hpost0 Hpost1) as (Htarget & q & Hq & Hqregs & _).
+  destruct (mon_target _ _ _ _ Hinv Hpost0 Hpost1) as (Htarget & Hlt & q & Hq & Hqregs & _).
   rewrite kabs_kptable, (ptable_get_abs _ _ _ Hq). cbv iota.
   rewrite proc_abs_pregs, decide_False by (intros Hne; apply Hne; exact Hqregs).
   wp_step. wp_step.
-  wp_apply (Proc_is_busy_spec kb _ _ q Htarget Hq).
-  - apply wp_ret. apply wp_if_true; [reflexivity|]. rewrite <- Hpost2. exact (sys_ret2_arm _ _).
+  wp_apply (Proc_is_busy_spec kb _ _ Hprocs Htarget Hlt).
+  all: rewrite (ptable_get_abs _ _ _ Hq) in Hpost3; injection Hpost3 as <-; rewrite Hpost2.
+  - apply wp_ret. apply wp_if_true; [reflexivity|]. exact (sys_ret2_arm _ _).
   - apply wp_ret. apply wp_if_false; [reflexivity|].
-    rewrite <- Hpost2. wp_step. wp_step. wp_step.
-    wp_apply (Proc_get_reg_idx_spec kb _ _ q Htarget Hq reg ltac:(rewrite Hqregs; unfold REG_CNT; lia)).
-    assert (E : proc_reg_get (proc_abs q) (w2n reg) = r).
-    { unfold proc_reg_get. rewrite proc_abs_pregs. by apply list_lookup_total_correct. }
-    rewrite E. exact (sys_ret2_arm _ _).
+    wp_step. wp_step. wp_step.
+    wp_apply (Proc_get_reg_idx_spec kb _ _ Hprocs Htarget Hlt reg ltac:(unfold REG_CNT; lia)).
+    rewrite (ptable_get_abs _ _ _ Hq) in Hpost5. injection Hpost5 as <-. subst r.
+    exact (sys_ret2_arm _ _).
 Qed.
 
 (** *** Yield to a monitored process
@@ -678,28 +680,26 @@ Proof.
   wp_apply (Mon_valid_access_spec _ _ _ i Hmon_wf Hob).
   all: rewrite kabs_kmon_tbl, Hpost; cbn [negb].
   2: { exact (sys_err _). }
-  destruct (mon_target _ _ _ _ Hinv Hpost0 Hpost1) as (Htarget & q & Hq & Hqregs & _).
+  destruct (mon_target _ _ _ _ Hinv Hpost0 Hpost1) as (Htarget & Hlt & q & Hq & Hqregs & _).
   rewrite kabs_kptable, decide_True.
   2: { rewrite array_abs_length. by eapply lookup_lt_Some. }
   rewrite (ptable_get_abs _ _ _ Hq). cbv iota.
   wp_step. wp_step. wp_step. wp_step.
-  wp_apply (Proc_can_acquire_spec kb _ _ q Htarget Hq).
-  2: { assert (HX : (proc_busy_get (proc_abs q) || proc_suspend_get (proc_abs q))%bool = true)
-         by (destruct (_ || _)%bool; done).
-       rewrite HX. exact (sys_err _). }
-  assert (HX : (proc_busy_get (proc_abs q) || proc_suspend_get (proc_abs q))%bool = false)
-    by (destruct (_ || _)%bool; done).
-  rewrite HX. cbn [negb]. cbv iota.
-  rewrite (ptable_busy_upd_true_abs _ _ _ Hq). cbv iota.
+  wp_apply (Proc_can_acquire_spec kb _ _ Hprocs Htarget Hlt).
+  all: rewrite (ptable_get_abs _ _ _ Hq) in Hpost3; injection Hpost3 as <-; rewrite Hpost2;
+    cbn [negb]; cbv iota.
+  2: { exact (sys_err _). }
+  (* the caller is busy, so it is not the process yielded to *)
   assert (Hne : types_mon_t_pid x <> ob).
   { intros E. rewrite E, Hob in Htarget. injection Htarget as Hm.
-    rewrite <- Hm, Hpr in Hq. injection Hq as <-. rewrite Hbusy in HX. done. }
-  wp_apply (Proc_acquire_spec kb _ _ q Htarget Hq). subst r. apply wp_ret.
+    rewrite <- Hm, Hpr in Hq. injection Hq as <-. rewrite Hbusy in Hpost2. done. }
+  wp_apply (Proc_acquire_spec kb _ _ Hprocs Htarget Hlt). subst r. apply wp_ret.
   split.
   - unfold sys_finish, exec_release.
     barocq_simpl "records" goal.
     rewrite Int64.eq_false by exact Hne. rewrite Htarget.
     barocq_simpl "abs" goal. barocq_simpl "records" goal.
+    rewrite Hpost5. cbv iota.
     destruct (ptable_busy_upd p false _); reflexivity.
   - repr_finish.
 Qed.

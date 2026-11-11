@@ -96,9 +96,39 @@ keeps the tree building.
    a control build at the same time: 5–8% slower on the three `*Refine.v` files,
    which is within the variation of this machine. Deleted `clear_set_none`,
    `pmp_slot_abs_None` and `pmp_slot_abs_zero`.
-2. **Helpers.** One `rel` specification per helper of `Proc`, `Sched`, `Cap` and
-   `Mem_clear_slot`, recorded in the database, replacing the concrete specification
-   and the commutation lemma.
+2. **Helpers** (done). One specification per helper of `Proc`, on the abstraction
+   of the process table (`array_abs proc_abs kb.(types_kstate_procs)`, the normal
+   form of `kptable (kabs kb)`, so that `abs_step` can use the specifications too).
+   A read returns the abstract process found by `ptable_get` and its result as the
+   specification computes it from that process. An update returns
+   `kb <| types_kstate_procs := procs' |>` with the primitive's result. Preconditions
+   are `pid_abs pid = Some p`, `p < PROC_CNT` and `procs_wf`. No process record is
+   passed. These replace the concrete specifications and the commutation lemmas
+   (`ptable_*_abs`, except `ptable_get_abs`) in the database. `Sched_set_spec` and
+   the capability helpers of `CapSpec.v` already had this form. `Mem_clear_slot_spec`
+   now has it as well.
+   - `procs_wf`, the part of `repr_wf` about the process table, is new. The
+     helpers need only that part, and `Mem_revoke` calls `Mem_clear_slot` on a
+     state whose capability table has changed, where `repr_wf` is not known.
+     `repr_wf_set_procs` rebuilds `repr_wf`, and `repr_finish` uses it.
+     `repr_wf` now also records the number of PMP entries (`repr_wf_pmp`), as it
+     did the registers. Before, that came from `kernel_wf`, which is not known
+     after a state change.
+   - `mon_target` also returns the bound `mpid < PROC_CNT`, and `abs_sync`
+     rewrites with any `a = Some _`, `a = true` or `a = false` that a step
+     established (but not `id_abs` equations: ownership facts would rewrite the
+     terms that other results are stated with). With these, the monitor, time
+     slice and memory operations needed no change, except `mem_pmp_set_refine`,
+     which applies the specifications by hand.
+   - `Proc_get_state_spec` and `Proc_set_state_spec` stay concrete: the state
+     word has no counterpart in the specification.
+   - Left for step 4: `Proc_set_reg_kset` (proved from the code, for `kset_reg`)
+     and `ptable_busy_upd_false_abs` (in `TopRefine.v`, for the epilogue). These
+     are the only uses left that pass a process record (9, from 26).
+   - `RelSpike.v` uses the new specifications. It keeps its capability reads
+     (step 3) and `Mem_clear_slot_rel`, which states the database specification
+     on the abstract capability, as `rel_run` reaches it.
+   - Clean root build, `-j8`: 4m50s, against 4m54s before the step (one run each).
 3. **Capability reads returning their facts** (D3), generic over `CapRepr`.
 4. **Migrate the operations.** Monitor, time slice, memory, then the syscall arms
    and `TopRefine.v`, one commit per group. `kset_reg` and the `ret{2,3,4}` families

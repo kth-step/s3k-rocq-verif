@@ -61,7 +61,7 @@ Theorem sched_refine kb h t :
       Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), fin) /\
     kb'.(types_kstate_sched_timeout) = nat_to_int64 fin).
 Proof.
-  intros Hinv Hh. pose proof (proj1 Hinv) as Hrepr.
+  intros Hinv Hh. pose proof (proj1 Hinv) as Hrepr. pose proof (repr_wf_procs_wf _ Hrepr) as Hprocs.
   destruct (kinv_hsched _ _ Hinv Hh) as (hs & Hhs & Hlen).
   assert (Hm : w2n Config_max_time_slot <> 0) by done.
   assert (Hidx : w2n (Int64.modu t Config_max_time_slot) = w2n t `mod` TSLOT_CNT).
@@ -79,20 +79,17 @@ Proof.
   destruct (id_abs (types_frame_t_pid f)) as [p|] eqn:Hp.
   2: { apply id_abs_None in Hp. rewrite Hp in Hcond. discriminate Hcond. }
   pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf Hp) as Hlt.
-  destruct (kinv_proc _ _ Hinv Hlt) as (q & Hq & _ & _).
-  rewrite kabs_kptable, (ptable_get_abs _ _ _ Hq). cbv iota.
-  wp_apply (Proc_can_acquire_spec kb _ p q Hp Hq).
-  - assert (HX : (proc_busy_get (proc_abs q) || proc_suspend_get (proc_abs q))%bool = false)
-      by (destruct (_ || _)%bool; done).
-    rewrite HX. rewrite (ptable_busy_upd_true_abs _ _ _ Hq). cbn [negb]. cbv iota.
-    wp_apply (Proc_acquire_spec kb _ p q Hp Hq). subst r. apply wp_ret.
-    split; [repr_finish|]. exists (w2n t + w2n (types_frame_t_length f)).
+  rewrite kabs_kptable.
+  wp_apply (Proc_can_acquire_spec kb _ p Hprocs Hp Hlt).
+  all: match goal with H : ptable_get _ _ = Some _ |- _ => rewrite H; cbv iota end.
+  all: rewrite Hpost; cbn [negb]; cbv iota.
+  - wp_apply (Proc_acquire_spec kb _ p Hprocs Hp Hlt). subst r.
+    match goal with H : ptable_busy_upd _ _ _ = Some _ |- _ => rewrite H end. cbv iota.
+    apply wp_ret. split; [repr_finish|]. exists (w2n t + w2n (types_frame_t_length f)).
     split.
     + barocq_simpl "records" goal. rewrite Hp. f_equal.
     + symmetry. apply nat_to_int64_add.
-  - assert (HX : (proc_busy_get (proc_abs q) || proc_suspend_get (proc_abs q))%bool = true)
-      by (destruct (_ || _)%bool; done).
-    rewrite HX. cbn [negb]. apply wp_ret.
+  - apply wp_ret.
     split; [repr_finish|]. exists (w2n t + w2n (types_frame_t_length f)).
     split; [reflexivity | symmetry; apply nat_to_int64_add].
 Qed.
@@ -162,6 +159,19 @@ Proof.
   rewrite !list_insert_insert_eq. reflexivity.
 Qed.
 
+(** Releasing a process clears its busy flag, as the abstraction of the
+concrete update. (Used by the epilogue until it is restated on [kabs],
+REFACTOR.md step 4.) *)
+Lemma ptable_busy_upd_false_abs (procs : list Types_proc_t) p pr :
+  procs !! p = Some pr ->
+  ptable_busy_upd p false (array_abs proc_abs procs) =
+  Some (array_abs proc_abs (<[p := pr <| types_proc_t_state :=
+    Int64.and pr.(types_proc_t_state) (Int64.not (Int64.repr 1)) |>]> procs)).
+Proof.
+  intros Hpr. apply (ptable_upd_abs _ _ pr); [done|].
+  rewrite proc_busy_set_false_word, proc_abs_set_types_proc_t_state. done.
+Qed.
+
 Lemma epilogue kb1 ob p a :
   pid_abs ob = Some p -> p < PROC_CNT ->
   a = sys_finish ob p kb1 -> repr_wf kb1 ->
@@ -178,7 +188,8 @@ Proof.
   { by rewrite (repr_wf_nprocs _ Hr). }
   pose proof (repr_wf_regs _ Hr _ _ Hpr) as Hregs.
   assert (Hrng : forall r, reg_t2num (reg_abs r) < REG_CNT) by (intros []; compute; lia).
-  wp_apply (Proc_get_reg_spec kb1 ob p pr Hob Hpr Types_Reg_pc ltac:(rewrite Hregs; apply Hrng)).
+  wp_apply (Proc_get_reg_spec kb1 ob p (repr_wf_procs_wf _ Hr) Hob Hp Types_Reg_pc).
+  proc_known Hpr.
   apply wp_bind. eapply wp_mono;
     [apply (Proc_set_reg_kset kb1 ob p pr _ (r +₆₄ Int64.repr 4) Hob Hpr); rewrite Hregs; apply Hrng |].
   intros ? ->.
@@ -192,8 +203,7 @@ Proof.
   change (types_kstate_errcode (kset_reg kb1 p reg_pc (r +₆₄ Int64.repr 4))) with (types_kstate_errcode kb1).
   change (types_kstate_active_pid (kset_reg (kset_reg kb1 p reg_pc (r +₆₄ Int64.repr 4)) p reg_a0
             (types_kstate_errcode kb1))) with (types_kstate_active_pid kb1).
-  assert (Hv : pregs (proc_abs pr) !!! reg_pc = r).
-  { rewrite proc_abs_pregs. by apply list_lookup_total_correct. }
+  assert (Hv : pregs (proc_abs pr) !!! reg_pc = r) by (subst r; reflexivity).
   assert (Hget : ptable_get p (kptable (kabs kb1)) = Some (proc_abs pr)).
   { rewrite kabs_kptable. exact (ptable_get_abs _ _ _ Hpr). }
   assert (Hlen : length (pregs (proc_abs pr)) = REG_CNT) by (rewrite proc_abs_pregs; exact Hregs).
@@ -238,7 +248,7 @@ Proof.
     assert (HlenR : length (pregs (proc_abs (pr <| types_proc_t_state := S |>))) = REG_CNT)
       by (rewrite proc_abs_pregs; exact Hregs).
     assert (HvR : pregs (proc_abs (pr <| types_proc_t_state := S |>)) !!! reg_pc = r)
-      by (rewrite proc_abs_pregs; by apply list_lookup_total_correct).
+      by (rewrite <- Hv; reflexivity).
     etransitivity; [exact (retl_result (kabs kr) p _ _ _ _ _ HgetR HlenR HvR)|].
     reflexivity.
 Qed.
@@ -328,22 +338,11 @@ Proof.
   rewrite (decode_spec r c Hw), Hof.
   match goal with |- sys_refines ob p _ ?a => change (sys_refines ob p (Syscall_dispatch kb ob c) a) end.
   unfold sys_refines, Syscall_dispatch.
-  apply wp_bind. eapply wp_mono; [apply (Proc_get_reg_spec kb ob p pr Hob Hpr Types_Reg_a0 (Hrng _)) |].
-  intros a0 Ea0. cbv beta.
-  apply wp_bind. eapply wp_mono; [apply (Proc_get_reg_spec kb ob p pr Hob Hpr Types_Reg_a1 (Hrng _)) |].
-  intros a1 Ea1. cbv beta.
-  apply wp_bind. eapply wp_mono; [apply (Proc_get_reg_spec kb ob p pr Hob Hpr Types_Reg_a2 (Hrng _)) |].
-  intros a2 Ea2. cbv beta.
-  apply wp_bind. eapply wp_mono; [apply (Proc_get_reg_spec kb ob p pr Hob Hpr Types_Reg_a3 (Hrng _)) |].
-  intros a3 Ea3. cbv beta.
-  apply wp_bind. eapply wp_mono; [apply (Proc_get_reg_spec kb ob p pr Hob Hpr Types_Reg_a4 (Hrng _)) |].
-  intros a4 Ea4. cbv beta.
-  assert (E0 : proc_reg_get (proc_abs pr) reg_a0 = a0) by exact (Harg _ _ Ea0).
-  assert (E1 : proc_reg_get (proc_abs pr) reg_a1 = a1) by exact (Harg _ _ Ea1).
-  assert (E2 : proc_reg_get (proc_abs pr) reg_a2 = a2) by exact (Harg _ _ Ea2).
-  assert (E3 : proc_reg_get (proc_abs pr) reg_a3 = a3) by exact (Harg _ _ Ea3).
-  assert (E4 : proc_reg_get (proc_abs pr) reg_a4 = a4) by exact (Harg _ _ Ea4).
-  rewrite E0, E1, E2, E3, E4.
+  pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as Hprocs.
+  assert (Hlt : p < PROC_CNT).
+  { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ (proj1 Hinv)) in Hpr. }
+  do 5 (wp_apply (Proc_get_reg_spec kb ob p Hprocs Hob Hlt); proc_known Hpr;
+        match goal with H : ?r = proc_reg_get _ _ |- _ => subst r end).
   destruct c; cbn [decode_of]; cbv iota;
     first [ exfalso; cbn in Hw; lia
           | eapply syscall_pid_get_refine; eassumption
@@ -404,11 +403,13 @@ Proof.
   unfold syscall_step, Syscall_handler. cbv zeta. fold kb0.
   apply wp_bind.
   apply wp_bind. eapply wp_mono.
-  { apply (Proc_get_reg_spec kb0 _ p pr Hob Hpr0 Types_Reg_a7). rewrite Hregs. compute. lia. }
-  intros r Hr. cbv beta.
-  assert (Ea7 : proc_reg_get (proc_abs pr) reg_a7 = r).
-  { unfold proc_reg_get. rewrite proc_abs_pregs. by apply list_lookup_total_correct. }
-  rewrite Ea7 in Hext'.
+  { apply (Proc_get_reg_spec kb0 _ p (repr_wf_procs_wf _ (proj1 Hinv0)) Hob Hlt Types_Reg_a7). }
+  intros r (proc & Hget & _ & Ea7). cbv beta.
+  rewrite (ptable_get_abs _ _ _ Hpr0) in Hget. injection Hget as <-.
+  change (reg_t2num (reg_abs Types_Reg_a7)) with reg_a7 in Ea7. rewrite <- Ea7 in Hext'.
+  assert (Hr : pr.(types_proc_t_regs) !! reg_a7 = Some r).
+  { rewrite Ea7. unfold proc_reg_get. rewrite proc_abs_pregs.
+    apply list_lookup_lookup_total_lt. rewrite Hregs. compute. lia. }
   apply wp_bind. eapply wp_mono.
   { apply (dispatch_refine kb0 (types_kstate_active_pid kb) p pr r Hinv0 Hob eq_refl eq_refl Hpr0 Hregs Hb Hr Hext'). }
   intros kb1 [Ha Hr1]. cbv beta.

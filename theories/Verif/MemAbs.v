@@ -53,6 +53,9 @@ Proof. destruct r; cbn; lia. Qed.
 Lemma pmpreg_t2num_num2pmpreg_t n : n < PMP_CNT -> pmpreg_t2num (num2pmpreg_t n) = n.
 Proof. intros Hn. do 8 (destruct n as [|n]; [done|]). unfold PMP_CNT in Hn. lia. Qed.
 
+Lemma num2pmpreg_t_pmpreg_t2num r : num2pmpreg_t (pmpreg_t2num r) = r.
+Proof. by destruct r. Qed.
+
 Lemma word2pmpreg_opt_slot (reg : int64) :
   w2n reg <= PMP_CNT -> word2pmpreg_opt reg = Some (pmp_slot_abs (U32.of_u64 reg)).
 Proof.
