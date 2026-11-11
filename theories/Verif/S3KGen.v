@@ -14,18 +14,16 @@ and [Platform_num_harts_unsigned]. *)
 Elpi Barocq.words "S3K_ShallowR" "Config_".
 Elpi Barocq.words "S3K_ShallowR" "Platform_".
 
-(** For every record, reading a field of an updated record, e.g.
-[types_mon_t_cfree_set_types_mon_t_owner]; for every enumeration, that
-decoding inverts encoding, e.g. [Syscall_syscall_of_Z_to_Z] and
-[Syscall_syscall_to_Z_inj]. *)
+(** For every enumeration, that decoding inverts encoding, e.g.
+[Syscall_syscall_of_Z_to_Z] and [Syscall_syscall_to_Z_inj]. *)
 Elpi Barocq.types "S3K_ShallowR".
 
-(** Smoke tests of the generated lemmas and the rewriting tactic. *)
+(** Smoke tests of the generated lemmas and of [barocq_simpl]. *)
 Goal forall (b : Types_mon_t) w,
   Int64.unsigned (types_mon_t_cfree (b <| types_mon_t_owner := w |>))
   = Int64.unsigned Config_mon_table_size ->
   Int64.unsigned (types_mon_t_cfree b) = 32%Z.
-Proof. intros b w H. barocq_simpl "Types_mon_t". barocq_simpl "words". exact H. Qed.
+Proof. intros b w H. barocq_simpl "records". barocq_simpl "words". exact H. Qed.
 
 Goal forall (k : Types_kstate) r v,
   types_kstate_procs (k <| types_kstate_errcode := v |> <| types_kstate_reload := r |>)

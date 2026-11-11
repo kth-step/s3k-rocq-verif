@@ -297,7 +297,7 @@ keeps the tree building.
    rewriting the whole context (`wp_prepare`). That is where step 5 should
    start.
 5. **Normal form on entry** (rescoped after step 4, see § Reflection after step 4;
-   in progress, see below).
+   done, see below).
    Each fact is put in normal form once, when it enters the context: the
    postconditions opened by `wp_open`, the reads of tables, the conditions of
    branches, the facts of children. Side conditions then normalize the goal only,
@@ -336,13 +336,34 @@ keeps the tree building.
    - Replace `barocq_simpl "records"` by a simplifier of projections of updates
      only (`proj (set g f r)` to `f (proj r)` or `proj r`), found by a
      traversal that does not try lemmas: this is the `Barocq.record` item of
-     step 7, moved here.
+     step 7, moved here (done).
    - Keep the abstract side small: the capability's literal is substituted
      everywhere its fields are used; reducing its projections as it is
      substituted, or keeping it as a variable with the equations of its fields,
      would shrink the goals that `kabs_eq` and `abs_decide` work on.
    - `abs_decide`: decide with a cheap solver first, the full one only if both
      directions fail with it.
+
+   Done, second part (with the priority set after the first part: readability
+   of proofs before speed; no proof script changes below):
+   - `barocq_simpl "records"` reduces projections of updated records by a
+     traversal of the term (`rec-simp` in `Gen.v`): `proj (set g f r)` to
+     `f (proj r)` if `proj` is `g`, to `proj r` otherwise, for any record,
+     with parameters or not; the result replaces the goal or hypothesis by
+     `change`. The 22 uses are unchanged. The generator `Barocq.record`, its
+     331 lemmas and the 12 hand-written lemmas on `cap_t` are removed;
+     `Barocq.types` only does enumerations. The two lemmas under "records" that
+     were not about projections (`perm_abs_of_u64`, `pmp_slot_abs_repr_0`) are
+     now under "values", applied by `cap_fields`.
+   - Measured back to back against `cde2fde` (the times of this machine drift
+     by a third between sessions, so only measures of one session compare):
+     `theories/Verif` from 623 s to 514 s (−17%); `TslRefine.v` 198 s to 155 s,
+     `MemRefine.v` 146 s to 120 s, `SyscallRefine.v` 35 s to 24 s, `S3KGen.v`
+     17 s to 4 s.
+   - Tried and reverted: `abs_decide` with arithmetic first; no measurable gain.
+   - Not done: keeping the abstract capability a variable rather than its
+     literal. It would change the shape of the goals the proofs show, for speed
+     only.
 6. **Cheap and certain reductions.** The dispatch table (item 1): generate
    `decode_of`, the arm table and the bounds. The introspection arms (item 5): one
    generic lemma over `CapRepr` with the new read specification, which also
@@ -350,9 +371,8 @@ keeps the tree building.
    checks). The kind specifications of the reads as instances of `cap_read_spec`,
    with the slot property unfolded by `wp_open`.
 7. **Generators, by measurement.** Rerun the instrumented build, then remove what
-   does not fire. Replace `Barocq.record` (331 lemmas, 79% unused) by a simplifier,
-   if it speeds up `barocq_simpl "records"`. The rest of item 5 (genericity across
-   kinds) only where proofs are still duplicated.
+   does not fire. (`Barocq.record` is replaced by a simplifier in step 5.) The rest
+   of item 5 (genericity across kinds) only where proofs are still duplicated.
 8. **Step 11 of `PLAN.md`**, discharging the axioms, and the extensions, on the
    new infrastructure. Note that the two axioms of `preservation.v` are about the
    specification alone: the refactor helps the extensions, not them.

@@ -11,25 +11,23 @@ needs about its types and constants, from the shallow embedding itself:
 
 - [Barocq.words M "prefix"]: the value of each closed word constant of module
   [M] whose name starts with [prefix];
-- [Barocq.types M]: [Barocq.record] for every record of module [M], and
-  [Barocq.enum] for every enumeration of [M] (an inductive [E] with Barocq's
-  [E_to_Z] and [E_of_Z]);
-- [Barocq.record R]: for every pair of fields [f], [g] of record [R], what [f]
-  reads after an update of [g] (RecordUpdate's [r <| g := v |>]);
+- [Barocq.types M]: [Barocq.enum] for every enumeration of [M] (an inductive
+  [E] with Barocq's [E_to_Z] and [E_of_Z]);
 - [Barocq.enum E]: that decoding inverts encoding for an enumeration [E], and
   that the encoding is injective;
 - [Barocq.rewrite "tag" L]: record an existing equation [L] (e.g. one written
   by hand, such as the projections of a type class instance).
 
 The lemmas are recorded in the data base [barocq.db], tagged; the tactic
-[barocq_simpl] rewrites with them. Tactics extend what they simplify by
+[barocq_simpl] rewrites with them. Fields of updated records
+(RecordUpdate's [r <| g := v |>]) need no lemmas: [barocq_simpl "records"]
+reduces them directly. Tactics extend what they simplify by
 recording lemmas under a tag, not by redefining a tactic, so that independent
 files compose. Generic: nothing here depends on a particular Barocq program. *)
 
 Elpi Db barocq.db lp:{{
   % A rewriting lemma and a tag saying what it is about. A lemma can have
-  % several tags: "words" for word constants, "records" and the record name
-  % for record lemmas, "enums" and the enumeration name for enumeration
+  % several tags: "words" for word constants, "enums" and the enumeration name for enumeration
   % lemmas, and whatever tag [Barocq.rewrite] was given.
   pred barocq.rewrite o:string, o:constant.
   % The constants a lemma's left-hand side mentions: the lemma can only rewrite
@@ -108,33 +106,10 @@ Elpi File barocq.gen lp:{{
     prefix? P {coq.gref->id (const C)}, word? C, !, word-value C.
   word-item _ _.
 
-  % ** Records
-
-  % [get-set Tag R PI PJ] derives [PI_set_PJ], what [PI] reads after updating [PJ].
-  pred get-set i:string, i:term, i:constant, i:constant.
-  get-set Tag R PI PJ :-
-    coq.env.typeof (const PJ) (prod _ _ (_\ TJ)),
-    FI = global (const PI), FJ = global (const PJ),
-    if (PI = PJ)
-       (Stmt = {{ forall (r : lp:R) (v : lp:TJ), lp:FI (RecordSet.set lp:FJ (fun _ => v) r) = v }})
-       (Stmt = {{ forall (r : lp:R) (v : lp:TJ), lp:FI (RecordSet.set lp:FJ (fun _ => v) r) = lp:FI r }}),
-    coq.elaborate-skeleton Stmt _ Stmt1 ok,
-    coq.elaborate-skeleton {{ fun _ _ => eq_refl }} Stmt1 Bo ok,
-    Name is {coq.gref->id (const PI)} ^ "_set_" ^ {coq.gref->id (const PJ)},
-    coq.env.add-const Name Bo Stmt1 @opaque! L,
-    register [Tag, "records"] L [const PI, const PJ].
-
   pred somes i:list (option constant), o:list constant.
   somes [] [].
   somes [some C|Cs] [C|Ds] :- !, somes Cs Ds.
   somes [_|Cs] Ds :- somes Cs Ds.
-
-  pred record-lemmas i:inductive.
-  record-lemmas I :-
-    RName = {coq.gref->id (indt I)},
-    coq.env.projections I Ps, somes Ps Fs,
-    R = global (indt I),
-    std.forall Fs (fi\ std.forall Fs (fj\ get-set RName R fi fj)).
 
   % ** Enumerations
 
@@ -164,7 +139,6 @@ Elpi File barocq.gen lp:{{
 
   % Derive the lemmas of a module item if it is a record or an enumeration.
   pred type-item i:list module-item, i:module-item.
-  type-item _ (gref (indt I)) :- coq.env.record? I _, !, record-lemmas I.
   type-item Items (gref (indt I)) :-
     EName = {coq.gref->id (indt I)},
     item-named Items {calc (EName ^ "_to_Z")} ToZ,
@@ -183,15 +157,6 @@ Elpi Accumulate lp:{{
     coq.locate-module M MP,
     coq.env.module MP Items,
     std.forall Items (word-item P).
-}}.
-
-(** ** Records *)
-
-Elpi Command Barocq.record.
-Elpi Accumulate Db barocq.db.
-Elpi Accumulate File barocq.gen.
-Elpi Accumulate lp:{{
-  main [str RName] :- coq.locate RName (indt I), record-lemmas I.
 }}.
 
 (** ** Enumerations *)
@@ -369,6 +334,8 @@ Ltac wp_hook ::= wp_db.
 Ltac barocq_rw H := rewrite ?H in *.
 Ltac barocq_rw_goal H := rewrite ?H.
 Ltac barocq_rw_in L H := rewrite ?L in H.
+Ltac barocq_change_goal T := change T.
+Ltac barocq_change_hyp H T := change T in H.
 (* For lemmas with hypotheses that determine variables of the right-hand
    side (e.g. a lookup), found in the context or proved as side conditions. *)
 Ltac barocq_erw_goal H := try (erewrite H by first [eassumption | wp_side]).
@@ -448,6 +415,71 @@ Elpi Accumulate lp:{{
   hyp-types [decl _ _ T|Ds] [T|Ts] :- !, hyp-types Ds Ts.
   hyp-types [def _ _ T _|Ds] [T|Ts] :- !, hyp-types Ds Ts.
   hyp-types [_|Ds] Ts :- hyp-types Ds Ts.
+
+  % The tag "records": projections of updated records, [proj (set g f r)],
+  % reduced to [f (proj r)] if [proj] is [g], to [proj r] otherwise. By a
+  % traversal of the term, without lemmas: trying lemmas on large terms is
+  % slow.
+  pred set-app i:term, o:term, o:term, o:term.
+  set-app (app [global (const S), _, _, Proj, _, F, R]) Proj F R :-
+    coq.locate "RecordSet.set" (const S).
+
+  pred proj-head i:term, o:constant, o:list term, o:term.
+  proj-head (app [global (const P) | Args]) P Ps X :-
+    coq.env.projection? P N, std.length Args K, K is N + 1, !,
+    std.split-at N Args Ps [X].
+
+  pred same-proj i:constant, i:list term, i:term.
+  same-proj P [] (global (const P)) :- !.
+  same-proj P Ps (app [global (const P) | Ps]).
+
+  pred beta i:term, i:term, o:term.
+  beta (fun _ _ B) X (B X) :- !.
+  beta F X (app [F, X]).
+
+  % [rec-step T T']: one reduction at the root of [T].
+  pred rec-step i:term, o:term.
+  rec-step T T' :-
+    proj-head T P Ps X, set-app X G F R,
+    std.append Ps [R] Args, coq.mk-app (global (const P)) Args PR,
+    if (same-proj P Ps G) (beta F PR T') (T' = PR).
+
+  % [rec-simp T T']: everywhere in [T], bottom-up.
+  pred rec-simp i:term, o:term.
+  rec-simp (app L) T' :- !, std.map L rec-simp L', rec-root (app L') T'.
+  rec-simp (fun N Ty F) (fun N Ty' F') :- !, rec-simp Ty Ty', pi x\ rec-simp (F x) (F' x).
+  rec-simp (prod N Ty F) (prod N Ty' F') :- !, rec-simp Ty Ty', pi x\ rec-simp (F x) (F' x).
+  rec-simp (let N Ty B F) (let N Ty' B' F') :- !,
+    rec-simp Ty Ty', rec-simp B B', pi x\ rec-simp (F x) (F' x).
+  rec-simp (match T R Bs) (match T' R' Bs') :- !,
+    rec-simp T T', rec-simp R R', std.map Bs rec-simp Bs'.
+  rec-simp T T.
+
+  pred rec-root i:term, o:term.
+  rec-root T T'' :- rec-step T T', !, rec-simp T' T''.
+  rec-root T T.
+
+  % The first hypothesis that simplifies, and its simplified type.
+  pred rec-hyp i:list prop, o:term, o:term.
+  rec-hyp [decl X _ Ty | _] X Ty' :- rec-simp Ty Ty', not (Ty' = Ty), !.
+  rec-hyp [_ | Ds] X Ty' :- rec-hyp Ds X Ty'.
+
+  solve (goal _ _ Ty _ [str "records", str "goal"] as G) GL :- !,
+    rec-simp Ty Ty',
+    if (Ty' = Ty) (GL = [seal G])
+       (coq.ltac.open (g\ gl\ coq.ltac.call "barocq_change_goal" [trm Ty'] g gl ok) (seal G) GL).
+  solve (goal _ _ _ _ [str "records", str "hyp", trm H] as G) GL :- !,
+    coq.typecheck H HTy ok, rec-simp HTy HTy',
+    if (HTy' = HTy) (GL = [seal G])
+       (coq.ltac.open (g\ gl\ coq.ltac.call "barocq_change_hyp" [trm H, trm HTy'] g gl ok) (seal G) GL).
+  % Everywhere: the goal, or else one hypothesis; [barocq_simpl] repeats.
+  solve (goal Ctx _ Ty _ [str "records"] as G) GL :- !,
+    rec-simp Ty Ty',
+    if (not (Ty' = Ty))
+       (coq.ltac.open (g\ gl\ coq.ltac.call "barocq_change_goal" [trm Ty'] g gl ok) (seal G) GL)
+       (if (rec-hyp Ctx X HTy')
+           (coq.ltac.open (g\ gl\ coq.ltac.call "barocq_change_hyp" [trm X, trm HTy'] g gl ok) (seal G) GL)
+           (GL = [seal G])).
 
   solve (goal _ _ Ty _ [str Tag, str "goal"] as G) GL :- !,
     relevant Tag [Ty] Cs, rewrite-all "barocq_rw_goal" Cs (seal G) GL.

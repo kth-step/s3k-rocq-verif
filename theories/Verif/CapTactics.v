@@ -23,10 +23,10 @@ Ltac cap_repr_simpl_goal :=
 
 (** ...and simplify fields of updated records with the generated lemmas,
 leaving all other terms (in particular record updates) untouched. *)
-Ltac cap_fields := cap_repr_simpl; barocq_simpl "records".
+Ltac cap_fields := cap_repr_simpl; barocq_simpl "records"; barocq_simpl "values".
 
 (** The same in the goal only, for side conditions. *)
-Ltac cap_fields_goal := cap_repr_simpl_goal; barocq_simpl "records" goal.
+Ltac cap_fields_goal := cap_repr_simpl_goal; barocq_simpl "records" goal; barocq_simpl "values" goal.
 
 (** ** Abstract side
 
