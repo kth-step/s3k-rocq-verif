@@ -77,6 +77,44 @@ so `ks_finish` stays for those fields, on much shorter terms. `exec_*` are neste
 `match`es and `decide`s rather than binds, which `rel` must match; this is the main
 technical risk.
 
+### Adjustments after step 2
+
+What step 2 showed, and what changes in the steps below because of it.
+
+- **Composition works.** The monitor, time slice and memory operations went
+  through on the new specifications unchanged: the database applied them, and
+  `abs_step` used their results. These proofs were already short, so there is
+  little left to gain in them.
+- **The proofs written by hand did not get shorter** (the step is +458/−449
+  lines). What keeps them long is their content: that the caller is not the
+  process yielded to, the guarded wrap-around of `mem_pmp_set`, the release
+  commuting with the register writes of the epilogue. No stepping tactic removes
+  that. The reduction to expect is in `SyscallRefine.v` (the result registers),
+  `TopRefine.v` (epilogue, dispatch) and the revoke scaffolding: perhaps 20–30% of
+  `theories/Verif`, not a rewrite of every proof into a few lines.
+- **The difficulty is fact management**, three times in one step:
+  - `repr_wf` was the wrong unit: the helpers need only `procs_wf`, and a helper
+    returning `repr_wf kb'` (as the spike did) fails for revoke, whose
+    intermediate states are not known to satisfy it.
+  - Rewriting every established equation into the goal depends on the order:
+    `id_abs` facts rewrote the terms that other results were stated with.
+  - The normal form of the abstract side was not fixed: the spike works on
+    `kptable (kabs kb)`, the specifications on `array_abs proc_abs _`.
+- **Hypothesis names are fragile.** The scripts finishing by hand broke on
+  `Hpost3` against `Hpost5`, since the names depend on the order of the conjuncts
+  of postconditions, which step 2 made richer. They fell back on `match goal`.
+
+Changes to the steps:
+
+1. A new step **2b** before the capability reads: fix the normal form of the
+   abstract side, one tactic stack instead of two, and finishing by shape rather
+   than by name.
+2. Step 3 generalizes the lesson of `procs_wf`: one invariant per component,
+   each returned by the helper that reads or writes it, and `repr_wf` assembled at
+   the end only. This is the concrete form of D3, and what the slowdown measured
+   in part 2 of the spike calls for.
+3. A decision point after step 4, before steps 5–7.
+
 ### Steps
 
 The statements of `refines`, `sys_refines`, `syscall_refine`, `sched_refine` and
@@ -129,10 +167,31 @@ keeps the tree building.
      (step 3) and `Mem_clear_slot_rel`, which states the database specification
      on the abstract capability, as `rel_run` reaches it.
    - Clean root build, `-j8`: 4m50s, against 4m54s before the step (one run each).
-3. **Capability reads returning their facts** (D3), generic over `CapRepr`.
+2b. **Conventions and one tactic stack.**
+   - *Normal form.* The abstract side is in the form `barocq_simpl "abs"`
+     produces: fields of `kabs kb` pushed to the concrete fields
+     (`array_abs proc_abs kb.(types_kstate_procs)`, `mon_table_abs _`, ...).
+     Specifications are stated in it, and the sync normalizes the goal into it.
+   - *One stack.* `rel_sync` and `abs_sync` become one tactic, and stepping with
+     the sync after each step is an option of `wp_run` (a hook in `WpTactics`),
+     not a separate `rel_run`. The specifications of `RelSpike.v` go to the
+     database.
+   - *By shape.* Finishing tactics and hand proofs find facts by their shape
+     (`proc_known` is the first), not by the names `wp_open` gives them.
+3. **Capability reads returning their facts** (D3), generic over `CapRepr`, and
+   **one invariant per component.** Each capability table, the process table
+   (`procs_wf`) and the schedule have their own invariant. A helper takes the
+   invariants of the components it reads and returns those of the components it
+   writes; `repr_wf` is assembled in the final state only. `kinv_facts`,
+   `cap_slot_facts`, `*_slot_facts` and `mon_target_facts` go, or shrink to
+   posting the initial invariants.
 4. **Migrate the operations.** Monitor, time slice, memory, then the syscall arms
    and `TopRefine.v`, one commit per group. `kset_reg` and the `ret{2,3,4}` families
    are replaced here.
+
+   **Decision point.** Measure lines and build time as in § Measures. If
+   `SyscallRefine.v` and `TopRefine.v` have not shrunk noticeably, stop the
+   migration and do items 1, 3 and 7 only (§ Measures, Cost).
 5. **Arithmetic normal form.** After 3, on purpose: its stated risk is that eager
    rewriting changes the hypothesis shapes that the fact-posting tactics and the
    database match, and those tactics will be gone. `arith-normal-form` needs
