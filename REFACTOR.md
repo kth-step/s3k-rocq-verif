@@ -296,17 +296,62 @@ keeps the tree building.
    condition solver: about 0.4 s per call in the contexts of revoke, most of it
    rewriting the whole context (`wp_prepare`). That is where step 5 should
    start.
-5. **Arithmetic normal form.** After 3, on purpose: its stated risk is that eager
-   rewriting changes the hypothesis shapes that the fact-posting tactics and the
-   database match, and those tactics will be gone. `arith-normal-form` needs
-   rebasing, or redoing from its plan.
-6. **Generators, by measurement.** Rerun the instrumented build, then remove what
-   does not fire. Decide `Barocq.record` then: most of its use comes from the update
-   chains that step 4 removes. Add the generators that item 1 calls for.
-7. **Genericity across kinds** (item 5), which is easier to see once the proofs are
-   short.
+5. **Normal form on entry** (rescoped after step 4, see § Reflection after step 4).
+   Each fact is put in normal form once, when it enters the context: the
+   postconditions opened by `wp_open`, the reads of tables, the conditions of
+   branches, the facts of children. Side conditions then normalize the goal only,
+   not the whole context on every call. Measured on `TslRefine.v` and
+   `MemRefine.v` first. This subsumes the arithmetic normal form of
+   `arith-normal-form`, whose stated risk (changing the shapes that fact-posting
+   tactics match) is gone with those tactics.
+6. **Cheap and certain reductions.** The dispatch table (item 1): generate
+   `decode_of`, the arm table and the bounds. The introspection arms (item 5): one
+   generic lemma over `CapRepr` with the new read specification, which also
+   retires the old form of the capability reads (`Mon_get_pid`, the introspection
+   checks). The kind specifications of the reads as instances of `cap_read_spec`,
+   with the slot property unfolded by `wp_open`.
+7. **Generators, by measurement.** Rerun the instrumented build, then remove what
+   does not fire. Replace `Barocq.record` (331 lemmas, 79% unused) by a simplifier,
+   if it speeds up `barocq_simpl "records"`. The rest of item 5 (genericity across
+   kinds) only where proofs are still duplicated.
 8. **Step 11 of `PLAN.md`**, discharging the axioms, and the extensions, on the
-   new infrastructure.
+   new infrastructure. Note that the two axioms of `preservation.v` are about the
+   specification alone: the refactor helps the extensions, not them.
+
+### Reflection after step 4
+
+**The bottleneck was making two representations meet syntactically, not the
+proofs.** Most of the effort of steps 2–4 went into rewrites that did not fire:
+the abstract side as `kptable (kabs kb)` or as `array_abs proc_abs _`; `cr_free v`
+against `types_mon_t_cfree v`; `mpid (cdata {| ... |})` left unreduced;
+`reg_t2num (reg_abs Types_Reg_a1)`, `reg_a1` and `13` for one register;
+`err_success 0` against `Error_success`; fields of updated records left in
+hypotheses; `id_abs` facts rewritten too early; postconditions named by
+position; two results of the same read not merged. The automation rewrites, and
+rewriting is all or nothing on syntax: whether a proof goes through depends on
+every fact having reached the same normal form, in the right order. There are
+pieces of a normalizer (`barocq_simpl "abs"`/`"records"`, `cap_repr_simpl`,
+`abs_fields`, `idx_norm`, lists of `cbn`), but nothing ensures that a fact is
+normal when it enters the context, so each tactic normalizes again, and where
+one does not, a proof breaks.
+
+**The cost of side conditions has the same cause.** A call of `wp_side` costs
+about 0.4 s in the contexts of revoke, mostly `wp_prepare` rewriting the whole
+context again. Facts are normalized again and again because they were never
+normalized once. This is why `TslRefine.v` takes about 115 s, and why the build
+time did not change although the proofs are much shorter.
+
+**What the refactor bought.** Facts returned by specifications instead of posted
+by hooks: all operations but revoke run with one `wp_run`, and revoke went from
+about 60 lines to about 5 per kind. The total did not change: the proofs lost 26%
+of their lines, specifications and tactics gained them back. That is a gain only
+if new work reuses them: the extensions will; the axioms of step 8 will not.
+
+**What is not worth reducing further.** The operation proofs are at their floor.
+The arguments by hand are the content (the caller is not the process yielded
+to, the guarded wrap-around of PMP set and derive, the child within its parent).
+The last 20 lines of the epilogue compare orders of register writes; a tactic
+pays only with a second use.
 
 ### Spike result (step 0)
 
@@ -418,7 +463,7 @@ for these six, and "not slower" holds only after the changes above.
 | 4. Uniform operation proof | replaced by `rel_run` |
 | 5. Generic operations | step 7 |
 | 6. `wp_run` control | expected to disappear; recheck after step 4 |
-| 7. Arithmetic | step 5 |
+| 7. Arithmetic | step 5 (normal form on entry) |
 | 8. Frame lemmas of `repr_wf` | recheck after step 2 |
 | 9. Further proof work | step 8 |
 
