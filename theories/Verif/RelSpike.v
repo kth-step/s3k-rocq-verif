@@ -18,23 +18,9 @@ among its arguments; the abstract side is rewritten after every step
 
 (** ** Helpers: one specification each *)
 
-(** Authorization returns everything known about the capability (D3). For
-monitors, this is now [Mon_valid_access_spec] in the database (REFACTOR.md,
-step 3). *)
-Lemma Mem_valid_access_rel kb ob o i :
-  kinv kb -> pid_abs ob = Some o ->
-  wp (Mem_valid_access kb ob i) (fun b =>
-    if b then
-      exists v c, kb.(types_kstate_mem_table) !! w2n i = Some v /\ mem_abs v = Some c /\
-                  cap_owner_get (mem_table_abs kb.(types_kstate_mem_table)) o (w2n i) = Some c /\
-                  pid_abs ob = c.(cowner)
-    else cap_owner_get (mem_table_abs kb.(types_kstate_mem_table)) o (w2n i) = None).
-Proof.
-  intros Hinv Hob.
-  eapply wp_mono; [apply (Mem_valid_access_spec _ _ _ i (kinv_mem_wf _ Hinv) Hob)|].
-  intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
-  exists v, c. split_and!; try done. rewrite Hob. symmetry. exact (cap_owner_get_owner _ _ _ _ Ho).
-Qed.
+(** Authorization returns everything known about the capability (D3): these
+are now [Mon_valid_access_spec] and [Mem_valid_access_spec] in the database
+(REFACTOR.md, step 3). *)
 
 (** The helpers of [Proc] now have specifications of this form in the
 database ([ProcSpec], REFACTOR.md step 2). [Mem_clear_slot] has one too
@@ -61,7 +47,6 @@ database does, the specification is chosen by the head constant of the
 computation: trying each with [eapply] unfolds definitions before failing. *)
 Ltac rel_spec :=
   lazymatch goal with
-  | |- wp (Mem_valid_access _ _ _) _ => wp_use_spec Mem_valid_access_rel
   | |- wp (Mem_clear_slot _ _ _) _ => wp_use_spec Mem_clear_slot_rel
   end.
 
@@ -75,7 +60,8 @@ Ltac rel_intro Hinv :=
   pose proof (proj1 Hinv) as ?Hrepr;
   pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as ?Hprocs;
   pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots;
-  pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv.
+  pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv;
+  pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv.
 
 (** ** Proofs *)
 

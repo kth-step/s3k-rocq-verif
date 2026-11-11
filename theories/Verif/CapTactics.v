@@ -104,6 +104,14 @@ overflow. [cap_bounds] records these bounds for every slot looked up in a
 table with an invariant in the context, and the size of the table. It is part
 of [wp_side_hook] (below), so that every side condition knows them. *)
 Ltac cap_bounds :=
+  (* the invariant of a table, from the invariant of the table with its slots *)
+  repeat match goal with
+  | Hi : ctable_inv ?sz _ ?t |- _ =>
+    lazymatch goal with
+    | _ : cap_wf sz t |- _ => fail
+    | _ => pose proof (ctable_inv_wf _ _ _ Hi)
+    end
+  end;
   repeat match goal with
   | Hwf : cap_wf ?sz ?t, Hv : ?t !! ?i = Some ?v |- _ =>
     lazymatch goal with

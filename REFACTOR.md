@@ -202,12 +202,48 @@ keeps the tree building.
      the database: two specifications for one constant would need an order in
      the database, and step 3 replaces the old ones instead.
 3. **Capability reads returning their facts** (D3), generic over `CapRepr`, and
-   **one invariant per component.** Each capability table, the process table
+   **one invariant per component** (done, see below). Each capability table, the process table
    (`procs_wf`) and the schedule have their own invariant. A helper takes the
    invariants of the components it reads and returns those of the components it
    writes; `repr_wf` is assembled in the final state only. `kinv_facts`,
    `cap_slot_facts`, `*_slot_facts` and `mon_target_facts` go, or shrink to
    posting the initial invariants.
+
+   Done:
+   - `ctable_inv sz P t` (`CapAbs.v`) is the invariant of one table: `cap_wf`,
+     `cap_repr_wf`, and a property `P` of each non-empty slot, specific to the
+     kind: `mon_slot_wf` (the process controlled exists), `tsl_slot_wf` (hart and
+     slots in range), `mem_slot_wf` (`mem_cap_repr_wf`, and the owner of a slot
+     with a PMP entry exists). `kinv_{mon,tsl,mem}_inv` derive them from `kinv`.
+   - `cap_read_spec` (`CapSpec.v`) returns, when access is granted, the slot,
+     its abstraction as the record of its fields (what `cap_slot_facts`
+     substituted), its owner, its bounds and `P`. `{Mon,Tsl,Mem}_valid_access_spec`
+     restate it with the concrete fields and `P` spelled out, so that `wp_open`
+     splits it (`*_cap_of v` is the record, as a notation). These are the
+     database entries. The old form stays as `cap_valid_access_spec`, for
+     `Mon_get_pid` and the introspection checks.
+   - `kinv_facts` only posts `repr_wf` and `procs_wf`; each kind's tactic posts
+     its table invariant. `cap_bounds` takes `cap_wf` from a table invariant
+     when a side condition needs it.
+   - Gone: `mon_target_facts` (and the process record in `mon_target`),
+     `mem_run`, `tsl_run`, and the staged `all: cap_slot_facts ...; tsl_slot_facts
+     ...` of the time slice operations. All operations except revoke now run with
+     one `wp_run`. `syscall_mon_reg_get_refine` and `syscall_mon_yield_refine` no
+     longer need `mon_target`.
+   - `abs_rw` merges two results of the same read (`a = Some x`, `a = Some y`),
+     `abs_step` rewrites again after reducing the fields of capabilities, and
+     `abs_ids` rewrites identifiers for final comparisons. The spike's capability
+     reads are gone; `RelSpike.v` uses the database.
+   - Left: the revoke proofs post the facts of the child they read
+     (`tsl_slot_facts`, `cap_wf_child`) by hand, and `mem_derivable` and
+     `repr_mem_slot` still use `mem_cap_facts`: step 4, with revoke. The database
+     entry for `Mem_clear_slot` still takes `mem_slots_wf`, which `mem_slot_wf`
+     contains for non-empty slots.
+   - Measures, against the state before step 2: the five `*Refine.v` files went
+     from 1,749 to 1,726 lines; the `*Spec.v` files of capabilities grew by 132
+     lines, the facts the reads return. Clean root build: 3m10s (user time 6m44s,
+     against 7m24s before this step; one run each, on a machine whose times
+     varied by a minute between runs).
 4. **Migrate the operations.** Monitor, time slice, memory, then the syscall arms
    and `TopRefine.v`, one commit per group. `kset_reg` and the `ret{2,3,4}` families
    are replaced here.

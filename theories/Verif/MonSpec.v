@@ -30,6 +30,12 @@ Proof.
     rewrite cap_abs_nonempty by done. by apply elem_of_singleton.
 Qed.
 
+(** The abstract capability of a non-empty slot [v], given by its fields. A
+notation, so that tactics see the record. *)
+Notation mon_cap_of v := {| cowner := pid_abs v.(types_mon_t_owner); cfree := w2n v.(types_mon_t_cfree);
+                                csize := w2n v.(types_mon_t_csize);
+                                cdata := {| mpid := w2n v.(types_mon_t_pid) - 1 |} |} (only parsing).
+
 (** ** The invariant of the monitor table
 
 A non-empty monitor capability controls a process: its identifier (one-based)
@@ -56,13 +62,9 @@ Lemma Mon_valid_access_spec ks ob o i :
   wp (Mon_valid_access ks ob i) (fun b =>
     if b then
       exists v, ks.(types_kstate_mon_table) !! w2n i = Some v /\
-        mon_abs v = Some {| cowner := pid_abs v.(types_mon_t_owner); cfree := w2n v.(types_mon_t_cfree);
-                            csize := w2n v.(types_mon_t_csize);
-                            cdata := {| mpid := w2n v.(types_mon_t_pid) - 1 |} |} /\
+        mon_abs v = Some (mon_cap_of v) /\
         cap_owner_get (mon_table_abs ks.(types_kstate_mon_table)) o (w2n i) =
-          Some {| cowner := pid_abs v.(types_mon_t_owner); cfree := w2n v.(types_mon_t_cfree);
-                  csize := w2n v.(types_mon_t_csize);
-                  cdata := {| mpid := w2n v.(types_mon_t_pid) - 1 |} |} /\
+          Some (mon_cap_of v) /\
         pid_abs v.(types_mon_t_owner) = Some o /\
         v.(types_mon_t_cfree) <> Int64.zero /\
         w2n i + w2n v.(types_mon_t_csize) <= length ks.(types_kstate_mon_table) /\

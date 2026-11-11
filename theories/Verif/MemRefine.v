@@ -18,14 +18,8 @@ the PMP entry of a capability ([Mem_clear_slot]) needs its owner to be a
 process with all its PMP entries ([mem_slots_wf], from the invariant). *)
 
 Ltac mem_facts Hinv :=
-  kinv_facts Hinv; pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots.
-
-(** Run the concrete code; when a call to [Mem_clear_slot] stops it, record
-the facts about the capabilities looked up so far (in particular, that an
-authorized one is owned by the caller), and continue. *)
-Ltac mem_run Hwf :=
-  wp_run; repeat (cap_slot_facts Hwf; abs_owner; cap_repr_simpl; progress wp_run);
-  cap_slot_facts Hwf; abs_owner; cap_repr_simpl.
+  kinv_facts Hinv; pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots;
+  pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv.
 
 (** The check of derive, as the condition of the specification
 ([Mem_derivable_abs]), from the invariant of the parent. *)
@@ -57,7 +51,7 @@ Theorem mem_delete_refine kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold refines, Mem_delete, exec_mem_delete.
-  mem_run Hmem_wf. all: mem_step; ks_finish.
+  wp_run. all: mem_step; ks_finish.
 Qed.
 
 Theorem mem_transfer_refine kb oa ob ia ib ta tb :
@@ -69,7 +63,7 @@ Theorem mem_transfer_refine kb oa ob ia ib ta tb :
 Proof.
   intros Hinv Hob <- Htb. mem_facts Hinv.
   unfold refines, Mem_transfer, exec_mem_transfer.
-  mem_run Hmem_wf. all: mem_step; ks_finish.
+  wp_run. all: mem_step; ks_finish.
 Qed.
 
 (** ** Derive
@@ -90,7 +84,7 @@ Theorem mem_derive_refine kb oa ob ia ib csa csb ba bb sa sb pa pb :
 Proof.
   intros Hinv Hob <- <- <- <- Hp <-. mem_facts Hinv.
   unfold refines, Mem_derive, exec_mem_derive.
-  mem_run Hmem_wf. all: mem_derivable. all: mem_run Hmem_wf.
+  wp_run. all: mem_derivable. all: wp_run.
   all: mem_step.
   (* the child is carved from the end of the parent's free extent *)
   all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
@@ -141,8 +135,8 @@ Proof.
   wp_run. all: idx_norm.
   (* if there is a child to revoke, the most recent one [j = i + cfree] is not
      empty, and the children of [v] fit in its extent *)
-  all: try (pose proof (cap_wf_child_nonempty _ _ Hmem_wf _ _ _ Hv Hne ltac:(wp_side) Hv0) as Hne0;
-            pose proof (cap_wf_child _ _ Hmem_wf _ _ _ Hv Hne ltac:(wp_side) Hv0 Hne0)).
+  all: try (pose proof (cap_wf_child_nonempty _ _ (ctable_inv_wf _ _ _ Hmem_inv) _ _ _ Hv Hne ltac:(wp_side) Hv0) as Hne0;
+            pose proof (cap_wf_child _ _ (ctable_inv_wf _ _ _ Hmem_inv) _ _ _ Hv Hne ltac:(wp_side) Hv0 Hne0)).
   all: wp_run.
   all: mem_step.
   all: try (rewrite (@cap_abs_nonempty _ _ mem_repr v0 Hne0); mem_step).
@@ -157,7 +151,7 @@ Theorem mem_revoke_refine kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold refines, Mem_revoke. rewrite exec_mem_revoke_split.
-  wp_apply (Mem_valid_access_spec _ _ _ ib Hmem_wf Hob); abs_sync.
+  wp_apply (Mem_valid_access_spec _ _ _ ib Hmem_inv Hob); abs_sync.
   - (* authorized: continue with the callee's specification *)
     eapply Mem_revoke_once_spec; eassumption.
   - (* not authorized *)
@@ -179,13 +173,13 @@ Theorem mem_pmp_set_refine kb oa ob ia ib reg raw :
 Proof.
   intros Hinv Hob <- Hreg. mem_facts Hinv.
   unfold refines, Mem_pmp_set, exec_mem_pmp_set.
-  wp_apply (Mem_valid_access_spec _ _ _ ib Hmem_wf Hob); abs_sync.
+  wp_apply (Mem_valid_access_spec _ _ _ ib Hmem_inv Hob); abs_sync.
   2: { wp_run. ks_finish. }
   cbn [negb]. destruct (Int64.eq reg (Int64.repr 0)) eqn:Hr0.
   - (* [reg = 0]: clear the slot, as delete does *)
     apply Int64.same_if_eq in Hr0. subst reg.
     change (pmp_slot_abs (U32.of_u64 (Int64.repr 0))) with (@None pmpreg_t). cbv iota.
-    mem_run Hmem_wf. mem_step; ks_finish.
+    wp_run. mem_step; ks_finish.
   - (* [reg > 0]: set the PMP entry [reg - 1] of the caller *)
     assert (Hr : 0 < w2n reg).
     { destruct (decide (w2n reg = 0)) as [E|]; [|lia]. exfalso.
@@ -196,13 +190,12 @@ Proof.
     { rewrite w2n_sub, w2n_repr_1; [done|]. unfold w2n in Hr.
       rewrite Int64.unsigned_repr by rep_lia. lia. }
     rewrite pmp_slot_abs_of_u64 by lia. cbv iota.
-    destruct (kinv_mem_owner_proc _ _ _ _ Hinv Hpost) as (pr & Hpr & Hlen).
-    destruct (cap_abs_Some _ _ Hpost1) as [Hne Hceq]. subst x0. cap_repr_simpl.
+    match goal with H : cap_owner_get _ _ _ = Some _ |- _ =>
+      destruct (kinv_mem_owner_proc _ _ _ _ Hinv H) as (pr & Hpr & Hlen) end.
     cbn [cdata mslot mbase msize mperm cowner].
-    destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ Hrepr) Hpost0) as (Hlim & Hslot & Hrwx).
     wp_step. wp_step.
     (* the capability has no PMP entry yet *)
-    rewrite (pmp_slot_abs_cmpu _ Hslot).
+    rewrite (pmp_slot_abs_cmpu _ ltac:(eassumption)).
     destruct (pmp_slot_abs (types_mem_t_slot x)) as [s|] eqn:Hs; cbn [is_Some bool_decide].
     { rewrite bool_decide_eq_true_2 by (eexists; done). wp_run. ks_finish. }
     rewrite bool_decide_eq_false_2 by (intros [? ?]; done).
@@ -219,7 +212,8 @@ Proof.
     (* the configuration fits in the capability *)
     wp_step. wp_step. wp_step.
     all: rewrite pmp_decode_unpack; cbv iota beta;
-      rewrite (Mem_valid_pmpconf_abs _ _ Hlim Hrwx) in Hcond; cbv zeta in Hcond.
+      rewrite (Mem_valid_pmpconf_abs _ _ ltac:(eassumption) ltac:(eassumption)) in Hcond;
+      cbv zeta in Hcond.
     { apply negb_true_iff, bool_decide_eq_false_1 in Hcond. rewrite decide_False by done.
       wp_run. ks_finish. }
     apply negb_false_iff, bool_decide_eq_true_1 in Hcond. rewrite decide_True by done.
@@ -231,7 +225,7 @@ Proof.
     wp_run. mem_step.
     (* the slot of the capability, on the abstraction *)
     rewrite cap_table_abs_insert,
-      (@cap_abs_nonempty _ _ mem_repr (x <| types_mem_t_slot := U32.of_u64 reg |>)) by exact Hne.
+      (@cap_abs_nonempty _ _ mem_repr (x <| types_mem_t_slot := U32.of_u64 reg |>)) by assumption.
     cap_fields_goal. rewrite pmp_slot_abs_of_u64 by lia.
     split; [apply some_pair_eq; [kabs_eq | err_eq] |].
     split; [|ctl_finish].

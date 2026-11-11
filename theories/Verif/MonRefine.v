@@ -55,7 +55,7 @@ Theorem mon_derive_refine kb oa ob ia ib csa csb :
 Proof.
   intros Hinv Hob <- <-. mon_facts Hinv.
   unfold refines, Mon_derive, exec_mon_derive.
-  wp_run; cap_slot_facts Hmon_wf; cap_fields; abs_step.
+  wp_run; cap_fields; abs_step.
   (* the child is carved from the end of the parent's free extent *)
   all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
 Qed.
@@ -118,7 +118,7 @@ Proof.
   unfold refines, Mon_revoke. rewrite exec_mon_revoke_split.
   wp_apply (Mon_valid_access_spec _ _ _ ib Hmon_inv Hob); abs_sync.
   - (* authorized: continue with the callee's specification *)
-    eapply Mon_revoke_once_spec; eassumption.
+    eapply (Mon_revoke_once_spec _ _ _ _ (ctable_inv_wf _ _ _ Hmon_inv)); eassumption.
   - (* not authorized *)
     wp_run. ks_finish.
 Qed.

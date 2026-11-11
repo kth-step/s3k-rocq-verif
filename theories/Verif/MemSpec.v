@@ -14,17 +14,6 @@ Local Open Scope nat_scope.
 
 (** * Specifications of the memory helpers *)
 
-Lemma Mem_valid_access_spec ks ob o i :
-  mem_wf ks.(types_kstate_mem_table) ->
-  pid_abs ob = Some o ->
-  wp (Mem_valid_access ks ob i) (fun b =>
-    let t := ks.(types_kstate_mem_table) in
-    if b then
-      exists v c, t !! w2n i = Some v /\ mem_abs v = Some c /\
-                  cap_owner_get (mem_table_abs t) o (w2n i) = Some c
-    else cap_owner_get (mem_table_abs t) o (w2n i) = None).
-Proof. unfold Mem_valid_access. apply (@cap_valid_access_spec _ _ mem_repr). Qed.
-
 Lemma kstate_set_procs_eta kb : kb <| types_kstate_procs := kb.(types_kstate_procs) |> = kb.
 Proof. by destruct kb. Qed.
 
@@ -94,6 +83,65 @@ Proof.
   cbn [kabs kernel.kptable] in Hconf. unfold ptable_pmp_get, ptable_get in Hconf.
   destruct (array_abs proc_abs (types_kstate_procs kb) !! p) eqn:Hq; [|done].
   apply lookup_lt_Some in Hq. rewrite array_abs_length, (repr_wf_nprocs _ Hrepr) in Hq. exact Hq.
+Qed.
+
+(** The abstract capability of a non-empty slot [v], given by its fields. A
+notation, so that tactics see the record. *)
+Notation mem_cap_of v := {| cowner := pid_abs v.(types_mem_t_owner); cfree := w2n v.(types_mem_t_cfree);
+                                csize := w2n v.(types_mem_t_csize);
+                                cdata := {| mbase := w2n v.(types_mem_t_base); msize := w2n v.(types_mem_t_size);
+                                            mslot := pmp_slot_abs v.(types_mem_t_slot);
+                                            mperm := perm_abs v.(types_mem_t_rwx) |} |} (only parsing).
+
+(** ** The invariant of the memory table
+
+A memory capability is within the address space, its slot is a PMP entry or
+none, its permissions are three bits, and if it is owned and has an entry, its
+owner is a process. *)
+Definition mem_slot_wf (b : Types_mem_t) : Prop :=
+  w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT /\
+  Z.to_nat (Int.unsigned b.(types_mem_t_slot)) <= PMP_CNT /\
+  Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx) /\
+  (forall p r, pid_abs b.(types_mem_t_owner) = Some p -> pmp_slot_abs b.(types_mem_t_slot) = Some r ->
+     p < PROC_CNT).
+
+Notation mem_inv := (@ctable_inv Types_mem_t mem_t mem_repr Config_mem_table_size mem_slot_wf).
+
+Lemma kinv_mem_inv kb : kinv kb -> mem_inv kb.(types_kstate_mem_table).
+Proof.
+  intros Hinv. split; [exact (kinv_mem_wf _ Hinv) | exact (repr_wf_mem _ (proj1 Hinv)) |].
+  intros i b Hb _.
+  destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ (proj1 Hinv)) Hb) as (H1 & H2 & H3).
+  split_and!; [done | done | done |]. exact (proj2 (kinv_mem_slots_wf _ Hinv i b Hb)).
+Qed.
+
+(** [Mem_valid_access] decides abstract authorization. When it succeeds, it
+returns what is known of the slot: its abstraction, its owner, its bounds, and
+the facts of [mem_slot_wf]. *)
+Lemma Mem_valid_access_spec ks ob o i :
+  mem_inv ks.(types_kstate_mem_table) ->
+  pid_abs ob = Some o ->
+  wp (Mem_valid_access ks ob i) (fun b =>
+    if b then
+      exists v, ks.(types_kstate_mem_table) !! w2n i = Some v /\
+        mem_abs v = Some (mem_cap_of v) /\
+        cap_owner_get (mem_table_abs ks.(types_kstate_mem_table)) o (w2n i) =
+          Some (mem_cap_of v) /\
+        pid_abs v.(types_mem_t_owner) = Some o /\
+        v.(types_mem_t_cfree) <> Int64.zero /\
+        w2n i + w2n v.(types_mem_t_csize) <= length ks.(types_kstate_mem_table) /\
+        w2n v.(types_mem_t_cfree) <= w2n v.(types_mem_t_csize) /\
+        length ks.(types_kstate_mem_table) = w2n Config_mem_table_size /\
+        w2n v.(types_mem_t_base) + w2n v.(types_mem_t_size) <= MEM_ADDR_LIMIT /\
+        Z.to_nat (Int.unsigned v.(types_mem_t_slot)) <= PMP_CNT /\
+        Int.and v.(types_mem_t_rwx) (Int.repr 7) = v.(types_mem_t_rwx) /\
+        (forall p r, pid_abs v.(types_mem_t_owner) = Some p -> pmp_slot_abs v.(types_mem_t_slot) = Some r ->
+           p < PROC_CNT)
+    else cap_owner_get (mem_table_abs ks.(types_kstate_mem_table)) o (w2n i) = None).
+Proof.
+  intros Hinv Hob. unfold Mem_valid_access.
+  eapply wp_mono; [apply (@cap_read_spec _ _ mem_repr _ _ _ ob o i Hinv Hob)|].
+  intros [|] H; [|exact H]. destruct H as (v & H). exists v. exact H.
 Qed.
 
 (** The owner of an authorized capability is a process with all its PMP
@@ -256,7 +304,7 @@ Lemma Mem_introspect_check_spec ks ob o i j :
 Proof.
   intros Hwf Hob. unfold Mem_introspect_check.
   apply (@cap_introspect_check_spec _ _ mem_repr Config_mem_table_size); [done|].
-  by apply Mem_valid_access_spec.
+  unfold Mem_valid_access. by apply (@cap_valid_access_spec _ _ mem_repr).
 Qed.
 
 (** The packed entry [j], as [exec_mem_introspect] packs its abstraction (zero

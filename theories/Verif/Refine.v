@@ -156,12 +156,9 @@ Ltac refine_run := barocq_simpl "abs" goal; wp_run_sync.
 
 (** ** Facts from the invariant
 
-[kinv_facts Hinv] records what the operation proofs use of [kinv kb]: the
-invariant of each capability table, the representation invariant, and its part
-about the process table. *)
+[kinv_facts Hinv] records the representation invariant and its part about the
+process table. The invariant of each capability table ([ctable_inv]) is
+recorded by the tactic of its kind, as the reads of the table take it. *)
 Ltac kinv_facts Hinv :=
-  pose proof (kinv_mon_wf _ Hinv) as ?Hmon_wf;
-  pose proof (kinv_tsl_wf _ Hinv) as ?Htsl_wf;
-  pose proof (kinv_mem_wf _ Hinv) as ?Hmem_wf;
   pose proof (proj1 Hinv) as ?Hrepr;
   pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as ?Hprocs.
