@@ -102,8 +102,10 @@ Proof.
 Qed.
 
 (** Where the concrete process [pr] is known ([Hpr : procs !! p = Some pr]),
-replace the abstract process that a specification returned by [proc_abs pr]. *)
+replace the abstract process that a specification returned, and the lookup
+in the goal, by [proc_abs pr]. *)
 Ltac proc_known Hpr :=
+  try rewrite (ptable_get_abs _ _ _ Hpr);
   repeat match goal with
   | H : ptable_get _ (array_abs proc_abs _) = Some ?y |- _ =>
     is_var y; rewrite (ptable_get_abs _ _ _ Hpr) in H; injection H as <-

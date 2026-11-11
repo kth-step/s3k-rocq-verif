@@ -35,6 +35,22 @@ normalized indices, fields of abstracted states (lemmas tagged "abs"), table
 correspondences [x = cap_table_abs t], lookups, authorization results, results
 of primitives ([a = Some _], [a = true], [a = false]), and [cap_get] on
 abstracted tables. *)
+(** [abs_rw] rewrites the goal with the results that the steps established,
+found by their shape: [a = Some _], [a = None], [a = true], [a = false]
+(authorization results, lookups, results of the primitives of the
+specification given by the specifications of the helpers), and reduces the
+matches on them. Identifiers ([id_abs w = Some _]) are left alone, as other
+results may be stated with their abstraction. *)
+Ltac abs_rw :=
+  repeat match goal with
+  | H : ?a = Some _ |- context[?a] =>
+    lazymatch a with id_abs _ => fail | _ => progress rewrite H end
+  | H : ?a = None |- context[?a] => progress rewrite H
+  | H : ?a = true |- context[?a] => progress rewrite H
+  | H : ?a = false |- context[?a] => progress rewrite H
+  end;
+  cbv iota.
+
 Ltac abs_sync :=
   idx_norm;
   barocq_simpl "abs" goal;
@@ -42,17 +58,7 @@ Ltac abs_sync :=
   | H : ?x = cap_table_abs _ |- context[?x] => rewrite H
   end;
   rewrite ?cap_get_abs, ?cap_table_abs_size;
-  repeat match goal with
-  | H : cap_owner_get ?t ?o ?i = _ |- context[cap_owner_get ?t ?o ?i] => rewrite H
-  | H : ?t !! ?i = Some _ |- context[?t !! ?i] => rewrite H
-  (* results of the primitives of the specification, from the specifications
-     of the helpers; not identifiers ([id_abs]), whose abstraction other
-     results may be stated with *)
-  | H : ?a = Some _ |- context[?a] =>
-    lazymatch a with id_abs _ => fail | _ => progress rewrite H end
-  | H : ?a = true |- context[?a] => progress rewrite H
-  | H : ?a = false |- context[?a] => progress rewrite H
-  end;
+  abs_rw;
   rewrite ?fmap_Some_eq;
   cbn [fst snd cowner cfree csize cdata].
 

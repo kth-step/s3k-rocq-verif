@@ -81,10 +81,8 @@ Proof.
   pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf Hp) as Hlt.
   rewrite kabs_kptable.
   wp_apply (Proc_can_acquire_spec kb _ p Hprocs Hp Hlt).
-  all: match goal with H : ptable_get _ _ = Some _ |- _ => rewrite H; cbv iota end.
-  all: rewrite Hpost; cbn [negb]; cbv iota.
-  - wp_apply (Proc_acquire_spec kb _ p Hprocs Hp Hlt). subst r.
-    match goal with H : ptable_busy_upd _ _ _ = Some _ |- _ => rewrite H end. cbv iota.
+  all: abs_rw; cbn [negb]; cbv iota.
+  - wp_apply (Proc_acquire_spec kb _ p Hprocs Hp Hlt). subst r. abs_rw.
     apply wp_ret. split; [repr_finish|]. exists (w2n t + w2n (types_frame_t_length f)).
     split.
     + barocq_simpl "records" goal. rewrite Hp. f_equal.

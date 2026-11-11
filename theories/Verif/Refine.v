@@ -133,6 +133,26 @@ Ltac ks_finish :=
     split; [apply some_pair_eq; [kabs_eq | err_eq] | split; [repr_finish | ctl_finish]]
   end.
 
+(** ** Stepping both sides
+
+[refine_run] puts the abstract side of the goal in the normal form of the
+abstraction ("abs"), in which the specifications of the helpers are stated,
+once: it only mentions the abstraction of the initial state. It then runs the
+concrete side with [wp_run_sync], which after each step rewrites the abstract
+side with the results the step established ([abs_rw]), and takes the tests
+decided by a hypothesis or by the size of a process table ([procs_wf]). *)
+Ltac abs_sync_step :=
+  abs_rw;
+  repeat match goal with
+  | Hw : procs_wf ?t |- context[length (array_abs proc_abs ?t)] => rewrite array_abs_length, (proj1 Hw)
+  | H : ?P |- context[decide ?P] => rewrite (decide_True (P:=P)) by exact H
+  end;
+  cbn [negb]; cbv iota.
+
+Ltac wp_sync_hook ::= abs_sync_step.
+
+Ltac refine_run := barocq_simpl "abs" goal; wp_run_sync.
+
 (** ** Facts from the invariant
 
 [kinv_facts Hinv] records what the operation proofs use of [kinv kb]: the

@@ -167,7 +167,7 @@ keeps the tree building.
      (step 3) and `Mem_clear_slot_rel`, which states the database specification
      on the abstract capability, as `rel_run` reaches it.
    - Clean root build, `-j8`: 4m50s, against 4m54s before the step (one run each).
-2b. **Conventions and one tactic stack.**
+2b. **Conventions and one tactic stack** (done, see below the list).
    - *Normal form.* The abstract side is in the form `barocq_simpl "abs"`
      produces: fields of `kabs kb` pushed to the concrete fields
      (`array_abs proc_abs kb.(types_kstate_procs)`, `mon_table_abs _`, ...).
@@ -178,6 +178,29 @@ keeps the tree building.
      database.
    - *By shape.* Finishing tactics and hand proofs find facts by their shape
      (`proc_known` is the first), not by the names `wp_open` gives them.
+
+   Done:
+   - `wp_run_sync` (`WpTactics.v`) is `wp_run` with `wp_sync_hook` after each
+     step. `Refine.v` sets the hook to `abs_sync_step`, and `refine_run`
+     normalizes the abstract side once, then runs `wp_run_sync`. Once is enough:
+     the abstract side only mentions the abstraction of the initial state.
+     Normalizing after every step instead cost 0.4 s per proof of the spike.
+   - `abs_rw` (`CapTactics.v`) is the rewriting by shape, shared by `abs_sync`
+     (the two-phase pipeline) and `abs_sync_step`. `rel_sync` is gone, and
+     `rel_run` is `refine_run`. `RelSpike.v` compiles in 15.1 s, against 15.6 s
+     with its own tactics.
+   - `proc_known Hpr` replaces the abstract process returned by a specification
+     by `proc_abs pr`, in hypotheses and goal. With it and `abs_rw`, the hand
+     proofs of step 2 (`sched_refine`, `syscall_mon_reg_get_refine`,
+     `syscall_mon_yield_refine`, `mem_pmp_set_refine`) no longer name the
+     postconditions of the process helpers. Names remain for the capability reads
+     (`Hpost`, `Hpost0`, `Hpost1`), which step 3 replaces, and in the spike's yield,
+     which step 4 migrates.
+   - The database tactic is named, `wp_db` (`Gen.v`), so that a file can put
+     its own specifications first (`Ltac wp_hook ::= first [... | wp_db]`, as
+     `RelSpike.v` does). The capability reads of the spike stay there, not in
+     the database: two specifications for one constant would need an order in
+     the database, and step 3 replaces the old ones instead.
 3. **Capability reads returning their facts** (D3), generic over `CapRepr`, and
    **one invariant per component.** Each capability table, the process table
    (`procs_wf`) and the schedule have their own invariant. A helper takes the

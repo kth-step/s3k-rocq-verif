@@ -12,13 +12,9 @@ Local Open Scope nat_scope.
 
 (** * Spike: stepping both sides together (REFACTOR.md, step 0)
 
-One specification per helper, on [kabs], with no process record among its
-arguments; the abstract side is rewritten after every step. *)
-
-(** ** The processes of a state with the representation invariant *)
-
-Lemma repr_kptable_length kb : repr_wf kb -> length (kptable (kabs kb)) = PROC_CNT.
-Proof. intros Hr. rewrite kabs_kptable, array_abs_length. apply (repr_wf_nprocs _ Hr). Qed.
+One specification per helper, on the abstraction, with no process record
+among its arguments; the abstract side is rewritten after every step
+([wp_run_sync]). *)
 
 (** ** Helpers: one specification each *)
 
@@ -28,12 +24,12 @@ Lemma Mon_valid_access_rel kb ob o i :
   wp (Mon_valid_access kb ob i) (fun b =>
     if b then
       exists v c, kb.(types_kstate_mon_table) !! w2n i = Some v /\ mon_abs v = Some c /\
-                  cap_owner_get (kmon_tbl (kabs kb)) o (w2n i) = Some c /\
+                  cap_owner_get (mon_table_abs kb.(types_kstate_mon_table)) o (w2n i) = Some c /\
                   pid_abs v.(types_mon_t_pid) = Some c.(cdata).(mpid) /\
                   c.(cdata).(mpid) < PROC_CNT
-    else cap_owner_get (kmon_tbl (kabs kb)) o (w2n i) = None).
+    else cap_owner_get (mon_table_abs kb.(types_kstate_mon_table)) o (w2n i) = None).
 Proof.
-  intros Hinv Hob. rewrite kabs_kmon_tbl.
+  intros Hinv Hob.
   eapply wp_mono; [apply (Mon_valid_access_spec _ _ _ i (kinv_mon_wf _ Hinv) Hob)|].
   intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
   destruct (mon_target _ _ _ _ Hinv Hv Hc) as (Ht & Hlt & _).
@@ -45,11 +41,11 @@ Lemma Mem_valid_access_rel kb ob o i :
   wp (Mem_valid_access kb ob i) (fun b =>
     if b then
       exists v c, kb.(types_kstate_mem_table) !! w2n i = Some v /\ mem_abs v = Some c /\
-                  cap_owner_get (kmem_tbl (kabs kb)) o (w2n i) = Some c /\
+                  cap_owner_get (mem_table_abs kb.(types_kstate_mem_table)) o (w2n i) = Some c /\
                   pid_abs ob = c.(cowner)
-    else cap_owner_get (kmem_tbl (kabs kb)) o (w2n i) = None).
+    else cap_owner_get (mem_table_abs kb.(types_kstate_mem_table)) o (w2n i) = None).
 Proof.
-  intros Hinv Hob. rewrite kabs_kmem_tbl.
+  intros Hinv Hob.
   eapply wp_mono; [apply (Mem_valid_access_spec _ _ _ i (kinv_mem_wf _ Hinv) Hob)|].
   intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
   exists v, c. split_and!; try done. rewrite Hob. symmetry. exact (cap_owner_get_owner _ _ _ _ Ho).
@@ -85,26 +81,11 @@ Ltac rel_spec :=
   | |- wp (Mem_clear_slot _ _ _) _ => wp_use_spec Mem_clear_slot_rel
   end.
 
-(** Rewrite the abstract side with what the last step established. *)
-Ltac rel_sync :=
-  (* the specifications are stated on the normal form of the process table *)
-  rewrite ?kabs_kptable;
-  repeat match goal with
-  | H : ?a = Some _ |- context[?a] => progress (rewrite H)
-  | H : ?a = None |- context[?a] => progress (rewrite H)
-  | H : ?a = true |- context[?a] => progress (rewrite H)
-  | H : ?a = false |- context[?a] => progress (rewrite H)
-  end;
-  cbv iota;
-  repeat match goal with
-  | Hr : repr_wf ?k |- context[length (kptable (kabs ?k))] => rewrite (repr_kptable_length _ Hr)
-  | Hw : procs_wf ?t |- context[length (array_abs proc_abs ?t)] => rewrite array_abs_length, (proj1 Hw)
-  | H : ?P |- context[decide ?P] => rewrite (decide_True (P:=P)) by exact H
-  end;
-  cbn [negb]; cbv iota.
+(** The run is [refine_run] ([Refine]), with the specifications above
+first. *)
+Ltac wp_hook ::= first [rel_spec | wp_db].
 
-Ltac rel_run :=
-  repeat (lazymatch goal with |- wp _ _ => first [rel_spec | wp_step]; rel_sync end).
+Ltac rel_run := refine_run.
 
 Ltac rel_intro Hinv :=
   pose proof (proj1 Hinv) as ?Hrepr;

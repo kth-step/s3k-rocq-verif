@@ -361,7 +361,8 @@ Elpi Accumulate lp:{{
 }}.
 
 (** The specifications recorded are the rule of [wp_run] for calls. *)
-Ltac wp_hook ::= elpi wp_spec.
+Ltac wp_db := elpi wp_spec.
+Ltac wp_hook ::= wp_db.
 
 (** ** Rewriting with the recorded lemmas *)
 

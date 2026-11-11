@@ -201,3 +201,13 @@ Ltac idx_norm := rewrite ?usize_to_nat_of_u64 in *; w2n_arith.
 (** Run until every goal is a postcondition. *)
 Ltac wp_run :=
   repeat (lazymatch goal with |- wp _ _ => wp_step end); cbv beta.
+
+(** Project-specific synchronization after each step of [wp_run_sync], e.g.
+rewriting the other side of a refinement with what the step established;
+extend with [::=]. *)
+Ltac wp_sync_hook := idtac.
+
+(** Run as [wp_run], synchronizing after each step: the postcondition is then
+simplified as the run goes, with the results of the steps. *)
+Ltac wp_run_sync :=
+  repeat (lazymatch goal with |- wp _ _ => wp_step; wp_sync_hook end); cbv beta.

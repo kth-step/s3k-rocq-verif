@@ -212,12 +212,10 @@ Proof.
     { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ Hrepr) in Hpr. }
     assert (Hs1 : w2n (Int64.sub reg (Int64.repr 1)) < PMP_CNT) by (rewrite Hsub; unfold PMP_CNT in *; lia).
     wp_apply (Proc_pmp_is_set_spec kb ob oa Hprocs Hob Hoa _ Hs1).
-    all: rewrite Hsub in Hpost2; rewrite Hpost3; cbv iota.
-    all: rewrite pmpreg_t2num_num2pmpreg_t by lia.
-    all: rewrite (ptable_get_abs _ _ _ Hpr) in Hpost3; injection Hpost3 as <-.
-    all: rewrite proc_abs_ppmp, pmp_abs_length, Hlen, decide_False by lia.
-    { destruct Hpost2 as [e ->]. wp_run. ks_finish. }
-    rewrite Hpost2.
+    all: rewrite Hsub in *; proc_known Hpr; abs_rw.
+    all: rewrite pmpreg_t2num_num2pmpreg_t, proc_abs_ppmp, pmp_abs_length, Hlen, decide_False by lia.
+    { match goal with H : is_Some _ |- _ => destruct H as [e ->] end. wp_run. ks_finish. }
+    cbv iota.
     (* the configuration fits in the capability *)
     wp_step. wp_step. wp_step.
     all: rewrite pmp_decode_unpack; cbv iota beta;
@@ -227,9 +225,9 @@ Proof.
     apply negb_false_iff, bool_decide_eq_true_1 in Hcond. rewrite decide_True by done.
     (* the update *)
     eapply wp_bind, wp_mono.
-    { apply (Proc_pmp_set_spec kb ob oa Hprocs Hob Hoa _ _ _ (pmpconf_unpack raw) Hs1
+    { apply (Proc_pmp_set_spec kb ob oa Hprocs Hob Hoa _ _ _ (pmpconf_unpack raw) ltac:(by rewrite Hsub)
                (pmpconf_byte_abs raw) (pmpconf_addr_abs raw) (pmpconf_unpack_repr_wf raw)). }
-    intros kb' (procs' & -> & Hupd & Hw'). rewrite Hsub in Hupd. rewrite Hupd. cbv iota.
+    intros kb' (procs' & -> & Hupd & Hw'). rewrite Hsub in Hupd. abs_rw.
     wp_run. mem_step.
     (* the slot of the capability, on the abstraction *)
     rewrite cap_table_abs_insert,
