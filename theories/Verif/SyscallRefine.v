@@ -39,109 +39,6 @@ Definition sys_refines (ob : int64) (p : nat) (m : option Types_kstate)
   (a : option (kernel_t * option nat * bool)) : Prop :=
   wp m (fun kb' => a = sys_finish ob p kb' /\ repr_wf kb').
 
-(** ** Writing registers of a process
-
-The concrete arms write the result registers one at a time. [kset_reg] is
-such a write, as a function of the state, and [ks_set_reg] its abstraction.
-(To be replaced by [Proc_set_reg_spec], REFACTOR.md step 4.) *)
-
-Definition proc_set_reg (n : nat) (v : int64) (pr : Types_proc_t) : Types_proc_t :=
-  pr <| types_proc_t_regs := <[n := v]> pr.(types_proc_t_regs) |>.
-
-Definition kset_reg (kb : Types_kstate) (p n : nat) (v : int64) : Types_kstate :=
-  kb <| types_kstate_procs := alter (proc_set_reg n v) p kb.(types_kstate_procs) |>.
-
-Definition ks_set_reg (ks : kernel_t) (p n : nat) (v : int64) : kernel_t :=
-  ks <| kptable := alter (fun pr => pr <| pregs := <[n := v]> pr.(pregs) |>) p ks.(kptable) |>.
-
-Lemma alter_as_insert {A} (f : A -> A) p (t : list A) x :
-  t !! p = Some x -> alter f p t = <[p := f x]> t.
-Proof.
-  revert p. induction t as [|y t IH]; intros [|p] H; cbn in *; simplify_eq; f_equal; auto.
-Qed.
-
-Lemma ptable_alter_as_set (f : proc_t -> proc_t) p (t : ptable_t) x :
-  ptable_get p t = Some x -> alter f p t = ptable_set p (f x) t.
-Proof. apply alter_as_insert. Qed.
-
-Lemma kset_reg_lookup kb p n v pr :
-  kb.(types_kstate_procs) !! p = Some pr ->
-  (kset_reg kb p n v).(types_kstate_procs) !! p = Some (proc_set_reg n v pr).
-Proof.
-  intros Hpr. unfold kset_reg. barocq_simpl "records" goal.
-  rewrite (alter_as_insert _ _ _ _ Hpr), list_lookup_insert_eq; [done|].
-  by eapply lookup_lt_Some.
-Qed.
-
-Lemma kset_reg_eq kb p n v pr :
-  kb.(types_kstate_procs) !! p = Some pr ->
-  kb <| types_kstate_procs := <[p := proc_set_reg n v pr]> kb.(types_kstate_procs) |> =
-  kset_reg kb p n v.
-Proof. intros Hpr. unfold kset_reg. by rewrite (alter_as_insert _ _ _ _ Hpr). Qed.
-
-Lemma kabs_kset_reg kb p n v pr :
-  kb.(types_kstate_procs) !! p = Some pr ->
-  kabs (kset_reg kb p n v) = ks_set_reg (kabs kb) p n v.
-Proof.
-  intros Hpr. rewrite <- (kset_reg_eq _ _ _ _ _ Hpr). unfold ks_set_reg.
-  rewrite (ptable_alter_as_set _ _ _ (proc_abs pr)).
-  2: { rewrite kabs_kptable. exact (ptable_get_abs _ _ _ Hpr). }
-  kabs_eq.
-Qed.
-
-Lemma Proc_set_reg_kset kb pid p pr r v :
-  pid_abs pid = Some p ->
-  kb.(types_kstate_procs) !! p = Some pr ->
-  reg_t2num (reg_abs r) < length pr.(types_proc_t_regs) ->
-  wp (Proc_set_reg kb pid r v) (fun kb' => kb' = kset_reg kb p (reg_t2num (reg_abs r)) v).
-Proof.
-  intros Hpid Hpr Hr. unfold Proc_set_reg. pid_index Hpid.
-  rewrite <- reg_abs_index in Hr |- *. wp_run. idx_norm. simplify_eq.
-  apply (kset_reg_eq _ _ _ _ _ Hpr).
-Qed.
-
-Lemma repr_wf_kset_reg kb p n v pr :
-  kb.(types_kstate_procs) !! p = Some pr ->
-  repr_wf kb -> repr_wf (kset_reg kb p n v).
-Proof.
-  intros Hpr Hwf. rewrite <- (kset_reg_eq _ _ _ _ _ Hpr).
-  apply (repr_wf_set_proc_same_pmp _ _ pr); [done | done | done | apply length_insert | done].
-Qed.
-
-(** Lookups in, and updates of, a process table updated at the same process. *)
-Lemma ptable_get_alter (f : proc_t -> proc_t) p (t : ptable_t) :
-  ptable_get p (alter f p t) = f <$> ptable_get p t.
-Proof.
-  unfold ptable_get. rewrite list_lookup_alter. by rewrite decide_True.
-Qed.
-
-Lemma ptable_set_alter (f : proc_t -> proc_t) p x (t : ptable_t) :
-  ptable_set p x (alter f p t) = ptable_set p x t.
-Proof.
-  unfold ptable_set. revert p.
-  induction t as [|y t IH]; intros [|p]; cbn; f_equal; auto.
-Qed.
-
-(** The write of a result register before the epilogue is part of the epilogue. *)
-Lemma retl_set_reg ks p n v po b upd :
-  n <> reg_pc ->
-  exec_syscall_retl (ks_set_reg ks p n v) p po b upd =
-  exec_syscall_retl ks p po b (upd ∘ <[n := v]>).
-Proof.
-  intros Hn. unfold exec_syscall_retl, ks_set_reg.
-  barocq_simpl "records" goal.
-  rewrite ptable_get_alter.
-  destruct (ptable_get p (kptable ks)) as [proc|]; [|done]. cbn.
-  barocq_simpl "records" goal.
-  assert (Hlen : length (<[n:=v]> (pregs proc)) = length (pregs proc)) by apply length_insert.
-  rewrite Hlen.
-  assert (Hpc : <[n:=v]> (pregs proc) !!! 0 = pregs proc !!! 0).
-  { apply list_lookup_total_insert_ne. intros ->. apply Hn. reflexivity. }
-  rewrite Hpc.
-  case_decide; [done|].
-  rewrite ptable_set_alter. reflexivity.
-Qed.
-
 (** A slot argument above the number of PMP entries is refused. *)
 Lemma word2pmpreg_opt_large (reg : int64) :
   PMP_CNT < w2n reg -> word2pmpreg_opt reg = None.
@@ -155,55 +52,6 @@ Proof.
   change (w2n Int64.one) with 1.
   rewrite decide_False by (unfold PMP_CNT; lia). done.
 Qed.
-
-(** ** Result registers
-
-The specification writes the result registers in the epilogue, the concrete
-code one at a time before it, [a1] first. *)
-
-Lemma retl_ext ks p po b u1 u2 :
-  (forall r, u1 r = u2 r) ->
-  exec_syscall_retl ks p po b u1 = exec_syscall_retl ks p po b u2.
-Proof.
-  intros H. unfold exec_syscall_retl.
-  destruct (ptable_get p (kptable ks)); [|done]. by rewrite !H.
-Qed.
-
-Lemma insert_reverse3 {A} (l : list A) a b c x y z :
-  a <> b -> a <> c -> b <> c ->
-  <[a := x]> (<[b := y]> (<[c := z]> l)) = <[c := z]> (<[b := y]> (<[a := x]> l)).
-Proof.
-  intros Hab Hac Hbc.
-  rewrite (list_insert_insert_ne _ a b), (list_insert_insert_ne _ a c), (list_insert_insert_ne _ b c) by done.
-  reflexivity.
-Qed.
-
-Lemma ret2_set ks p b a0 a1 :
-  exec_syscall_ret2 ks p b a0 a1 = exec_syscall_ret1 (ks_set_reg ks p reg_a1 a1) p b a0.
-Proof. unfold exec_syscall_ret2, exec_syscall_ret1. by rewrite retl_set_reg. Qed.
-
-Lemma ret3_set ks p b a0 a1 a2 :
-  exec_syscall_ret3 ks p b a0 a1 a2 =
-  exec_syscall_ret1 (ks_set_reg (ks_set_reg ks p reg_a1 a1) p reg_a2 a2) p b a0.
-Proof.
-  unfold exec_syscall_ret3, exec_syscall_ret1.
-  rewrite !retl_set_reg by done. apply retl_ext; intros r. unfold compose. f_equal.
-  apply list_insert_insert_ne. done.
-Qed.
-
-Lemma ret4_set ks p b a0 a1 a2 a3 :
-  exec_syscall_ret4 ks p b a0 a1 a2 a3 =
-  exec_syscall_ret1
-    (ks_set_reg (ks_set_reg (ks_set_reg ks p reg_a1 a1) p reg_a2 a2) p reg_a3 a3) p b a0.
-Proof.
-  unfold exec_syscall_ret4, exec_syscall_ret1.
-  rewrite !retl_set_reg by done. apply retl_ext; intros r. unfold compose. f_equal.
-  apply insert_reverse3; done.
-Qed.
-
-Lemma proc_set_reg_length n v q :
-  length (proc_set_reg n v q).(types_proc_t_regs) = length q.(types_proc_t_regs).
-Proof. apply length_insert. Qed.
 
 (** A permission argument of three bits, on its low byte and on the masked
 word. *)
@@ -223,6 +71,45 @@ Proof.
     rewrite H7, andb_true_r. exact E.
   - rewrite bool_decide_eq_false_2 by lia. by rewrite andb_false_r, andb_false_l.
 Qed.
+
+(** ** Result registers, from the writes of the arms
+
+An arm writes the result registers with [Proc_set_reg], whose specification
+gives the abstract table as [ptable_reg_upd] of the previous one. Such a write
+before the epilogue is part of the update of the registers of the epilogue. *)
+Lemma retl_reg_upd ks T T' p n v po b upd :
+  ptable_reg_upd p n v T = Some T' -> n <> reg_pc ->
+  exec_syscall_retl (ks <| kptable := T' |>) p po b upd =
+  exec_syscall_retl (ks <| kptable := T |>) p po b (upd ∘ <[n := v]>).
+Proof.
+  intros H Hn. unfold ptable_reg_upd in H.
+  destruct (ptable_get p T) as [proc|] eqn:Hg; [|done].
+  case_decide as Hlt; [|done]. injection H as <-.
+  assert (Hp : p < length T) by (unfold ptable_get in Hg; by eapply lookup_lt_Some).
+  unfold exec_syscall_retl, ptable_get, ptable_set in *. destruct ks. cbn.
+  rewrite list_lookup_insert_eq, Hg by done.
+  unfold proc_reg_set. destruct proc as [regs pmp st]. cbn in *. rewrite length_insert.
+  assert (Hpc : <[n:=v]> regs !!! 0 = regs !!! 0).
+  { apply list_lookup_total_insert_ne. intros E. apply Hn. lia. }
+  rewrite Hpc. case_decide; [done|].
+  rewrite list_insert_insert_eq. reflexivity.
+Qed.
+
+Lemma retl_eq ks1 ks2 p po b u1 u2 :
+  ks1 = ks2 -> (forall r, u1 r = u2 r) ->
+  exec_syscall_retl ks1 p po b u1 = exec_syscall_retl ks2 p po b u2.
+Proof.
+  intros <- H. unfold exec_syscall_retl.
+  destruct (ptable_get p (kptable ks1)); [|done]. by rewrite !H.
+Qed.
+
+(** Two updates of the registers writing the same values at distinct
+registers, in any order. *)
+Ltac regs_eq :=
+  intros ?r; unfold compose; apply list_eq; intros ?k;
+  rewrite !list_lookup_insert, ?length_insert;
+  cbv beta iota delta [reg_a0 reg_a1 reg_a2 reg_a3 reg_t2num reg_abs];
+  repeat case_decide; first [reflexivity | lia].
 
 (** ** The arms
 
@@ -486,93 +373,26 @@ Context (pr : Types_proc_t).
 Hypothesis Hpr : kb.(types_kstate_procs) !! p = Some pr.
 Hypothesis Hregs : length pr.(types_proc_t_regs) = REG_CNT.
 
-Lemma Hpr1 v : (kset_reg kb p reg_a1 v).(types_kstate_procs) !! p = Some (proc_set_reg reg_a1 v pr).
-Proof. by apply kset_reg_lookup. Qed.
+Lemma Hplt : p < PROC_CNT.
+Proof. pose proof (lookup_lt_Some _ _ _ Hpr). by rewrite (repr_wf_nprocs _ (proj1 Hinv)) in *. Qed.
 
-Lemma Hpr2 v w :
-  (kset_reg (kset_reg kb p reg_a1 v) p reg_a2 w).(types_kstate_procs) !! p =
-  Some (proc_set_reg reg_a2 w (proc_set_reg reg_a1 v pr)).
-Proof. by apply kset_reg_lookup, Hpr1. Qed.
+(** An arm that writes result registers and sets the error code: the writes,
+specified by [Proc_set_reg_spec], are the update of the registers of the
+epilogue ([retl_reg_upd]), in another order. *)
+Ltac sys_ret_finish :=
+  split; [| repr_finish];
+  rewrite (sys_finish_same _ false) by (barocq_simpl "records" goal; done);
+  unfold exec_syscall_ret1, exec_syscall_ret2, exec_syscall_ret3, exec_syscall_ret4;
+  barocq_simpl "abs" goal; barocq_simpl "records";
+  repeat match goal with
+  | H : ptable_reg_upd _ _ _ _ = Some ?T' |- context[?ks <| kptable := ?T' |>] =>
+    rewrite (retl_reg_upd ks _ _ _ _ _ _ _ _ H) by done
+  end;
+  apply retl_eq; [reflexivity | regs_eq].
 
-Lemma sys_ret2_set e v :
-  exec_syscall_ret2 (kabs kb) p false e v =
-    sys_finish ob p (kset_reg kb p reg_a1 v <| types_kstate_errcode := e |>) /\
-  repr_wf (kset_reg kb p reg_a1 v <| types_kstate_errcode := e |>).
-Proof.
-  split.
-  - rewrite (sys_finish_same _ false) by done. rewrite kabs_set_types_kstate_errcode.
-    rewrite (kabs_kset_reg _ _ _ _ _ Hpr). apply ret2_set.
-  - apply repr_wf_set_errcode. apply (repr_wf_kset_reg _ _ _ _ _ Hpr), Hinv.
-Qed.
-
-Lemma sys_ret3_set e v w :
-  exec_syscall_ret3 (kabs kb) p false e v w =
-    sys_finish ob p (kset_reg (kset_reg kb p reg_a1 v) p reg_a2 w <| types_kstate_errcode := e |>) /\
-  repr_wf (kset_reg (kset_reg kb p reg_a1 v) p reg_a2 w <| types_kstate_errcode := e |>).
-Proof.
-  split.
-  - rewrite (sys_finish_same _ false) by done. rewrite kabs_set_types_kstate_errcode.
-    rewrite (kabs_kset_reg _ _ _ _ _ (Hpr1 v)), (kabs_kset_reg _ _ _ _ _ Hpr). apply ret3_set.
-  - apply repr_wf_set_errcode.
-    apply (repr_wf_kset_reg _ _ _ _ _ (Hpr1 v)), (repr_wf_kset_reg _ _ _ _ _ Hpr), Hinv.
-Qed.
-
-Lemma sys_ret4_set e v w x :
-  exec_syscall_ret4 (kabs kb) p false e v w x =
-    sys_finish ob p (kset_reg (kset_reg (kset_reg kb p reg_a1 v) p reg_a2 w) p reg_a3 x
-                       <| types_kstate_errcode := e |>) /\
-  repr_wf (kset_reg (kset_reg (kset_reg kb p reg_a1 v) p reg_a2 w) p reg_a3 x
-             <| types_kstate_errcode := e |>).
-Proof.
-  split.
-  - rewrite (sys_finish_same _ false) by done. rewrite kabs_set_types_kstate_errcode.
-    rewrite (kabs_kset_reg _ _ _ _ _ (Hpr2 v w)), (kabs_kset_reg _ _ _ _ _ (Hpr1 v)),
-      (kabs_kset_reg _ _ _ _ _ Hpr). apply ret4_set.
-  - apply repr_wf_set_errcode.
-    apply (repr_wf_kset_reg _ _ _ _ _ (Hpr2 v w)), (repr_wf_kset_reg _ _ _ _ _ (Hpr1 v)),
-      (repr_wf_kset_reg _ _ _ _ _ Hpr), Hinv.
-Qed.
-
-Ltac reg_in_range := rewrite ?proc_set_reg_length, Hregs; compute; lia.
-
-Lemma sys_ret2_arm e v :
-  wp (let* ks := Proc_set_reg kb ob Types_Reg_a1 v in
-      ret (ks <| types_kstate_errcode := e |>))
-     (fun kb' => exec_syscall_ret2 (kabs kb) p false e v = sys_finish ob p kb' /\ repr_wf kb').
-Proof.
-  apply wp_bind. eapply wp_mono;
-    [apply (Proc_set_reg_kset kb ob p pr _ v Hob Hpr); reg_in_range |].
-  intros ? ->. apply wp_ret. exact (sys_ret2_set e v).
-Qed.
-
-Lemma sys_ret3_arm e v w :
-  wp (let* ks := Proc_set_reg kb ob Types_Reg_a1 v in
-      let* ks := Proc_set_reg ks ob Types_Reg_a2 w in
-      ret (ks <| types_kstate_errcode := e |>))
-     (fun kb' => exec_syscall_ret3 (kabs kb) p false e v w = sys_finish ob p kb' /\ repr_wf kb').
-Proof.
-  apply wp_bind. eapply wp_mono;
-    [apply (Proc_set_reg_kset kb ob p pr _ v Hob Hpr); reg_in_range |].
-  intros ? ->. apply wp_bind. eapply wp_mono;
-    [apply (Proc_set_reg_kset _ ob p _ _ w Hob (Hpr1 v)); reg_in_range |].
-  intros ? ->. apply wp_ret. exact (sys_ret3_set e v w).
-Qed.
-
-Lemma sys_ret4_arm e v w x :
-  wp (let* ks := Proc_set_reg kb ob Types_Reg_a1 v in
-      let* ks := Proc_set_reg ks ob Types_Reg_a2 w in
-      let* ks := Proc_set_reg ks ob Types_Reg_a3 x in
-      ret (ks <| types_kstate_errcode := e |>))
-     (fun kb' => exec_syscall_ret4 (kabs kb) p false e v w x = sys_finish ob p kb' /\ repr_wf kb').
-Proof.
-  apply wp_bind. eapply wp_mono;
-    [apply (Proc_set_reg_kset kb ob p pr _ v Hob Hpr); reg_in_range |].
-  intros ? ->. apply wp_bind. eapply wp_mono;
-    [apply (Proc_set_reg_kset _ ob p _ _ w Hob (Hpr1 v)); reg_in_range |].
-  intros ? ->. apply wp_bind. eapply wp_mono;
-    [apply (Proc_set_reg_kset _ ob p _ _ x Hob (Hpr2 v w)); reg_in_range |].
-  intros ? ->. apply wp_ret. exact (sys_ret4_set e v w x).
-Qed.
+Ltac sys_ret :=
+  pose proof (proj1 Hinv); pose proof (repr_wf_procs_wf _ (proj1 Hinv)); pose proof Hplt;
+  wp_run; sys_ret_finish.
 
 (** *** Introspection *)
 
@@ -584,16 +404,16 @@ Proof.
   pose proof (kinv_mon_wf _ Hinv) as Hwf.
   wp_apply (Mon_introspect_check_spec _ _ _ i j Hwf Hob).
   destruct (cap_owner_get (mon_table_abs (types_kstate_mon_table kb)) p (w2n i)) as [c|].
-  2: { subst r. apply wp_if_true; [reflexivity|]. exact (sys_ret2_arm _ _). }
+  2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct (decide (w2n i <= w2n j /\ w2n j < w2n i + csize c)) as [Hd|Hd].
-  2: { subst r. apply wp_if_true; [reflexivity|]. exact (sys_ret2_arm _ _). }
+  2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct Hpost as [-> Hlt]. apply wp_if_false; [reflexivity|].
   destruct (lookup_lt_is_Some_2 _ _ Hlt) as [v Hv].
   pose proof (proj1 Hinv) as Hrepr.
   wp_apply (Mon_introspect_raw_spec _ j v Hv (repr_wf_mon _ Hrepr)
               (Forall_lookup_1 _ _ _ _ (repr_wf_mon_cap _ Hrepr) Hv)).
   subst r. rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
-  destruct (mon_abs v); exact (sys_ret2_arm _ _).
+  destruct (mon_abs v); sys_ret.
 Qed.
 
 Theorem syscall_tsl_introspect_refine i j :
@@ -604,16 +424,16 @@ Proof.
   pose proof (kinv_tsl_wf _ Hinv) as Hwf.
   wp_apply (Tsl_introspect_check_spec _ _ _ i j Hwf Hob).
   destruct (cap_owner_get (tsl_table_abs (types_kstate_tsl_table kb)) p (w2n i)) as [c|].
-  2: { subst r. apply wp_if_true; [reflexivity|]. exact (sys_ret3_arm _ _ _). }
+  2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct (decide (w2n i <= w2n j /\ w2n j < w2n i + csize c)) as [Hd|Hd].
-  2: { subst r. apply wp_if_true; [reflexivity|]. exact (sys_ret3_arm _ _ _). }
+  2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct Hpost as [-> Hlt]. apply wp_if_false; [reflexivity|].
   destruct (lookup_lt_is_Some_2 _ _ Hlt) as [v Hv].
   pose proof (proj1 Hinv) as Hrepr.
   wp_apply (Tsl_introspect_raw0_spec _ j v Hv (repr_wf_tsl _ Hrepr)).
   wp_apply (Tsl_introspect_raw1_spec _ j v Hv (repr_wf_tsl _ Hrepr)).
   subst r r0. rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
-  destruct (tsl_abs v); exact (sys_ret3_arm _ _ _).
+  destruct (tsl_abs v); sys_ret.
 Qed.
 
 Theorem syscall_mem_introspect_refine i j :
@@ -624,9 +444,9 @@ Proof.
   pose proof (kinv_mem_wf _ Hinv) as Hwf.
   wp_apply (Mem_introspect_check_spec _ _ _ i j Hwf Hob).
   destruct (cap_owner_get (mem_table_abs (types_kstate_mem_table kb)) p (w2n i)) as [c|].
-  2: { subst r. apply wp_if_true; [reflexivity|]. exact (sys_ret4_arm _ _ _ _). }
+  2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct (decide (w2n i <= w2n j /\ w2n j < w2n i + csize c)) as [Hd|Hd].
-  2: { subst r. apply wp_if_true; [reflexivity|]. exact (sys_ret4_arm _ _ _ _). }
+  2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct Hpost as [-> Hlt]. apply wp_if_false; [reflexivity|].
   destruct (lookup_lt_is_Some_2 _ _ Hlt) as [v Hv].
   pose proof (proj1 Hinv) as Hrepr.
@@ -635,7 +455,7 @@ Proof.
   wp_apply (Mem_introspect_base_spec _ j v Hv (repr_wf_mem _ Hrepr)).
   wp_apply (Mem_introspect_size_spec _ j v Hv (repr_wf_mem _ Hrepr)).
   subst r r0 r1. rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
-  destruct (mem_abs v); exact (sys_ret4_arm _ _ _ _).
+  destruct (mem_abs v); sys_ret.
 Qed.
 
 (** *** Reading a register of a monitored process *)
@@ -653,16 +473,16 @@ Proof.
   rewrite kabs_kmon_tbl, kabs_kptable.
   wp_apply (Mon_valid_access_spec _ _ _ i Hmon_inv Hob).
   all: abs_rw; abs_fields; cbn [negb].
-  2: { apply wp_ret. apply wp_if_true; [reflexivity|]. exact (sys_ret2_arm _ _). }
+  2: { apply wp_ret. apply wp_if_true; [reflexivity|]. sys_ret. }
   wp_step. wp_step.
   wp_apply (Proc_is_busy_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)).
   all: abs_rw; abs_decide; cbv iota.
-  - apply wp_ret. apply wp_if_true; [reflexivity|]. exact (sys_ret2_arm _ _).
+  - apply wp_ret. apply wp_if_true; [reflexivity|]. sys_ret.
   - apply wp_ret. apply wp_if_false; [reflexivity|].
     wp_step. wp_step. wp_step.
     wp_apply (Proc_get_reg_idx_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption) reg
                 ltac:(unfold REG_CNT; lia)).
-    abs_rw. subst r. exact (sys_ret2_arm _ _).
+    abs_rw. subst r. sys_ret.
 Qed.
 
 (** *** Yield to a monitored process

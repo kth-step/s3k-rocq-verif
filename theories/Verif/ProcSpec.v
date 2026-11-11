@@ -90,6 +90,36 @@ Proof.
   unfold ptable_set. by rewrite array_abs_insert.
 Qed.
 
+(** The results of the primitives updating a process, as explicit updates of
+the table: for reasoning about several updates of the same process. *)
+Lemma ptable_reg_upd_Some p n v T T' :
+  ptable_reg_upd p n v T = Some T' ->
+  exists proc, ptable_get p T = Some proc /\ n < length proc.(pregs) /\
+               T' = ptable_set p (proc_reg_set n v proc) T.
+Proof.
+  unfold ptable_reg_upd. destruct (ptable_get p T) as [proc|]; [|done].
+  case_decide; [|done]. intros [= <-]. by exists proc.
+Qed.
+
+Lemma ptable_busy_upd_Some p b T T' :
+  ptable_busy_upd p b T = Some T' ->
+  exists proc, ptable_get p T = Some proc /\ T' = ptable_set p (proc_busy_set b proc) T.
+Proof.
+  unfold ptable_busy_upd, ptable_upd. destruct (ptable_get p T) as [proc|]; [|done].
+  intros [= <-]. by exists proc.
+Qed.
+
+Lemma ptable_get_set_eq p proc proc' T :
+  ptable_get p T = Some proc' -> ptable_get p (ptable_set p proc T) = Some proc.
+Proof.
+  unfold ptable_get, ptable_set. intros H.
+  apply list_lookup_insert_eq. by eapply lookup_lt_Some.
+Qed.
+
+Lemma ptable_set_set_eq p proc proc' T :
+  ptable_set p proc (ptable_set p proc' T) = ptable_set p proc T.
+Proof. unfold ptable_set. apply list_insert_insert_eq. Qed.
+
 (** Updating a process in a way its abstraction does not see leaves the
 abstraction of the state unchanged. *)
 Lemma kabs_set_proc_same kb p pr pr' :

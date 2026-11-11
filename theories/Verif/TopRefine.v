@@ -111,64 +111,36 @@ Definition syscall_step (kb : Types_kstate) : option Types_kstate :=
 Lemma U64_of_i64_id (x : int64) : U64.of_i64 x = x.
 Proof. apply Int64.repr_signed. Qed.
 
-(** The epilogue of the specification: [pc + 4], and [a0]. *)
-Lemma retl_result ks p po b e proc v :
-  ptable_get p ks.(kptable) = Some proc ->
-  length proc.(pregs) = REG_CNT ->
-  proc.(pregs) !!! reg_pc = v ->
-  exec_syscall_retl ks p po b (<[ reg_a0 := e ]>) =
-  Some (ks_set_reg (ks_set_reg ks p reg_pc (v +₆₄ Int64.repr 4)) p reg_a0 e, po, b).
+(** The release by the glue code clears the busy flag of the process. *)
+Lemma proc_release_spec kb pid p :
+  procs_wf kb.(types_kstate_procs) -> pid_abs pid = Some p -> p < PROC_CNT ->
+  wp (proc_release kb pid) (fun kb' => exists procs',
+    kb' = kb <| types_kstate_procs := procs' |> /\
+    ptable_busy_upd p false (array_abs proc_abs kb.(types_kstate_procs)) =
+      Some (array_abs proc_abs procs') /\
+    procs_wf procs').
 Proof.
-  intros Hp Hlen <-. unfold exec_syscall_retl. rewrite Hp.
-  assert (Hl : length (<[reg_a0 := e]> proc.(pregs)) = length proc.(pregs)) by apply length_insert.
-  rewrite decide_False by (rewrite Hl, Hlen; intros [H|H]; done).
-  unfold ks_set_reg. barocq_simpl "records" goal.
-  assert (Hget : forall f, ptable_get p (alter f p (kptable ks)) = Some (f proc))
-    by (intros f; rewrite ptable_get_alter, Hp; reflexivity).
-  rewrite (ptable_alter_as_set _ _ _ _ (Hget _)), ptable_set_alter.
-  assert (Hins : <[reg_pc := proc.(pregs) !!! reg_pc +₆₄ Int64.repr 4]> (<[reg_a0 := e]> proc.(pregs)) =
-                 <[reg_a0 := e]> (<[reg_pc := proc.(pregs) !!! reg_pc +₆₄ Int64.repr 4]> proc.(pregs)))
-    by (apply list_insert_insert_ne; done).
-  rewrite Hins. reflexivity.
-Qed.
-
-Lemma alter2_as_insert {A} (f g : A -> A) p (t : list A) x :
-  t !! p = Some x -> alter f p (alter g p t) = <[p := f (g x)]> t.
-Proof.
-  intros Hx. rewrite (alter_as_insert g _ _ _ Hx), (alter_as_insert f _ _ (g x)).
-  - apply list_insert_insert_eq.
-  - rewrite list_lookup_insert_eq; [done | by eapply lookup_lt_Some].
-Qed.
-
-(** The release after the epilogue, as the release before it. *)
-Lemma kset2_state kb p pr n1 v1 n2 v2 s :
-  kb.(types_kstate_procs) !! p = Some pr ->
-  kset_reg (kset_reg kb p n1 v1) p n2 v2
-    <| types_kstate_procs :=
-       <[p := proc_set_reg n2 v2 (proc_set_reg n1 v1 pr) <| types_proc_t_state := s |>]>
-         (kset_reg (kset_reg kb p n1 v1) p n2 v2).(types_kstate_procs) |> =
-  kset_reg (kset_reg (kb <| types_kstate_procs :=
-                            <[p := pr <| types_proc_t_state := s |>]> kb.(types_kstate_procs) |>) p n1 v1) p n2 v2.
-Proof.
-  intros Hpr. unfold kset_reg. barocq_simpl "records" goal.
-  rewrite (alter2_as_insert _ _ _ _ _ Hpr).
-  rewrite (alter2_as_insert _ _ _ _ (pr <| types_proc_t_state := s |>)).
-  2: { rewrite list_lookup_insert_eq; [done | by eapply lookup_lt_Some]. }
-  rewrite !list_insert_insert_eq. reflexivity.
-Qed.
-
-(** Releasing a process clears its busy flag, as the abstraction of the
-concrete update. (Used by the epilogue until it is restated on [kabs],
-REFACTOR.md step 4.) *)
-Lemma ptable_busy_upd_false_abs (procs : list Types_proc_t) p pr :
-  procs !! p = Some pr ->
-  ptable_busy_upd p false (array_abs proc_abs procs) =
-  Some (array_abs proc_abs (<[p := pr <| types_proc_t_state :=
-    Int64.and pr.(types_proc_t_state) (Int64.not (Int64.repr 1)) |>]> procs)).
-Proof.
-  intros Hpr. apply (ptable_upd_abs _ _ pr); [done|].
+  intros Hw Hp Hlt. destruct (procs_wf_proc _ _ Hw Hlt) as (pr & Hpr & _).
+  unfold proc_release. wp_apply (Proc_get_state_spec kb pid p pr Hp Hpr). subst.
+  eapply wp_mono; [apply (Proc_set_state_spec kb pid p pr Hp Hpr)|]. intros kb' ->.
+  eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
+  apply (ptable_upd_abs _ _ pr); [done|].
   rewrite proc_busy_set_false_word, proc_abs_set_types_proc_t_state. done.
 Qed.
+
+Elpi Barocq.spec "proc_release_spec".
+
+(** The results of the writes of the epilogue, and of the release, as
+explicit updates of the process table. *)
+Ltac ptable_explicit :=
+  repeat match goal with
+  | H : ptable_reg_upd _ _ _ _ = Some _ |- _ =>
+    let proc := fresh "proc" in
+    destruct (ptable_reg_upd_Some _ _ _ _ _ H) as (proc & ?Hg & ?Hn & ?HT); clear H
+  | H : ptable_busy_upd _ _ _ = Some _ |- _ =>
+    let proc := fresh "proc" in
+    destruct (ptable_busy_upd_Some _ _ _ _ H) as (proc & ?Hg & ?HT); clear H
+  end.
 
 Lemma epilogue kb1 ob p a :
   pid_abs ob = Some p -> p < PROC_CNT ->
@@ -181,74 +153,29 @@ Lemma epilogue kb1 ob p a :
           (fun kb' => repr_wf kb' /\
              a = Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), kb'.(types_kstate_reload)))).
 Proof.
-  intros Hob Hp -> Hr.
-  destruct (lookup_lt_is_Some_2 (types_kstate_procs kb1) p) as [pr Hpr].
-  { by rewrite (repr_wf_nprocs _ Hr). }
-  pose proof (repr_wf_regs _ Hr _ _ Hpr) as Hregs.
-  assert (Hrng : forall r, reg_t2num (reg_abs r) < REG_CNT) by (intros []; compute; lia).
-  wp_apply (Proc_get_reg_spec kb1 ob p (repr_wf_procs_wf _ Hr) Hob Hp Types_Reg_pc).
-  proc_known Hpr.
-  apply wp_bind. eapply wp_mono;
-    [apply (Proc_set_reg_kset kb1 ob p pr _ (r +₆₄ Int64.repr 4) Hob Hpr); rewrite Hregs; apply Hrng |].
-  intros ? ->.
-  eapply wp_mono.
-  { apply (Proc_set_reg_kset _ ob p _ _ _ Hob (kset_reg_lookup _ _ _ _ _ Hpr)).
-    rewrite proc_set_reg_length, Hregs. apply Hrng. }
-  intros ? ->.
-  change (reg_t2num (reg_abs Types_Reg_pc)) with reg_pc in *.
-  change (reg_t2num (reg_abs Types_Reg_a0)) with reg_a0 in *.
-  rewrite U64_of_i64_id.
-  change (types_kstate_errcode (kset_reg kb1 p reg_pc (r +₆₄ Int64.repr 4))) with (types_kstate_errcode kb1).
-  change (types_kstate_active_pid (kset_reg (kset_reg kb1 p reg_pc (r +₆₄ Int64.repr 4)) p reg_a0
-            (types_kstate_errcode kb1))) with (types_kstate_active_pid kb1).
-  assert (Hv : pregs (proc_abs pr) !!! reg_pc = r) by (subst r; reflexivity).
-  assert (Hget : ptable_get p (kptable (kabs kb1)) = Some (proc_abs pr)).
-  { rewrite kabs_kptable. exact (ptable_get_abs _ _ _ Hpr). }
-  assert (Hlen : length (pregs (proc_abs pr)) = REG_CNT) by (rewrite proc_abs_pregs; exact Hregs).
-  assert (Hpr1 := kset_reg_lookup kb1 p reg_pc (r +₆₄ Int64.repr 4) pr Hpr).
-  destruct (Int64.eq (types_kstate_active_pid kb1) ob) eqn:He.
-  { apply wp_ret. split.
-    - apply (repr_wf_kset_reg _ _ _ _ _ Hpr1), (repr_wf_kset_reg _ _ _ _ _ Hpr), Hr.
-    - unfold sys_finish. rewrite He.
-      rewrite (retl_result _ _ _ _ _ _ _ Hget Hlen Hv).
-      rewrite (kabs_kset_reg _ _ _ _ _ Hpr1), (kabs_kset_reg _ _ _ _ _ Hpr). reflexivity. }
-  pose proof (kset_reg_lookup _ p reg_a0 (types_kstate_errcode kb1) _ Hpr1) as Hpr2.
-  unfold proc_release.
-  wp_apply (Proc_get_state_spec _ ob p _ Hob Hpr2). subst r0.
-  eapply wp_mono; [apply (Proc_set_state_spec _ ob p _ Hob Hpr2) |]. intros ? ->.
-  set (S := Int64.and (types_proc_t_state pr) (Int64.not (Int64.repr 1))).
-  set (kr := kb1 <| types_kstate_procs :=
-               <[p := pr <| types_proc_t_state := S |>]> (types_kstate_procs kb1) |>).
-  assert (Hf : kset_reg (kset_reg kb1 p reg_pc (r +₆₄ Int64.repr 4)) p reg_a0 (types_kstate_errcode kb1)
-      <| types_kstate_procs :=
-         <[p := proc_set_reg reg_a0 (types_kstate_errcode kb1) (proc_set_reg reg_pc (r +₆₄ Int64.repr 4) pr)
-                <| types_proc_t_state :=
-                   Int64.and (types_proc_t_state (proc_set_reg reg_a0 (types_kstate_errcode kb1)
-                                (proc_set_reg reg_pc (r +₆₄ Int64.repr 4) pr)))
-                             (Int64.not Proc_proc_STATE_ACQUIRED) |>]>
-           (types_kstate_procs (kset_reg (kset_reg kb1 p reg_pc (r +₆₄ Int64.repr 4)) p reg_a0
-              (types_kstate_errcode kb1))) |> =
-     kset_reg (kset_reg kr p reg_pc (r +₆₄ Int64.repr 4)) p reg_a0 (types_kstate_errcode kb1)).
-  { exact (kset2_state kb1 p pr reg_pc (r +₆₄ Int64.repr 4) reg_a0 (types_kstate_errcode kb1) S Hpr). }
-  rewrite Hf.
-  assert (HprR : types_kstate_procs kr !! p = Some (pr <| types_proc_t_state := S |>)).
-  { subst kr. barocq_simpl "records" goal.
-    rewrite list_lookup_insert_eq; [done | by eapply lookup_lt_Some]. }
-  pose proof (kset_reg_lookup kr p reg_pc (r +₆₄ Int64.repr 4) _ HprR) as HprR1.
-  split.
-  - apply (repr_wf_kset_reg _ _ _ _ _ HprR1), (repr_wf_kset_reg _ _ _ _ _ HprR).
-    apply (repr_wf_set_proc_same_pmp _ _ pr); [done | done | done | done | done].
-  - unfold sys_finish, exec_release.
-    rewrite He, kabs_kptable, (ptable_busy_upd_false_abs _ _ _ Hpr). cbv iota.
-    rewrite (kabs_kset_reg _ _ _ _ _ HprR1), (kabs_kset_reg _ _ _ _ _ HprR).
-    assert (HgetR : ptable_get p (kptable (kabs kr)) = Some (proc_abs (pr <| types_proc_t_state := S |>))).
-    { rewrite kabs_kptable. exact (ptable_get_abs _ _ _ HprR). }
-    assert (HlenR : length (pregs (proc_abs (pr <| types_proc_t_state := S |>))) = REG_CNT)
-      by (rewrite proc_abs_pregs; exact Hregs).
-    assert (HvR : pregs (proc_abs (pr <| types_proc_t_state := S |>)) !!! reg_pc = r)
-      by (rewrite <- Hv; reflexivity).
-    etransitivity; [exact (retl_result (kabs kr) p _ _ _ _ _ HgetR HlenR HvR)|].
-    reflexivity.
+  intros Hob Hp -> Hr. pose proof (repr_wf_procs_wf _ Hr) as Hw.
+  wp_run. all: split; [repr_finish|].
+  (* the abstract side, and the writes and the release, as explicit updates of
+     the process table *)
+  all: unfold sys_finish, exec_release; barocq_simpl "records"; rewrite ?Hcond.
+  all: barocq_simpl "abs" goal; rewrite ?kabs_kptable.
+  all: ptable_explicit.
+  all: repeat match goal with H : array_abs proc_abs ?t = _ |- _ => rewrite H in *; clear H end.
+  all: unfold exec_syscall_retl, ptable_busy_upd, ptable_upd, ptable_get, ptable_set in *.
+  all: repeat match goal with
+       | H : <[?p := ?a]> _ !! ?p = Some _ |- _ =>
+         rewrite list_lookup_insert_eq in H by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia);
+         injection H as <-
+       end.
+  all: abs_merge; barocq_simpl "records" goal; rewrite ?kabs_kptable; abs_rw.
+  all: rewrite ?list_lookup_insert_eq by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia).
+  all: abs_rw.
+  (* the process: the same registers, written in another order *)
+  all: match goal with H : array_abs proc_abs _ !! _ = Some ?x |- _ => destruct x as [regs pmp st] end.
+  all: unfold proc_reg_set, proc_busy_set, proc_reg_get in *; cbn in *.
+  all: rewrite ?list_lookup_insert_eq by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia); cbn.
+  all: rewrite decide_False by (rewrite ?length_insert; lia).
+  all: rewrite ?list_insert_insert_eq, ?U64_of_i64_id, (list_insert_insert_ne _ 0 12) by lia; reflexivity.
 Qed.
 
 (** *** The dispatch *)

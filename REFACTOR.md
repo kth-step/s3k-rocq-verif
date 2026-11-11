@@ -244,13 +244,58 @@ keeps the tree building.
      lines, the facts the reads return. Clean root build: 3m10s (user time 6m44s,
      against 7m24s before this step; one run each, on a machine whose times
      varied by a minute between runs).
-4. **Migrate the operations.** Monitor, time slice, memory, then the syscall arms
+4. **Migrate the operations** (done, see below). Monitor, time slice, memory, then the syscall arms
    and `TopRefine.v`, one commit per group. `kset_reg` and the `ret{2,3,4}` families
    are replaced here.
 
    **Decision point.** Measure lines and build time as in § Measures. If
    `SyscallRefine.v` and `TopRefine.v` have not shrunk noticeably, stop the
    migration and do items 1, 3 and 7 only (§ Measures, Cost).
+
+   Done:
+   - Operations. The operations of each kind except revoke already ran with one
+     `wp_run` after step 3; revoke is now proved whole with `refine_run`, in 4 to
+     6 lines per kind, and `exec_*_revoke_found`, the `_split` lemmas and
+     `*_revoke_once_spec` are gone. New generic pieces: `ctable_inv_child` and
+     `cap_child_facts` (the child read by revoke), `lookup_sync` (a read of a
+     table updated at another index), `wp_nonzero_facts` in side conditions, and
+     `wp_run_sync` synchronizing only after steps that establish a result.
+     `RelSpike.v` is removed.
+   - Syscall arms. `kset_reg`, `ks_set_reg`, the `ret{2,3,4}` and
+     `sys_ret{2,3,4}` families and their lookups are replaced by `retl_reg_upd`
+     (a write of a register before the epilogue is part of its update) and the
+     tactic `sys_ret`, used by the 12 arms writing result registers.
+   - Epilogue. It runs with the specifications of the database, and
+     `proc_release_spec` for the release by the glue code; `ptable_explicit`
+     turns the results into explicit updates of the table. `retl_result`,
+     `kset2_state`, `alter2_as_insert` and the local commutation lemma are gone.
+   - Left: the dispatch table of `TopRefine.v` (item 1, step 6), and the
+     capability reads of `Mon_get_pid` and of the introspection checks, which
+     still take the old form of `cap_valid_access_spec` (4 names of
+     postconditions in `SyscallRefine.v`).
+
+   Measures, against `d774b95` (the start of step 2):
+
+   | | Before | After |
+   |---|---|---|
+   | `MonRefine.v`, `TslRefine.v`, `MemRefine.v` | 587 lines | 399 |
+   | `SyscallRefine.v` | 714 | 528 |
+   | `TopRefine.v` | 448 | 374 |
+   | `theories/Verif`, all files (`RelSpike.v` excluded) | 5,816 | 5,720 |
+   | Build of `theories/Verif`, user time, `make TIMED=1 -j4` | 383 s | 388 s |
+
+   The proofs lost 26% of their lines; specifications and tactics gained most of
+   it back (the facts the reads return, the generic lemmas). Build time is
+   unchanged in total; per file, `SyscallRefine.v` went from 7 s to 18 s (the
+   arms run the specifications now) and `TslRefine.v` from 123 s to 115 s.
+
+   **Decision.** `SyscallRefine.v` and `TopRefine.v` shrank by 26% and 17%, so
+   by the criterion above the plan continues. The gain is in the proofs, not in
+   the total; it should show in the work still to do (step 8), which will be
+   written against the new specifications. The main open cost is the side
+   condition solver: about 0.4 s per call in the contexts of revoke, most of it
+   rewriting the whole context (`wp_prepare`). That is where step 5 should
+   start.
 5. **Arithmetic normal form.** After 3, on purpose: its stated risk is that eager
    rewriting changes the hypothesis shapes that the fact-posting tactics and the
    database match, and those tactics will be gone. `arith-normal-form` needs
