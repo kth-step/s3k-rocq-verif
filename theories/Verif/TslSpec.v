@@ -29,16 +29,6 @@ Proof.
   exact (Hc _ eq_refl).
 Qed.
 
-(** Record these facts for every non-empty time slice looked up. *)
-Ltac tsl_slot_facts Hinv :=
-  repeat match goal with
-  | Hv : types_kstate_tsl_table _ !! _ = Some ?v, Hne : ?f ?v <> Int64.zero |- _ =>
-    lazymatch goal with
-    | _ : w2n (types_tsl_t_hart v) < _ |- _ => fail
-    | _ => destruct (tsl_slot _ _ _ Hinv Hv Hne) as (? & ? & ? & ?)
-    end
-  end.
-
 (** The abstract capability of a non-empty slot [v], given by its fields. A
 notation, so that tactics see the record. *)
 Notation tsl_cap_of v := {| cowner := pid_abs v.(types_tsl_t_owner); cfree := w2n v.(types_tsl_t_cfree);

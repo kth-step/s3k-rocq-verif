@@ -40,4 +40,3 @@ theories/Verif/TslRefine.v
 theories/Verif/MemRefine.v
 theories/Verif/SyscallRefine.v
 theories/Verif/TopRefine.v
-theories/Verif/RelSpike.v

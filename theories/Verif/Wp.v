@@ -217,6 +217,10 @@ Proof.
   rewrite Z2Nat.inj_sub by lia. done.
 Qed.
 
+(** A non-zero word has a positive value. *)
+Lemma w2n_pos (w : int64) : w <> Int64.zero -> 0 < w2n w.
+Proof. intros Hw. apply unsigned_nonzero in Hw. pose proof (Int64.unsigned_range w). unfold w2n. lia. Qed.
+
 (** A word with a non-zero value is non-zero. *)
 Lemma w2n_nonzero (w : int64) : w2n w <> 0 -> w <> Int64.zero.
 Proof. intros Hw ->. done. Qed.

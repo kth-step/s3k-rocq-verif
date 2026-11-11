@@ -90,59 +90,10 @@ Proof.
   all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
 Qed.
 
-(** ** Revoke *)
+(** ** Revoke
 
-(** The part of [exec_mem_revoke] after authorization, matching the concrete
-split into [Mem_valid_access] and [Mem_revoke_once]. *)
-Definition exec_mem_revoke_found (ks : kernel_t) (i : nat) (ci : cap_t mem_t)
-  : option (kernel_t * int64) :=
-  if decide (ci.(cfree) < ci.(csize)) then
-    match cap_get ks.(kmem_tbl) (i + ci.(cfree)) with
-    | None => None
-    | Some None => None
-    | Some (Some cj) =>
-        let ci' := ci <| (@cfree mem_t) := ci.(cfree) + cj.(cfree) |> in
-        let memtbl' := cap_set (cap_set ks.(kmem_tbl) (i, Some ci'))
-                         (i + ci.(cfree), None) in
-        let rem := ci.(csize) - ci.(cfree) - cj.(cfree) in
-        match ptable_pmp_try_clear cj.(cowner) cj.(cdata).(mslot) ks.(kptable) with
-        | None => None
-        | Some ptbl =>
-            Some (ks <| kmem_tbl := memtbl' |> <| kptable := ptbl |>, err_success rem)
-        end
-    end
-  else
-    Some (ks, err_success 0).
-
-Lemma exec_mem_revoke_split ks o i :
-  exec_mem_revoke ks o i =
-  match cap_owner_get ks.(kmem_tbl) o i with
-  | None => Some (ks, err_invalid_access)
-  | Some ci => exec_mem_revoke_found ks i ci
-  end.
-Proof. reflexivity. Qed.
-
-Lemma Mem_revoke_once_spec kb ib v c :
-  kinv kb ->
-  kb.(types_kstate_mem_table) !! w2n ib = Some v ->
-  mem_abs v = Some c ->
-  refines kb (Mem_revoke_once kb ib) (exec_mem_revoke_found (kabs kb) (w2n ib) c).
-Proof.
-  intros Hinv Hv Hc. mem_facts Hinv.
-  destruct (cap_abs_Some _ _ Hc) as [Hne Hceq].
-  cap_repr_simpl.
-  unfold refines, Mem_revoke_once, exec_mem_revoke_found. subst c. cbn [cfree csize].
-  wp_run. all: idx_norm.
-  (* if there is a child to revoke, the most recent one [j = i + cfree] is not
-     empty, and the children of [v] fit in its extent *)
-  all: try (pose proof (cap_wf_child_nonempty _ _ (ctable_inv_wf _ _ _ Hmem_inv) _ _ _ Hv Hne ltac:(wp_side) Hv0) as Hne0;
-            pose proof (cap_wf_child _ _ (ctable_inv_wf _ _ _ Hmem_inv) _ _ _ Hv Hne ltac:(wp_side) Hv0 Hne0)).
-  all: wp_run.
-  all: mem_step.
-  all: try (rewrite (@cap_abs_nonempty _ _ mem_repr v0 Hne0); mem_step).
-  all: ks_finish.
-Qed.
-
+Proved whole, as for monitors ([mon_revoke_refine]). The run stops at the
+clearing of the PMP entry of the child until its facts are known. *)
 Theorem mem_revoke_refine kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
@@ -150,12 +101,9 @@ Theorem mem_revoke_refine kb oa ob ia ib :
   refines kb (Mem_revoke kb ob ib) (exec_mem_revoke (kabs kb) oa ia).
 Proof.
   intros Hinv Hob <-. mem_facts Hinv.
-  unfold refines, Mem_revoke. rewrite exec_mem_revoke_split.
-  wp_apply (Mem_valid_access_spec _ _ _ ib Hmem_inv Hob); abs_sync.
-  - (* authorized: continue with the callee's specification *)
-    eapply Mem_revoke_once_spec; eassumption.
-  - (* not authorized *)
-    wp_run. ks_finish.
+  unfold refines, Mem_revoke, Mem_revoke_once, exec_mem_revoke.
+  refine_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  all: refine_run. all: mem_step; abs_decide; ks_finish.
 Qed.
 
 (** ** PMP set

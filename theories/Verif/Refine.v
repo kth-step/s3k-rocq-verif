@@ -142,7 +142,7 @@ concrete side with [wp_run_sync], which after each step rewrites the abstract
 side with the results the step established ([abs_rw]), and takes the tests
 decided by a hypothesis or by the size of a process table ([procs_wf]). *)
 Ltac abs_sync_step :=
-  abs_fields;
+  cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm];
   abs_rw;
   repeat match goal with
   | Hw : procs_wf ?t |- context[length (array_abs proc_abs ?t)] => rewrite array_abs_length, (proj1 Hw)

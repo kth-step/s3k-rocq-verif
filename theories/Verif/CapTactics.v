@@ -96,6 +96,32 @@ Ltac abs_decide :=
           | rewrite (decide_False (P:=P)) by wp_side ]
   end.
 
+(** ** Reads of updated tables and children
+
+[lookup_sync] reads through an update of a table at another index.
+[cap_child_facts] records the facts of a child read by revoke
+([ctable_inv_child]): a slot of a table with an invariant, at the index after
+the free extent of another slot read. *)
+Ltac lookup_sync :=
+  repeat match goal with
+  | H : <[?i := _]> ?t !! ?j = Some _ |- _ => rewrite list_lookup_insert_ne in H by wp_side
+  end.
+
+Ltac split_hyp H :=
+  repeat match type of H with
+  | _ /\ _ => let H' := fresh "Hc" in destruct H as [H' H]
+  end.
+
+Ltac cap_child_facts :=
+  repeat match goal with
+  | Hi : ctable_inv _ _ ?t, Hb : ?t !! ?i = Some ?b, Hj : ?t !! ?k = Some ?bj |- _ =>
+    assert_fails (constr_eq b bj);
+    lazymatch goal with _ : cap_abs bj = Some _ |- _ => fail | _ => idtac end;
+    let H := fresh "Hchild" in
+    pose proof (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_side) Hj) as H;
+    cap_repr_simpl; split_hyp H; red in H; split_hyp H
+  end.
+
 (** ** Bounds
 
 The fields of the capabilities are bounded by the size of the table
@@ -186,21 +212,6 @@ Ltac cap_table_eq fields :=
   | H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H
   end;
   reflexivity.
-
-(** ** Slot facts
-
-For every concrete slot [v] found by a lookup [t !! i = Some v] whose
-abstraction is a capability [c] ([cap_abs v = Some c]), record what the
-invariant [Hwf : cap_wf sz t] says about it (non-empty, in range, free extent
-within size) and replace [c] by the capability given by the fields of [v]. *)
-Ltac cap_slot_facts Hwf :=
-  repeat match goal with
-  | Hv : ?t !! ?i = Some ?v, Hc : cap_abs ?v = Some ?c |- _ =>
-    is_var c;
-    let Hne := fresh "Hne" in
-    destruct (cap_abs_Some _ _ Hc) as [Hne ->]
-  end;
-  cap_bounds.
 
 (** Primitives of the specification applied to abstractions, rewritten with
 their commutation lemmas (tagged "prim"), whose hypotheses are in the context

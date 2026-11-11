@@ -69,11 +69,22 @@ Ltac wp_w2n_facts :=
 extend with [::=]. *)
 Ltac wp_side_hook_post := idtac.
 
+(** Record that every word known to be non-zero has a positive value, once. *)
+Ltac wp_nonzero_facts :=
+  repeat match goal with
+  | H : ?w <> Int64.zero |- _ =>
+    lazymatch goal with
+    | _ : 0 < w2n w |- _ => fail
+    | _ => pose proof (w2n_pos w H)
+    end
+  end.
+
 Ltac wp_prepare :=
   autorewrite with wp_norm0 in *;
   autorewrite with wp_norm in *;
   wp_unfold_decisions;
   wp_lookup_bounds;
+  wp_nonzero_facts;
   wp_side_hook;
   wp_w2n_facts;
   wp_side_hook_post.
@@ -207,7 +218,17 @@ rewriting the other side of a refinement with what the step established;
 extend with [::=]. *)
 Ltac wp_sync_hook := idtac.
 
-(** Run as [wp_run], synchronizing after each step: the postcondition is then
-simplified as the run goes, with the results of the steps. *)
+(** Run as [wp_run], synchronizing after each step that establishes a result
+(not after binds and returns): the postcondition is then simplified as the run
+goes, with the results of the steps. *)
+Ltac wp_step_sync :=
+  lazymatch goal with
+  | |- wp (Option.ret _) _ => wp_step
+  | |- wp (Some _) _ => wp_step
+  | |- wp (Option.bind _ _) _ => wp_step
+  | |- wp (Option.bind2 _ _) _ => wp_step
+  | |- wp _ _ => wp_step; wp_sync_hook
+  end.
+
 Ltac wp_run_sync :=
-  repeat (lazymatch goal with |- wp _ _ => wp_step; wp_sync_hook end); cbv beta.
+  repeat (lazymatch goal with |- wp _ _ => wp_step_sync end); cbv beta.
