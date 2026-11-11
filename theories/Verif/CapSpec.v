@@ -48,6 +48,41 @@ Proof.
     by rewrite lookup_ge_None_2 by wp_side.
 Qed.
 
+(** Authorization, with what is known of the slot read: its abstraction (the
+capability given by its fields), that it is owned by [ob], not empty, within
+the table, and the property of the slots of the table. *)
+Lemma cap_read_spec (sz : int64) (P : B -> Prop) (t : list B) ob o i :
+  ctable_inv sz P t ->
+  id_abs ob = Some o ->
+  wp (if Int64.ltu i sz then
+        let* b := t.[USIZE.of_u64 i] in ret (Int64.eq (cr_owner b) ob)
+      else ret false) (fun b =>
+    if b then
+      exists v, t !! w2n i = Some v /\
+        cap_abs v = Some {| cowner := id_abs (cr_owner v); cfree := w2n (cr_free v);
+                            csize := w2n (cr_size v); cdata := cr_data v |} /\
+        cap_owner_get (cap_table_abs t) o (w2n i) =
+          Some {| cowner := id_abs (cr_owner v); cfree := w2n (cr_free v);
+                  csize := w2n (cr_size v); cdata := cr_data v |} /\
+        id_abs (cr_owner v) = Some o /\
+        cr_free v <> Int64.zero /\
+        w2n i + w2n (cr_size v) <= length t /\ w2n (cr_free v) <= w2n (cr_size v) /\
+        length t = w2n sz /\
+        P v
+    else cap_owner_get (cap_table_abs t) o (w2n i) = None).
+Proof.
+  intros [Hwf Hrepr Hslot] Hob.
+  eapply wp_mono; [apply (cap_valid_access_spec sz t ob o i Hwf Hob)|].
+  intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
+  pose proof Hc as Hc'. apply cap_abs_Some in Hc' as [Hne ->].
+  exists v. split_and!; try done.
+  - exact (cap_owner_get_owner _ _ _ _ Ho).
+  - exact (cap_wf_range _ _ Hwf _ _ Hv).
+  - exact (cap_wf_free_le _ _ Hwf _ _ Hv).
+  - exact (cap_wf_len _ _ Hwf).
+  - exact (Hslot _ _ Hv Hne).
+Qed.
+
 (** ** Introspection *)
 
 (** The check of introspection: [i] is an authorized capability and [j] is in

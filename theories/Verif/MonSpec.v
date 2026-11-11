@@ -15,51 +15,67 @@ Local Open Scope nat_scope.
 (** ** The process controlled by a capability
 
 Under the invariant, the process stored in a non-empty monitor capability
-(one-based) is the abstract one ([mpid], zero-based), and it exists with all
-its registers and PMP entries. *)
+(one-based) is the abstract one ([mpid], zero-based), and it exists. *)
 Lemma mon_target kb i v c :
   kinv kb -> kb.(types_kstate_mon_table) !! i = Some v -> mon_abs v = Some c ->
-  pid_abs v.(types_mon_t_pid) = Some c.(cdata).(mpid) /\ c.(cdata).(mpid) < PROC_CNT /\
-  exists pr, kb.(types_kstate_procs) !! c.(cdata).(mpid) = Some pr /\
-             length pr.(types_proc_t_regs) = REG_CNT /\
-             length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
+  pid_abs v.(types_mon_t_pid) = Some c.(cdata).(mpid) /\ c.(cdata).(mpid) < PROC_CNT.
 Proof.
   intros Hinv Hv Hc. destruct (cap_abs_Some _ _ Hc) as [Hne ->]. cbn [cdata mpid cr_data mon_repr].
   pose proof (repr_wf_mon_pid _ _ _ (proj1 Hinv) Hv Hne) as Hpid.
-  assert (Hlt : w2n (types_mon_t_pid v) - 1 < PROC_CNT).
-  { destruct Hinv as [_ (_ & _ & _ & _ & (_ & Hrange & _) & _)].
+  split.
+  - unfold id_abs. rewrite Int64.eq_false by done. done.
+  - destruct Hinv as [_ (_ & _ & _ & _ & (_ & Hrange & _) & _)].
     apply (Hrange i).
     rewrite kabs_kmon_tbl. unfold mon_range. rewrite cap_get_abs, Hv. cbn.
-    rewrite cap_abs_nonempty by done. by apply elem_of_singleton. }
-  split_and!.
-  - unfold id_abs. rewrite Int64.eq_false by done. done.
-  - exact Hlt.
-  - by apply kinv_proc.
+    rewrite cap_abs_nonempty by done. by apply elem_of_singleton.
 Qed.
 
-(** Record these facts for every authorized monitor capability looked up. *)
-Ltac mon_target_facts Hinv :=
-  repeat match goal with
-  | Hv : types_kstate_mon_table _ !! _ = Some ?v, Hc : mon_abs ?v = Some _ |- _ =>
-    lazymatch goal with
-    | _ : pid_abs (types_mon_t_pid v) = _ |- _ => fail
-    | _ => let Hp := fresh "Htarget" in let pr := fresh "pr" in
-           destruct (mon_target _ _ _ _ Hinv Hv Hc) as (Hp & ?Hlt & pr & ?Hpr & ?Hregs & ?Hpmp)
-    end
-  end.
+(** ** The invariant of the monitor table
+
+A non-empty monitor capability controls a process: its identifier (one-based)
+is that of a process. *)
+Definition mon_slot_wf (b : Types_mon_t) : Prop :=
+  pid_abs b.(types_mon_t_pid) = Some (w2n b.(types_mon_t_pid) - 1) /\
+  w2n b.(types_mon_t_pid) - 1 < PROC_CNT.
+
+Notation mon_inv := (@ctable_inv Types_mon_t mon_t mon_repr Config_mon_table_size mon_slot_wf).
+
+Lemma kinv_mon_inv kb : kinv kb -> mon_inv kb.(types_kstate_mon_table).
+Proof.
+  intros Hinv. split; [exact (kinv_mon_wf _ Hinv) | exact (repr_wf_mon _ (proj1 Hinv)) |].
+  intros i b Hb Hne. destruct (mon_target _ _ _ _ Hinv Hb (cap_abs_nonempty b Hne)) as (H1 & H2).
+  split; done.
+Qed.
 
 (** [Mon_valid_access] decides abstract authorization. When it succeeds, it
-also exposes the concrete slot and its abstract capability to the caller. *)
+returns what is known of the slot: its abstraction, its owner, its bounds, and
+the process it controls. *)
 Lemma Mon_valid_access_spec ks ob o i :
-  mon_wf ks.(types_kstate_mon_table) ->
+  mon_inv ks.(types_kstate_mon_table) ->
   pid_abs ob = Some o ->
   wp (Mon_valid_access ks ob i) (fun b =>
-    let t := ks.(types_kstate_mon_table) in
     if b then
-      exists v c, t !! w2n i = Some v /\ mon_abs v = Some c /\
-                  cap_owner_get (mon_table_abs t) o (w2n i) = Some c
-    else cap_owner_get (mon_table_abs t) o (w2n i) = None).
-Proof. unfold Mon_valid_access. apply (@cap_valid_access_spec _ _ mon_repr). Qed.
+      exists v, ks.(types_kstate_mon_table) !! w2n i = Some v /\
+        mon_abs v = Some {| cowner := pid_abs v.(types_mon_t_owner); cfree := w2n v.(types_mon_t_cfree);
+                            csize := w2n v.(types_mon_t_csize);
+                            cdata := {| mpid := w2n v.(types_mon_t_pid) - 1 |} |} /\
+        cap_owner_get (mon_table_abs ks.(types_kstate_mon_table)) o (w2n i) =
+          Some {| cowner := pid_abs v.(types_mon_t_owner); cfree := w2n v.(types_mon_t_cfree);
+                  csize := w2n v.(types_mon_t_csize);
+                  cdata := {| mpid := w2n v.(types_mon_t_pid) - 1 |} |} /\
+        pid_abs v.(types_mon_t_owner) = Some o /\
+        v.(types_mon_t_cfree) <> Int64.zero /\
+        w2n i + w2n v.(types_mon_t_csize) <= length ks.(types_kstate_mon_table) /\
+        w2n v.(types_mon_t_cfree) <= w2n v.(types_mon_t_csize) /\
+        length ks.(types_kstate_mon_table) = w2n Config_mon_table_size /\
+        pid_abs v.(types_mon_t_pid) = Some (w2n v.(types_mon_t_pid) - 1) /\
+        w2n v.(types_mon_t_pid) - 1 < PROC_CNT
+    else cap_owner_get (mon_table_abs ks.(types_kstate_mon_table)) o (w2n i) = None).
+Proof.
+  intros Hinv Hob. unfold Mon_valid_access.
+  eapply wp_mono; [apply (@cap_read_spec _ _ mon_repr _ _ _ ob o i Hinv Hob)|].
+  intros [|] H; [|exact H]. destruct H as (v & H). exists v. exact H.
+Qed.
 
 (** [Mon_get_pid] returns the process controlled by an authorized monitor
 capability, and zero otherwise. *)
@@ -75,8 +91,8 @@ Lemma Mon_get_pid_spec ks ob o i :
     end).
 Proof.
   intros Hwf Hob.
-  unfold Mon_get_pid.
-  wp_apply (Mon_valid_access_spec _ _ _ i Hwf Hob).
+  unfold Mon_get_pid, Mon_valid_access.
+  wp_apply (@cap_valid_access_spec _ _ mon_repr _ _ _ _ i Hwf Hob).
   all: wp_run; abs_sync; eauto.
 Qed.
 
@@ -97,7 +113,7 @@ Lemma Mon_introspect_check_spec ks ob o i j :
 Proof.
   intros Hwf Hob. unfold Mon_introspect_check.
   apply (@cap_introspect_check_spec _ _ mon_repr Config_mon_table_size); [done|].
-  by apply Mon_valid_access_spec.
+  unfold Mon_valid_access. by apply (@cap_valid_access_spec _ _ mon_repr).
 Qed.
 
 (** The packed entry [j], as [exec_mon_introspect] packs its abstraction (zero

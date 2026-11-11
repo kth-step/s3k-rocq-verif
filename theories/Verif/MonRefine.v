@@ -14,6 +14,10 @@ Local Open Scope nat_scope.
 Each concrete operation refines its abstract counterpart, applied to the
 abstraction [kabs] of the concrete state, under the invariant [kinv]. The helpers they call are specified in [MonSpec]. *)
 
+(** The invariant of the monitor table, which its reads take. *)
+Ltac mon_facts Hinv :=
+  kinv_facts Hinv; pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv.
+
 (** ** Delete and transfer *)
 
 Theorem mon_delete_refine kb oa ob ia ib :
@@ -22,7 +26,7 @@ Theorem mon_delete_refine kb oa ob ia ib :
   w2n ib = ia ->
   refines kb (Mon_delete kb ob ib) (Some (exec_mon_delete (kabs kb) oa ia)).
 Proof.
-  intros Hinv Hob <-. kinv_facts Hinv.
+  intros Hinv Hob <-. mon_facts Hinv.
   unfold refines, Mon_delete, exec_mon_delete.
   wp_run; abs_step; ks_finish.
 Qed.
@@ -34,7 +38,7 @@ Theorem mon_transfer_refine kb oa ob ia ib ta tb :
   pid_abs tb = Some ta ->
   refines kb (Mon_transfer kb ob ib tb) (Some (exec_mon_transfer (kabs kb) oa ia ta)).
 Proof.
-  intros Hinv Hob <- Htb. kinv_facts Hinv.
+  intros Hinv Hob <- Htb. mon_facts Hinv.
   unfold refines, Mon_transfer, exec_mon_transfer.
   wp_run; abs_step; ks_finish.
 Qed.
@@ -49,7 +53,7 @@ Theorem mon_derive_refine kb oa ob ia ib csa csb :
   w2n csb = csa ->
   refines kb (Mon_derive kb ob ib csb) (exec_mon_derive (kabs kb) oa ia csa).
 Proof.
-  intros Hinv Hob <- <-. kinv_facts Hinv.
+  intros Hinv Hob <- <-. mon_facts Hinv.
   unfold refines, Mon_derive, exec_mon_derive.
   wp_run; cap_slot_facts Hmon_wf; cap_fields; abs_step.
   (* the child is carved from the end of the parent's free extent *)
@@ -110,9 +114,9 @@ Theorem mon_revoke_refine kb oa ob ia ib :
   w2n ib = ia ->
   refines kb (Mon_revoke kb ob ib) (exec_mon_revoke (kabs kb) oa ia).
 Proof.
-  intros Hinv Hob <-. kinv_facts Hinv.
+  intros Hinv Hob <-. mon_facts Hinv.
   unfold refines, Mon_revoke. rewrite exec_mon_revoke_split.
-  wp_apply (Mon_valid_access_spec _ _ _ ib Hmon_wf Hob); abs_sync.
+  wp_apply (Mon_valid_access_spec _ _ _ ib Hmon_inv Hob); abs_sync.
   - (* authorized: continue with the callee's specification *)
     eapply Mon_revoke_once_spec; eassumption.
   - (* not authorized *)
@@ -127,10 +131,9 @@ Theorem mon_suspend_refine kb oa ob ia ib b :
   w2n ib = ia ->
   refines kb (Mon_suspend kb ob ib b) (exec_mon_suspend (kabs kb) oa ia b).
 Proof.
-  intros Hinv Hob <-. kinv_facts Hinv.
+  intros Hinv Hob <-. mon_facts Hinv.
   unfold refines, Mon_suspend, exec_mon_suspend.
-  wp_run. mon_target_facts Hinv. wp_run.
-  all: abs_step; ks_finish.
+  wp_run. all: abs_step; ks_finish.
 Qed.
 
 (** ** Registers
@@ -145,10 +148,9 @@ Theorem mon_reg_set_refine kb oa ob ia ib reg v :
   w2n reg < REG_CNT ->
   refines kb (Mon_reg_set kb ob ib reg v) (exec_mon_reg_set (kabs kb) oa ia (w2n reg) v).
 Proof.
-  intros Hinv Hob <- Hreg. kinv_facts Hinv.
+  intros Hinv Hob <- Hreg. mon_facts Hinv.
   unfold refines, Mon_reg_set, exec_mon_reg_set.
-  wp_run. mon_target_facts Hinv. wp_run.
-  all: abs_step; ks_finish.
+  wp_run. all: abs_step; ks_finish.
 Qed.
 
 (** The check of the register read: its error code is the one of
@@ -163,10 +165,9 @@ Lemma Mon_reg_get_check_spec kb oa ob ib reg :
     | None => False
     end).
 Proof.
-  intros Hinv Hob Hreg. kinv_facts Hinv.
+  intros Hinv Hob Hreg. mon_facts Hinv.
   unfold Mon_reg_get_check, exec_mon_reg_get.
-  wp_run. mon_target_facts Hinv. wp_run.
-  all: abs_step; done.
+  wp_run. all: abs_step; done.
 Qed.
 
 (** ** Virtual registers (extension)
@@ -178,9 +179,9 @@ Lemma Mon_vreg_set_spec kb oa ob ib vreg v :
   pid_abs ob = Some oa ->
   wp (Mon_vreg_set kb ob ib vreg v) (fun kb' => kabs kb' = kabs kb /\ repr_wf kb').
 Proof.
-  intros Hinv Hob. kinv_facts Hinv.
+  intros Hinv Hob. mon_facts Hinv.
   unfold Mon_vreg_set.
-  wp_run. all: mon_target_facts Hinv. all: wp_run.
+  wp_run.
   all: split; [barocq_simpl "abs" goal; first [reflexivity | assumption]
               | apply repr_wf_set_errcode; auto].
 Qed.
@@ -189,4 +190,4 @@ Lemma Mon_vreg_get_check_spec kb oa ob ib vreg :
   kinv kb ->
   pid_abs ob = Some oa ->
   wp (Mon_vreg_get_check kb ob ib vreg) (fun _ => True).
-Proof. intros Hinv Hob. kinv_facts Hinv. unfold Mon_vreg_get_check. wp_run; done. Qed.
+Proof. intros Hinv Hob. mon_facts Hinv. unfold Mon_vreg_get_check. wp_run; done. Qed.

@@ -648,22 +648,21 @@ Proof.
   { exact (sys_err _). }
   rewrite cmpu_ge_nat in Hc. apply bool_decide_eq_false_1 in Hc.
   change (w2n Config_num_regs) with 32 in Hc.
-  kinv_facts Hinv. unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
-  wp_apply (Mon_valid_access_spec _ _ _ i Hmon_wf Hob).
-  all: rewrite kabs_kmon_tbl, Hpost; cbn [negb].
+  kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
+  unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
+  rewrite kabs_kmon_tbl, kabs_kptable.
+  wp_apply (Mon_valid_access_spec _ _ _ i Hmon_inv Hob).
+  all: abs_rw; abs_fields; cbn [negb].
   2: { apply wp_ret. apply wp_if_true; [reflexivity|]. exact (sys_ret2_arm _ _). }
-  destruct (mon_target _ _ _ _ Hinv Hpost0 Hpost1) as (Htarget & Hlt & q & Hq & Hqregs & _).
-  rewrite kabs_kptable, (ptable_get_abs _ _ _ Hq). cbv iota.
-  rewrite proc_abs_pregs, decide_False by (intros Hne; apply Hne; exact Hqregs).
   wp_step. wp_step.
-  wp_apply (Proc_is_busy_spec kb _ _ Hprocs Htarget Hlt).
-  all: proc_known Hq; abs_rw.
+  wp_apply (Proc_is_busy_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)).
+  all: abs_rw; abs_decide; cbv iota.
   - apply wp_ret. apply wp_if_true; [reflexivity|]. exact (sys_ret2_arm _ _).
   - apply wp_ret. apply wp_if_false; [reflexivity|].
     wp_step. wp_step. wp_step.
-    wp_apply (Proc_get_reg_idx_spec kb _ _ Hprocs Htarget Hlt reg ltac:(unfold REG_CNT; lia)).
-    proc_known Hq. subst r.
-    exact (sys_ret2_arm _ _).
+    wp_apply (Proc_get_reg_idx_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption) reg
+                ltac:(unfold REG_CNT; lia)).
+    abs_rw. subst r. exact (sys_ret2_arm _ _).
 Qed.
 
 (** *** Yield to a monitored process
@@ -676,31 +675,27 @@ Theorem syscall_mon_yield_refine i :
   sys_refines ob p (Mon_yield kb ob i) (exec_syscall_mon_yield (kabs kb) p i).
 Proof.
   unfold sys_refines, Mon_yield, exec_syscall_mon_yield. change int64_to_nat with w2n. cbv zeta.
-  kinv_facts Hinv.
-  wp_apply (Mon_valid_access_spec _ _ _ i Hmon_wf Hob).
-  all: rewrite kabs_kmon_tbl, Hpost; cbn [negb].
+  kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
+  rewrite kabs_kmon_tbl, kabs_kptable.
+  wp_apply (Mon_valid_access_spec _ _ _ i Hmon_inv Hob).
+  all: abs_rw; abs_fields; cbn [negb].
   2: { exact (sys_err _). }
-  destruct (mon_target _ _ _ _ Hinv Hpost0 Hpost1) as (Htarget & Hlt & q & Hq & Hqregs & _).
-  rewrite kabs_kptable, decide_True.
-  2: { rewrite array_abs_length. by eapply lookup_lt_Some. }
-  rewrite (ptable_get_abs _ _ _ Hq). cbv iota.
+  rewrite array_abs_length, (proj1 Hprocs), decide_True by assumption. cbv iota.
   wp_step. wp_step. wp_step. wp_step.
-  wp_apply (Proc_can_acquire_spec kb _ _ Hprocs Htarget Hlt).
-  all: proc_known Hq; abs_rw; cbn [negb]; cbv iota.
+  wp_apply (Proc_can_acquire_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)).
+  all: abs_rw; cbn [negb]; cbv iota.
   2: { exact (sys_err _). }
   (* the caller is busy, so it is not the process yielded to *)
   assert (Hne : types_mon_t_pid x <> ob).
-  { intros E. rewrite E, Hob in Htarget. injection Htarget as Hm.
-    rewrite <- Hm, Hpr in Hq. injection Hq as <-.
-    match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
-  wp_apply (Proc_acquire_spec kb _ _ Hprocs Htarget Hlt). subst r. apply wp_ret.
-  split.
-  - unfold sys_finish, exec_release.
-    barocq_simpl "records" goal.
-    rewrite Int64.eq_false by exact Hne. rewrite Htarget.
-    barocq_simpl "abs" goal. barocq_simpl "records" goal.
-    abs_rw. destruct (ptable_busy_upd p false _); reflexivity.
-  - repr_finish.
+  { intros E. rewrite E, Hob in *.
+    match goal with H : Some p = Some _ |- _ => injection H as Hm end. rewrite <- Hm in *.
+    proc_known Hpr. match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
+  wp_apply (Proc_acquire_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)). subst r.
+  apply wp_ret. split; [|repr_finish].
+  unfold sys_finish, exec_release. barocq_simpl "records" goal.
+  rewrite Int64.eq_false by exact Hne.
+  barocq_simpl "abs" goal. barocq_simpl "records" goal. abs_rw. abs_ids.
+  destruct (ptable_busy_upd p false _); reflexivity.
 Qed.
 
 (** *** Invalid syscalls *)

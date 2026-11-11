@@ -69,6 +69,16 @@ Record cap_wf (sz : int64) (t : list B) : Prop := {
     t !! (i + w2n (cr_free b)) = Some bj -> cr_free bj <> Int64.zero;
 }.
 
+(** The invariant of one table, as the refinement proofs use it: [cap_wf],
+[cap_repr_wf], and a property [P] of each non-empty slot, specific to the kind
+of capability (e.g. the process a monitor capability controls exists). A read
+of the table returns what it says about the slot read. *)
+Record ctable_inv (sz : int64) (P : B -> Prop) (t : list B) : Prop := {
+  ctable_inv_wf : cap_wf sz t;
+  ctable_inv_repr : cap_repr_wf t;
+  ctable_inv_slot : forall i b, t !! i = Some b -> cr_free b <> Int64.zero -> P b;
+}.
+
 (** ** Slots *)
 
 Lemma cap_abs_empty b : cr_free b = Int64.zero -> cap_abs b = None.

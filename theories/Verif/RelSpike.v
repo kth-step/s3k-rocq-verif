@@ -18,24 +18,9 @@ among its arguments; the abstract side is rewritten after every step
 
 (** ** Helpers: one specification each *)
 
-(** Authorization returns everything known about the capability (D3). *)
-Lemma Mon_valid_access_rel kb ob o i :
-  kinv kb -> pid_abs ob = Some o ->
-  wp (Mon_valid_access kb ob i) (fun b =>
-    if b then
-      exists v c, kb.(types_kstate_mon_table) !! w2n i = Some v /\ mon_abs v = Some c /\
-                  cap_owner_get (mon_table_abs kb.(types_kstate_mon_table)) o (w2n i) = Some c /\
-                  pid_abs v.(types_mon_t_pid) = Some c.(cdata).(mpid) /\
-                  c.(cdata).(mpid) < PROC_CNT
-    else cap_owner_get (mon_table_abs kb.(types_kstate_mon_table)) o (w2n i) = None).
-Proof.
-  intros Hinv Hob.
-  eapply wp_mono; [apply (Mon_valid_access_spec _ _ _ i (kinv_mon_wf _ Hinv) Hob)|].
-  intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
-  destruct (mon_target _ _ _ _ Hinv Hv Hc) as (Ht & Hlt & _).
-  exists v, c. split_and!; done.
-Qed.
-
+(** Authorization returns everything known about the capability (D3). For
+monitors, this is now [Mon_valid_access_spec] in the database (REFACTOR.md,
+step 3). *)
 Lemma Mem_valid_access_rel kb ob o i :
   kinv kb -> pid_abs ob = Some o ->
   wp (Mem_valid_access kb ob i) (fun b =>
@@ -76,7 +61,6 @@ database does, the specification is chosen by the head constant of the
 computation: trying each with [eapply] unfolds definitions before failing. *)
 Ltac rel_spec :=
   lazymatch goal with
-  | |- wp (Mon_valid_access _ _ _) _ => wp_use_spec Mon_valid_access_rel
   | |- wp (Mem_valid_access _ _ _) _ => wp_use_spec Mem_valid_access_rel
   | |- wp (Mem_clear_slot _ _ _) _ => wp_use_spec Mem_clear_slot_rel
   end.
@@ -90,7 +74,8 @@ Ltac rel_run := refine_run.
 Ltac rel_intro Hinv :=
   pose proof (proj1 Hinv) as ?Hrepr;
   pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as ?Hprocs;
-  pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots.
+  pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots;
+  pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv.
 
 (** ** Proofs *)
 
@@ -136,12 +121,12 @@ Proof.
   2,3: split; [rewrite (sys_finish_same _ _ Hob _ false) by done; reflexivity | repr_finish].
   (* the caller is busy, so it is not the process yielded to *)
   assert (Hne : types_mon_t_pid x <> ob).
-  { intros E. rewrite E, Hob in Hpost3. injection Hpost3 as Hm. rewrite <- Hm in Hpost5.
-    rewrite (ptable_get_abs _ _ _ Hpr) in Hpost5. injection Hpost5 as <-.
-    rewrite Hbusy in Hpost4. done. }
+  { intros E. rewrite E, Hob in *.
+    match goal with H : Some p = Some _ |- _ => injection H as Hm end. rewrite <- Hm in *.
+    proc_known Hpr. match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
   split; [|repr_finish].
   unfold sys_finish, exec_release. barocq_simpl "records" goal.
-  rewrite Int64.eq_false by exact Hne. rewrite Hpost3.
-  barocq_simpl "abs" goal. barocq_simpl "records" goal.
+  rewrite Int64.eq_false by exact Hne.
+  barocq_simpl "abs" goal. barocq_simpl "records" goal. abs_rw. abs_ids.
   destruct (ptable_busy_upd p false _); reflexivity.
 Qed.
