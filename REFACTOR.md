@@ -364,12 +364,33 @@ keeps the tree building.
    - Not done: keeping the abstract capability a variable rather than its
      literal. It would change the shape of the goals the proofs show, for speed
      only.
-6. **Cheap and certain reductions.** The dispatch table (item 1): generate
+6. **Cheap and certain reductions** (done, see below). The dispatch table (item 1): generate
    `decode_of`, the arm table and the bounds. The introspection arms (item 5): one
    generic lemma over `CapRepr` with the new read specification, which also
    retires the old form of the capability reads (`Mon_get_pid`, the introspection
    checks). The kind specifications of the reads as instances of `cap_read_spec`,
    with the slot property unfolded by `wp_open`.
+
+   Done, with readability first:
+   - Dispatch. The arm is chosen by name: `sys_arm` finds the sub-handler
+     `exec_syscall_X` in the goal and applies `syscall_X_refine` (the 25
+     alternatives of `first` are gone; a new syscall needs its theorem, nothing in
+     `TopRefine.v`). `decode_of` is the specification's decoding of the number of
+     a constructor (`exec_syscall_decode (Int64.repr (Syscall_syscall_to_Z c))`),
+     not a second table. `Barocq.enum` generates `E_of_Z_total` (every number
+     below the number of constructors decodes), which replaces
+     `syscall_of_Z_total` and its `do 28`; `decode_large` uses `repeat`.
+   - Reads. `cap_read_post` (a notation, so that `wp_open` splits it) is the
+     postcondition of `cap_read_spec`; the slot properties `{mon,tsl,mem}_slot_wf`
+     are notations too. `{Mon,Tsl,Mem}_valid_access_spec` are one-line instances,
+     and the record notations `*_cap_of` are gone. Facts come out as before:
+     entry normalization reads `cr_owner v` etc. as the concrete fields.
+   - Not done: the generic introspection lemma. The three arms are parallel and
+     read directly; a lemma taking the check and raw specifications of a kind as
+     parameters would be harder to read than the three proofs. The old form of
+     the reads stays for `Mon_get_pid` and the introspection checks.
+   - `TopRefine.v` and the four specification files: 181 lines removed, 114
+     added (the generator of totality lemmas included).
 7. **Generators, by measurement.** Rerun the instrumented build, then remove what
    does not fire. (`Barocq.record` is replaced by a simplifier in step 5.) The rest
    of item 5 (genericity across kinds) only where proofs are still duplicated.

@@ -1,3 +1,4 @@
+From elpi Require Import elpi.
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
@@ -179,57 +180,55 @@ Proof.
   all: rewrite ?list_insert_insert_eq, ?U64_of_i64_id, (list_insert_insert_ne _ 0 12) by lia; reflexivity.
 Qed.
 
-(** *** The dispatch *)
+(** *** The dispatch
 
-Lemma syscall_of_Z_total z :
-  (0 <= z < 28)%Z -> exists c, Syscall_syscall_of_Z z = Some c /\ Syscall_syscall_to_Z c = z.
-Proof.
-  intros H. assert (Hz : exists n, z = Z.of_nat n /\ n < 28) by (exists (Z.to_nat z); lia).
-  destruct Hz as (n & -> & Hn).
-  do 28 (destruct n as [|n]; [eexists; split; reflexivity|]). lia.
-Qed.
+The implementation numbers syscalls by the constructors of [Syscall_syscall],
+the specification by [exec_syscall_decode]. [decode_of c] is the
+specification's decoding of the number of [c]. *)
 
 Definition decode_of (c : Syscall_syscall) : systemcall_enum :=
-  match c with
-  | Syscall_Syscall_pid_get => SYSCALL_PID_GET
-  | Syscall_Syscall_yield => SYSCALL_YIELD
-  | Syscall_Syscall_sync => SYSCALL_SYNC
-  | Syscall_Syscall_mem_introspect => SYSCALL_MEM_INTROSPECT
-  | Syscall_Syscall_mem_derive => SYSCALL_MEM_DERIVE
-  | Syscall_Syscall_mem_revoke => SYSCALL_MEM_REVOKE
-  | Syscall_Syscall_mem_delete => SYSCALL_MEM_DELETE
-  | Syscall_Syscall_mem_grant => SYSCALL_MEM_GRANT
-  | Syscall_Syscall_tsl_introspect => SYSCALL_TSL_INTROSPECT
-  | Syscall_Syscall_tsl_derive => SYSCALL_TSL_DERIVE
-  | Syscall_Syscall_tsl_revoke => SYSCALL_TSL_REVOKE
-  | Syscall_Syscall_tsl_delete => SYSCALL_TSL_DELETE
-  | Syscall_Syscall_tsl_grant => SYSCALL_TSL_GRANT
-  | Syscall_Syscall_mon_introspect => SYSCALL_MON_INTROSPECT
-  | Syscall_Syscall_mon_derive => SYSCALL_MON_DERIVE
-  | Syscall_Syscall_mon_revoke => SYSCALL_MON_REVOKE
-  | Syscall_Syscall_mon_delete => SYSCALL_MON_DELETE
-  | Syscall_Syscall_mon_grant => SYSCALL_MON_GRANT
-  | Syscall_Syscall_mem_set => SYSCALL_MEM_SET
-  | Syscall_Syscall_mon_suspend => SYSCALL_MON_SUSPEND
-  | Syscall_Syscall_mon_yield => SYSCALL_MON_YIELD
-  | Syscall_Syscall_mon_reg_get => SYSCALL_MON_REG_GET
-  | Syscall_Syscall_mon_reg_set => SYSCALL_MON_REG_SET
-  | Syscall_Syscall_mon_mem_set => SYSCALL_MON_MEM_SET
-  | _ => SYSCALL_INVALID
-  end.
+  exec_syscall_decode (Int64.repr (Syscall_syscall_to_Z c)).
 
 Lemma decode_spec r c :
   w2n r = Z.to_nat (Syscall_syscall_to_Z c) -> exec_syscall_decode r = decode_of c.
 Proof.
-  intros H. unfold exec_syscall_decode. change int64_to_nat with w2n. rewrite H. destruct c; reflexivity.
+  intros H. unfold decode_of, exec_syscall_decode. change int64_to_nat with w2n.
+  rewrite H. destruct c; reflexivity.
 Qed.
 
 Lemma decode_large r : 28 <= w2n r -> exec_syscall_decode r = SYSCALL_INVALID.
 Proof.
   intros H. unfold exec_syscall_decode. change int64_to_nat with w2n.
   destruct (w2n r) as [|n]; [lia|].
-  do 27 (destruct n as [|n]; [lia|]). reflexivity.
+  repeat (destruct n as [|n]; [lia|]). reflexivity.
 Qed.
+
+(** [decode_of] of a constructor, computed. *)
+Ltac decode_compute :=
+  lazymatch goal with
+  | |- context[decode_of ?c] => let d := eval vm_compute in (decode_of c) in change (decode_of c) with d
+  end.
+
+(** The arm of the dispatch: the refinement of the sub-handler
+[exec_syscall_X] of the specification in the goal is [syscall_X_refine]. *)
+Ltac sys_arm_apply lem := eapply lem; eassumption.
+
+Elpi Tactic sys_arm_find.
+Elpi Accumulate lp:{{
+  pred sub-handler i:term, o:constant.
+  sub-handler (app [global (const F) | _]) F :-
+    rex.match "^exec_syscall_" {coq.gref->id (const F)}, !.
+  sub-handler (app L) F :- std.mem L T, sub-handler T F, !.
+  sub-handler (fun _ _ B) F :- pi x\ sub-handler (B x) F, !.
+
+  solve (goal _ _ Ty _ _ as G) GL :-
+    sub-handler Ty F,
+    rex.replace "^exec_" "" {coq.gref->id (const F)} Base,
+    coq.locate {calc (Base ^ "_refine")} L,
+    coq.ltac.call "sys_arm_apply" [trm (global L)] G GL.
+  solve _ _ :- coq.ltac.fail _ "sys_arm: no refinement for this sub-handler".
+}}.
+Ltac sys_arm := elpi sys_arm_find.
 
 Lemma dispatch_refine kb ob p pr r :
   kinv kb -> pid_abs ob = Some p ->
@@ -258,7 +257,7 @@ Proof.
   { apply bool_decide_eq_true_1 in Hc. rewrite decode_large by lia.
     eapply syscall_invalid_refine; eassumption. }
   apply bool_decide_eq_false_1 in Hc.
-  destruct (syscall_of_Z_total (U64.to_Z r)) as (c & Hof & Hz).
+  destruct (Syscall_syscall_of_Z_total (U64.to_Z r)) as (c & Hof & Hz).
   { unfold U64.to_Z, w2n in *. pose proof (Int64.unsigned_range r). lia. }
   assert (Hw : w2n r = Z.to_nat (Syscall_syscall_to_Z c)) by (rewrite Hz; reflexivity).
   rewrite (decode_spec r c Hw), Hof.
@@ -269,32 +268,8 @@ Proof.
   { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ (proj1 Hinv)) in Hpr. }
   do 5 (wp_apply (Proc_get_reg_spec kb ob p Hprocs Hob Hlt); proc_known Hpr;
         match goal with H : ?r = proc_reg_get _ _ |- _ => subst r end).
-  destruct c; cbn [decode_of]; cbv iota;
-    first [ exfalso; cbn in Hw; lia
-          | eapply syscall_pid_get_refine; eassumption
-          | eapply syscall_yield_refine; eassumption
-          | eapply syscall_sync_refine; eassumption
-          | eapply syscall_mem_introspect_refine; eassumption
-          | eapply syscall_mem_derive_refine; eassumption
-          | eapply syscall_mem_revoke_refine; eassumption
-          | eapply syscall_mem_delete_refine; eassumption
-          | eapply syscall_mem_grant_refine; eassumption
-          | eapply syscall_tsl_introspect_refine; eassumption
-          | eapply syscall_tsl_derive_refine; eassumption
-          | eapply syscall_tsl_revoke_refine; eassumption
-          | eapply syscall_tsl_delete_refine; eassumption
-          | eapply syscall_tsl_grant_refine; eassumption
-          | eapply syscall_mon_introspect_refine; eassumption
-          | eapply syscall_mon_derive_refine; eassumption
-          | eapply syscall_mon_revoke_refine; eassumption
-          | eapply syscall_mon_delete_refine; eassumption
-          | eapply syscall_mon_grant_refine; eassumption
-          | eapply syscall_mem_set_refine; eassumption
-          | eapply syscall_mon_suspend_refine; eassumption
-          | eapply syscall_mon_yield_refine; eassumption
-          | eapply syscall_mon_reg_get_refine; eassumption
-          | eapply syscall_mon_reg_set_refine; eassumption
-          | eapply syscall_mon_mem_set_refine; eassumption ].
+  (* the extensions (24 to 27) are excluded *)
+  destruct c; decode_compute; cbv iota; first [exfalso; cbn in Hw; lia | sys_arm].
 Qed.
 
 (** *** The syscall handler

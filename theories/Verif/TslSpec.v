@@ -29,19 +29,12 @@ Proof.
   exact (Hc _ eq_refl).
 Qed.
 
-(** The abstract capability of a non-empty slot [v], given by its fields. A
-notation, so that tactics see the record. *)
-Notation tsl_cap_of v := {| cowner := pid_abs v.(types_tsl_t_owner); cfree := w2n v.(types_tsl_t_cfree);
-                                csize := w2n v.(types_tsl_t_csize);
-                                cdata := {| thart := w2n v.(types_tsl_t_hart); tbase := w2n v.(types_tsl_t_base);
-                                            tsize := w2n v.(types_tsl_t_size);
-                                            tfree := w2n v.(types_tsl_t_free) |} |} (only parsing).
-
 (** ** The invariant of the time slice table *)
-Definition tsl_slot_wf (b : Types_tsl_t) : Prop :=
-  0 < w2n b.(types_tsl_t_size) /\ w2n b.(types_tsl_t_free) <= w2n b.(types_tsl_t_size) /\
-  w2n b.(types_tsl_t_base) + w2n b.(types_tsl_t_size) <= w2n Config_max_time_slot /\
-  w2n b.(types_tsl_t_hart) < w2n Platform_num_harts.
+Notation tsl_slot_wf :=
+  (fun b : Types_tsl_t =>
+    0 < w2n b.(types_tsl_t_size) /\ w2n b.(types_tsl_t_free) <= w2n b.(types_tsl_t_size) /\
+    w2n b.(types_tsl_t_base) + w2n b.(types_tsl_t_size) <= w2n Config_max_time_slot /\
+    w2n b.(types_tsl_t_hart) < w2n Platform_num_harts) (only parsing).
 
 Notation tsl_inv := (@ctable_inv Types_tsl_t tsl_t tsl_repr Config_tsl_table_size tsl_slot_wf).
 
@@ -57,26 +50,8 @@ its hart and slots. *)
 Lemma Tsl_valid_access_spec ks ob o i :
   tsl_inv ks.(types_kstate_tsl_table) ->
   pid_abs ob = Some o ->
-  wp (Tsl_valid_access ks ob i) (fun b =>
-    if b then
-      exists v, ks.(types_kstate_tsl_table) !! w2n i = Some v /\
-        tsl_abs v = Some (tsl_cap_of v) /\
-        cap_owner_get (tsl_table_abs ks.(types_kstate_tsl_table)) o (w2n i) =
-          Some (tsl_cap_of v) /\
-        pid_abs v.(types_tsl_t_owner) = Some o /\
-        v.(types_tsl_t_cfree) <> Int64.zero /\
-        w2n i + w2n v.(types_tsl_t_csize) <= length ks.(types_kstate_tsl_table) /\
-        w2n v.(types_tsl_t_cfree) <= w2n v.(types_tsl_t_csize) /\
-        length ks.(types_kstate_tsl_table) = w2n Config_tsl_table_size /\
-        0 < w2n v.(types_tsl_t_size) /\ w2n v.(types_tsl_t_free) <= w2n v.(types_tsl_t_size) /\
-        w2n v.(types_tsl_t_base) + w2n v.(types_tsl_t_size) <= w2n Config_max_time_slot /\
-        w2n v.(types_tsl_t_hart) < w2n Platform_num_harts
-    else cap_owner_get (tsl_table_abs ks.(types_kstate_tsl_table)) o (w2n i) = None).
-Proof.
-  intros Hinv Hob. unfold Tsl_valid_access.
-  eapply wp_mono; [apply (@cap_read_spec _ _ tsl_repr _ _ _ ob o i Hinv Hob)|].
-  intros [|] H; [|exact H]. destruct H as (v & H). exists v. exact H.
-Qed.
+  wp (Tsl_valid_access ks ob i) (cap_read_post Config_tsl_table_size ks.(types_kstate_tsl_table) o i tsl_slot_wf).
+Proof. unfold Tsl_valid_access. apply (@cap_read_spec _ _ tsl_repr). Qed.
 
 (** The check of [Tsl_derive], as the condition of [exec_tsl_derive]. *)
 Lemma Tsl_not_derivable_abs b csz sz :

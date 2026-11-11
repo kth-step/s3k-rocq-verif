@@ -30,19 +30,14 @@ Proof.
     rewrite cap_abs_nonempty by done. by apply elem_of_singleton.
 Qed.
 
-(** The abstract capability of a non-empty slot [v], given by its fields. A
-notation, so that tactics see the record. *)
-Notation mon_cap_of v := {| cowner := pid_abs v.(types_mon_t_owner); cfree := w2n v.(types_mon_t_cfree);
-                                csize := w2n v.(types_mon_t_csize);
-                                cdata := {| mpid := w2n v.(types_mon_t_pid) - 1 |} |} (only parsing).
-
 (** ** The invariant of the monitor table
 
 A non-empty monitor capability controls a process: its identifier (one-based)
 is that of a process. *)
-Definition mon_slot_wf (b : Types_mon_t) : Prop :=
-  pid_abs b.(types_mon_t_pid) = Some (w2n b.(types_mon_t_pid) - 1) /\
-  w2n b.(types_mon_t_pid) - 1 < PROC_CNT.
+Notation mon_slot_wf :=
+  (fun b : Types_mon_t =>
+    pid_abs b.(types_mon_t_pid) = Some (w2n b.(types_mon_t_pid) - 1) /\
+    w2n b.(types_mon_t_pid) - 1 < PROC_CNT) (only parsing).
 
 Notation mon_inv := (@ctable_inv Types_mon_t mon_t mon_repr Config_mon_table_size mon_slot_wf).
 
@@ -59,25 +54,8 @@ the process it controls. *)
 Lemma Mon_valid_access_spec ks ob o i :
   mon_inv ks.(types_kstate_mon_table) ->
   pid_abs ob = Some o ->
-  wp (Mon_valid_access ks ob i) (fun b =>
-    if b then
-      exists v, ks.(types_kstate_mon_table) !! w2n i = Some v /\
-        mon_abs v = Some (mon_cap_of v) /\
-        cap_owner_get (mon_table_abs ks.(types_kstate_mon_table)) o (w2n i) =
-          Some (mon_cap_of v) /\
-        pid_abs v.(types_mon_t_owner) = Some o /\
-        v.(types_mon_t_cfree) <> Int64.zero /\
-        w2n i + w2n v.(types_mon_t_csize) <= length ks.(types_kstate_mon_table) /\
-        w2n v.(types_mon_t_cfree) <= w2n v.(types_mon_t_csize) /\
-        length ks.(types_kstate_mon_table) = w2n Config_mon_table_size /\
-        pid_abs v.(types_mon_t_pid) = Some (w2n v.(types_mon_t_pid) - 1) /\
-        w2n v.(types_mon_t_pid) - 1 < PROC_CNT
-    else cap_owner_get (mon_table_abs ks.(types_kstate_mon_table)) o (w2n i) = None).
-Proof.
-  intros Hinv Hob. unfold Mon_valid_access.
-  eapply wp_mono; [apply (@cap_read_spec _ _ mon_repr _ _ _ ob o i Hinv Hob)|].
-  intros [|] H; [|exact H]. destruct H as (v & H). exists v. exact H.
-Qed.
+  wp (Mon_valid_access ks ob i) (cap_read_post Config_mon_table_size ks.(types_kstate_mon_table) o i mon_slot_wf).
+Proof. unfold Mon_valid_access. apply (@cap_read_spec _ _ mon_repr). Qed.
 
 (** [Mon_get_pid] returns the process controlled by an authorized monitor
 capability, and zero otherwise. *)

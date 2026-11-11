@@ -13,8 +13,9 @@ needs about its types and constants, from the shallow embedding itself:
   [M] whose name starts with [prefix];
 - [Barocq.types M]: [Barocq.enum] for every enumeration of [M] (an inductive
   [E] with Barocq's [E_to_Z] and [E_of_Z]);
-- [Barocq.enum E]: that decoding inverts encoding for an enumeration [E], and
-  that the encoding is injective;
+- [Barocq.enum E]: that decoding inverts encoding for an enumeration [E], that
+  the encoding is injective, and that every number below the number of
+  constructors decodes;
 - [Barocq.rewrite "tag" L]: record an existing equation [L] (e.g. one written
   by hand, such as the projections of a type class instance).
 
@@ -49,6 +50,15 @@ Lemma enum_to_Z_inj {A} (f : A -> Z) (g : Z -> option A) :
 Proof. intros H a b E. apply (inj Some). by rewrite <- (H a), <- (H b), E. Qed.
 
 Ltac barocq_enum_roundtrip := intros []; reflexivity.
+
+(** Every number below the number of constructors decodes: by cases on the
+number, as many as there are constructors. *)
+Ltac barocq_enum_total :=
+  intros z Hz;
+  assert (Hn : exists n, z = Z.of_nat n) by (exists (Z.to_nat z); lia);
+  destruct Hn as [n ->];
+  repeat (destruct n as [|n]; [eexists; split; reflexivity |]);
+  lia.
 
 Elpi File barocq.gen lp:{{
 
@@ -113,7 +123,11 @@ Elpi File barocq.gen lp:{{
 
   % ** Enumerations
 
-  % [enum-lemmas I ToZ OfZ] derives [E_of_Z_to_Z] and [E_to_Z_inj].
+  pred nat-of i:int, o:term.
+  nat-of 0 {{ O }} :- !.
+  nat-of N {{ S lp:M }} :- N1 is N - 1, nat-of N1 M.
+
+  % [enum-lemmas I ToZ OfZ] derives [E_of_Z_to_Z], [E_to_Z_inj] and [E_of_Z_total].
   pred enum-lemmas i:inductive, i:gref, i:gref.
   enum-lemmas I ToZR OfZR :-
     EName = {coq.gref->id (indt I)},
@@ -128,7 +142,17 @@ Elpi File barocq.gen lp:{{
     register [EName, "enums"] RT [OfZR, ToZR],
     % [E_to_Z_inj : forall a b, E_to_Z a = E_to_Z b -> a = b]
     coq.elaborate-skeleton {{ enum_to_Z_inj lp:ToZ lp:OfZ lp:{{ global (const RT) }} }} TyInj BoInj ok,
-    coq.env.add-const {calc (EName ^ "_to_Z_inj")} BoInj TyInj @opaque! _.
+    coq.env.add-const {calc (EName ^ "_to_Z_inj")} BoInj TyInj @opaque! _,
+    % [E_of_Z_total : forall z, (0 <= z < N)%Z -> exists e, E_of_Z z = Some e /\ E_to_Z e = z],
+    % with [N] the number of constructors
+    coq.env.indt I _ _ _ _ Ks _, std.length Ks N, nat-of N NN, NZ = {{ Z.of_nat lp:NN }},
+    coq.elaborate-skeleton
+      {{ forall z : Z, (0 <= z < lp:NZ)%Z -> exists e : lp:E, lp:OfZ z = Some e /\ lp:ToZ e = z }}
+      _ StmtT ok,
+    coq.elaborate-skeleton _ StmtT BoT ok,
+    coq.ltac.collect-goals BoT [GT] [],
+    coq.ltac.open (g\ gl\ coq.ltac.call "barocq_enum_total" [] g gl ok) GT [],
+    coq.env.add-const {calc (EName ^ "_of_Z_total")} BoT StmtT @opaque! _.
 
   % ** Modules
 
