@@ -740,7 +740,7 @@ Definition Tsl_introspect_check (ks: Types_kstate) (owner: u64) (i: u64) (j: u64
     ret Error_invalid_access
   else
     let* b2 := ks.(types_kstate_tsl_table).[i] in
-    if (((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_tsl_t_csize)))) || (Int64.cmpu Cge j Config_tsl_table_size)) then
+    if ((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_tsl_t_csize)))) then
       ret Error_invalid_access
     else
       ret Error_success.
@@ -934,7 +934,7 @@ Definition Mon_introspect_check (ks: Types_kstate) (owner: u64) (i: u64) (j: u64
     ret Error_invalid_access
   else
     let* b2 := ks.(types_kstate_mon_table).[i] in
-    if (((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_mon_t_csize)))) || (Int64.cmpu Cge j Config_mon_table_size)) then
+    if ((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_mon_t_csize)))) then
       ret Error_invalid_access
     else
       ret Error_success.
@@ -957,15 +957,10 @@ Definition Mem_perm_valid (perm: u64) : bool :=
   (Int64.eq (perm &₆₄ 6UL) 0UL) || (Int64.eq (perm &₆₄ 1UL) 1UL).
 
 Definition Mem_napot_decode_base (addr: u64) : u64 :=
-  let next := addr +₆₄ 1UL in
-  let base := next &₆₄ addr in
-  base <<₆₄ 2UL.
+  ((addr +₆₄ 1UL) &₆₄ addr) <<₆₄ 2UL.
 
 Definition Mem_napot_decode_size (addr: u64) : u64 :=
-  let next := addr +₆₄ 1UL in
-  let mask := next ^₆₄ addr in
-  let size := mask +₆₄ 1UL in
-  size <<₆₄ 2UL.
+  (((addr +₆₄ 1UL) ^₆₄ addr) +₆₄ 1UL) <<₆₄ 2UL.
 
 Definition Mem_clear_slot (ks: Types_kstate) (owner: u64) (slot: u32) : option Types_kstate :=
   if ((Int64.cmpu Cne owner Types_invalid_pid) && (Int.cmpu Cne slot 0U)) then
@@ -1137,7 +1132,7 @@ Definition Mem_introspect_check (ks: Types_kstate) (owner: u64) (i: u64) (j: u64
     ret Error_invalid_access
   else
     let* b2 := ks.(types_kstate_mem_table).[i] in
-    if (((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_mem_t_csize)))) || (Int64.cmpu Cge j Config_mem_table_size)) then
+    if ((Int64.ltu j i) || (Int64.cmpu Cge j (i +₆₄ b2.(types_mem_t_csize)))) then
       ret Error_invalid_access
     else
       ret Error_success.

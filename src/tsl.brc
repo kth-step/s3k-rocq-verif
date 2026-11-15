@@ -2,6 +2,8 @@ module Tsl
 
 import Types
 
+@static
+@always_inline
 defn valid_access(ks: kstate, owner: pid_t, i: index_t) : bool =
   if i < Config::tsl_table_size then
     ks.tsl_table[i].owner == owner
@@ -9,6 +11,7 @@ defn valid_access(ks: kstate, owner: pid_t, i: index_t) : bool =
     false
 
 @static
+@always_inline
 defn not_derivable(parent: tsl_t, csize: fuel_t, size: time_slot_t) : bool =
   parent.cfree <= csize || size > parent.free || csize == 0ul || size == 0ul
 
@@ -59,7 +62,8 @@ defn derive(ks: kstate, owner: pid_t, i: index_t, csize: fuel_t, size: time_slot
         free <- size,
       } in
       let tsl_table = tsl_table[j] <- cap_j in
-      (* TODO semantic change, no longer moving current slot forward. *)
+      (* NOTE: semantic change from C, no longer moving current slot forward to
+      j_base by inspecting current time. *)
       let sched = Sched::set(Sched::set(ks.sched, hart, i_base, i_owner, i_free),
                              hart, j_base, i_owner, size) in
       { ks with
@@ -135,17 +139,21 @@ defn revoke(ks: kstate, owner: pid_t, i: index_t) : kstate =
 defn introspect_check(ks: kstate, owner: pid_t, i: index_t, j: index_t) : i64 =
   if !valid_access(ks, owner, i) then
     Error::invalid_access
-  else if j < i || j >= i + ks.tsl_table[i].csize || j >= Config::tsl_table_size then
+  else if j < i || j >= i + ks.tsl_table[i].csize then
     Error::invalid_access
   else
     Error::success
 
 (* Header and hart of entry j *)
+@static
+@always_inline
 defn introspect_raw0(ks: kstate, j: index_t) : word_t =
   let cap = ks.tsl_table[j] in
   cap_header_pack(cap.owner, cap.cfree, cap.csize) | (cap.hart << 48UL)
 
 (* Time slots of entry j *)
+@static
+@always_inline
 defn introspect_raw1(ks: kstate, j: index_t) : word_t =
   let cap = ks.tsl_table[j] in
   cap.base | (cap.free << 16UL) | (cap.size << 32UL)

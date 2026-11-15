@@ -11,6 +11,8 @@ import Types
    [base, base + free) of a hart is represented by the entry at base. *)
 
 (* Sets entry begin of the schedule of a hart (sched_set). *)
+@static
+@always_inline
 defn set(sched: sched_t, hart: hart_t, begin: time_slot_t, pid: pid_t, length: time_slot_t) : sched_t =
   let hsched = sched[hart] in
   let frame = { hsched[begin] with pid <- pid, length <- length, } in
@@ -18,10 +20,14 @@ defn set(sched: sched_t, hart: hart_t, begin: time_slot_t, pid: pid_t, length: t
   sched[hart] <- hsched
 
 (* RTC time at which time slot t starts *)
+@always_inline
 defn time_of_slot(t: u64) : u64 =
   t * Config::time_slot_ticks
 
 (* Selects the process to run on hart from time slot t (exec_sched).
+   Requirements:
+     - t must be the base of a time frame.
+     - the current time slot must have been passed
    Sets active_pid to the selected process, which is acquired, or to
    invalid_pid if the hart must idle, and sched_timeout to the time slot at
    which the hart must call the scheduler again:

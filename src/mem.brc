@@ -4,6 +4,8 @@ import Types
 
 (* Memory capabilities, following wexec_mem_* of the executable semantics. *)
 
+@static
+@always_inline
 defn valid_access(ks: kstate, owner: pid_t, i: index_t) : bool =
   if i < Config::mem_table_size then
     ks.mem_table[i].owner == owner
@@ -12,28 +14,32 @@ defn valid_access(ks: kstate, owner: pid_t, i: index_t) : bool =
 
 (* Permissions are the low three bits (read, write, execute). *)
 @static
+@always_inline
 defn perm_subset(perm: u64, parent: mem_perm_t) : bool =
   (perm & (parent as u64)) == perm
 
 (* Write and execute permissions require read permission. *)
 @static
+@always_inline
 defn perm_valid(perm: u64) : bool =
   (perm & 6UL) == 0UL || (perm & 1UL) == 1UL
 
 (* NAPOT decoding of a PMP address register *)
-defn napot_decode_base(addr: pmp_addr_t) : u64 =
-  let next = addr + 1UL in
-  let base = next & addr in
-  base << 2UL
-
-defn napot_decode_size(addr: pmp_addr_t) : u64 =
-  let next = addr + 1UL in
-  let mask = next ^ addr in
-  let size = mask + 1UL in
-  size << 2UL
-
-(* Clears the (one-based) PMP slot `slot` of process `owner`, if any. *)
 @static
+@always_inline
+defn napot_decode_base(addr: pmp_addr_t) : u64 =
+  ((addr + 1UL) & addr) << 2UL
+
+@static
+@always_inline
+defn napot_decode_size(addr: pmp_addr_t) : u64 =
+  (((addr + 1UL) ^ addr) + 1UL) << 2UL
+
+(* Clears the (one-based) PMP slot `slot` of process `owner`, if any
+   (ptable_pmp_try_clear). owner may be invalid_pid with a non-zero slot: delete
+   releases ownership but keeps the slot, as in the executable semantics. *)
+@static
+@always_inline
 defn clear_slot(ks: kstate, owner: pid_t, slot: pmp_slot_t) : kstate =
   if owner != invalid_pid && slot != 0u then
     Proc::pmp_clear(ks, owner, (slot - 1u) as u64)
@@ -57,6 +63,7 @@ defn transfer(ks: kstate, owner: pid_t, i: index_t, new_owner: pid_t) : kstate =
 
 (* The child region [base, base + size) must lie in the parent region and
    end strictly before the parent's end. *)
+(* TODO here it lacks perm_valid(perm) check, which is consistent with the spec, not C *)
 @static
 defn derivable(parent: mem_t, csize: fuel_t, base: mem_addr_t, size: mem_addr_t, perm: u64) : bool =
   let pend = parent.base + parent.size in
@@ -147,10 +154,14 @@ defn delete(ks: kstate, owner: pid_t, i: index_t) : kstate =
 
 (* PMP configuration word of the syscall ABI: permissions in bits 63-56 and
    the NAPOT address in bits 55-0. *)
+@static
+@always_inline
 defn pmpconf_byte(raw: u64) : u64 =
   let perm = (raw >> 56UL) & 7UL in
   pmp_MODE_NAPOT | perm
 
+@static
+@always_inline
 defn pmpconf_addr(raw: u64) : pmp_addr_t =
   (raw << 8UL) >> 8UL
 
@@ -169,7 +180,9 @@ defn valid_pmpconf(cap: mem_t, raw: u64) : bool =
 
 (* Sets the PMP slot of capability i, owned by owner. reg 0 removes the
    capability from its slot; reg in 1..Config::max_pmp_slot selects hardware
-   slot reg - 1 (larger values are rejected by the callers). *)
+   slot reg - 1 (larger values are rejected by the callers).
+
+   TODO check this function *)
 defn pmp_set(ks: kstate, owner: pid_t, i: index_t, reg: u64, raw: u64) : kstate =
   if !valid_access(ks, owner, i) then
     ks.errcode <- Error::invalid_access
@@ -198,18 +211,24 @@ defn pmp_set(ks: kstate, owner: pid_t, i: index_t, reg: u64, raw: u64) : kstate 
 defn introspect_check(ks: kstate, owner: pid_t, i: index_t, j: index_t) : i64 =
   if !valid_access(ks, owner, i) then
     Error::invalid_access
-  else if j < i || j >= i + ks.mem_table[i].csize || j >= Config::mem_table_size then
+  else if j < i || j >= i + ks.mem_table[i].csize then
     Error::invalid_access
   else
     Error::success
 
 (* Header and permissions of entry j *)
+@static
+@always_inline
 defn introspect_raw(ks: kstate, j: index_t) : word_t =
   let cap = ks.mem_table[j] in
   cap_header_pack(cap.owner, cap.cfree, cap.csize) | ((cap.rwx as u64) << 48UL)
 
+@static
+@always_inline
 defn introspect_base(ks: kstate, j: index_t) : mem_addr_t =
   ks.mem_table[j].base
 
+@static
+@always_inline
 defn introspect_size(ks: kstate, j: index_t) : mem_addr_t =
   ks.mem_table[j].size
