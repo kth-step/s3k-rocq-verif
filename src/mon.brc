@@ -4,6 +4,8 @@ import Types
 
 (* Monitor capabilities, following wexec_mon_* of the executable semantics. *)
 
+@static
+@always_inline
 defn valid_access(ks: kstate, owner: pid_t, i: index_t) : bool =
   if i < Config::mon_table_size then
     ks.mon_table[i].owner == owner
@@ -11,6 +13,8 @@ defn valid_access(ks: kstate, owner: pid_t, i: index_t) : bool =
     false
 
 (* Monitored process of capability i, or 0 if it is not owned by owner. *)
+@static
+@always_inline
 defn get_pid(ks: kstate, owner: pid_t, i: index_t) : pid_t =
   if valid_access(ks, owner, i) then
     ks.mon_table[i].pid
@@ -166,12 +170,14 @@ defn vreg_set(ks: kstate, owner: pid_t, i: index_t, vreg: u64, value: word_t) : 
 defn introspect_check(ks: kstate, owner: pid_t, i: index_t, j: index_t) : i64 =
   if !valid_access(ks, owner, i) then
     Error::invalid_access
-  else if j < i || j >= i + ks.mon_table[i].csize || j >= Config::mon_table_size then
+  else if j < i || j >= i + ks.mon_table[i].csize then
     Error::invalid_access
   else
     Error::success
 
 (* Header and monitored pid of entry j *)
+@static
+@always_inline
 defn introspect_raw(ks: kstate, j: index_t) : word_t =
   let cap = ks.mon_table[j] in
   cap_header_pack(cap.owner, cap.cfree, cap.csize) | (cap.pid << 48UL)

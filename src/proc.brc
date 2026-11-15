@@ -2,6 +2,7 @@ module Proc
 
 import Types
 
+@static
 @always_inline
 defn set_reg(ks: kstate, pid: pid_t, regid: reg_t, value: word_t) : kstate =
   let pid = pid - 1ul in
@@ -12,12 +13,15 @@ defn set_reg(ks: kstate, pid: pid_t, regid: reg_t, value: word_t) : kstate =
   let procs = procs[pid] <- proc in
   ks.procs <- procs
 
+@static
 @always_inline
 defn get_reg(ks: kstate, pid: pid_t, regid: reg_t) : word_t =
   ks.procs[pid - 1ul].regs[regid as u64]
 
 (* Register access by numeric index, in the order of reg_t.
    The caller must check that reg < Config::num_regs. *)
+@static
+@always_inline
 defn set_reg_idx(ks: kstate, pid: pid_t, reg: u64, value: word_t) : kstate =
   let pid = pid - 1ul in
   let procs = ks.procs in
@@ -27,12 +31,18 @@ defn set_reg_idx(ks: kstate, pid: pid_t, reg: u64, value: word_t) : kstate =
   let procs = procs[pid] <- proc in
   ks.procs <- procs
 
+@static
+@always_inline
 defn get_reg_idx(ks: kstate, pid: pid_t, reg: u64) : word_t =
   ks.procs[pid - 1ul].regs[reg]
 
+@static
+@always_inline
 defn get_state(ks: kstate, pid: pid_t) : word_t =
   ks.procs[pid - 1ul].state
 
+@static
+@always_inline
 defn set_state(ks: kstate, pid: pid_t, state: word_t) : kstate =
   let pid = pid - 1ul in
   let procs = ks.procs in
@@ -47,6 +57,8 @@ defn proc_STATE_READY : word_t = 0UL
 defn proc_STATE_ACQUIRED : word_t = 1UL
 defn proc_STATE_SUSPENDED : word_t = 2UL
 
+@static
+@always_inline
 defn is_busy(ks: kstate, pid: pid_t) : bool =
   (get_state(ks, pid) & proc_STATE_ACQUIRED) != 0UL
 
@@ -54,11 +66,15 @@ defn is_suspended(ks: kstate, pid: pid_t) : bool =
   (get_state(ks, pid) & proc_STATE_SUSPENDED) != 0UL
 
 (* A process can be acquired if it is neither busy nor suspended. *)
+@static
+@always_inline
 defn can_acquire(ks: kstate, pid: pid_t) : bool =
   let flags = proc_STATE_ACQUIRED | proc_STATE_SUSPENDED in
   (get_state(ks, pid) & flags) == 0UL
 
 (* Sets the busy flag, preserving the other flags. *)
+@static
+@always_inline
 defn acquire(ks: kstate, pid: pid_t) : kstate =
   let state = get_state(ks, pid) in
   set_state(ks, pid, state | proc_STATE_ACQUIRED)
@@ -76,6 +92,7 @@ defn suspend_set(ks: kstate, pid: pid_t, suspend: bool) : kstate =
    slot < Config::max_pmp_slot. *)
 
 @static
+@always_inline
 defn pmp_cfg_shift(slot: u64) : u64 =
   slot << 3UL
 
@@ -101,6 +118,8 @@ defn pmp_clear(ks: kstate, pid: pid_t, slot: u64) : kstate =
   let procs = ks.procs in
   let proc = procs[pid] in
   let pmp = proc.pmp in
+  (* cfg is an array of 8 bytes, represented as a word, this sets the byte at
+     slot to 0 *)
   let cfg = pmp.cfg & ~(0xFFUL << pmp_cfg_shift(slot)) in
   let addrs = pmp.addr[slot] <- 0UL in
   let pmp = pmp.addr <- addrs in
@@ -110,6 +129,8 @@ defn pmp_clear(ks: kstate, pid: pid_t, slot: u64) : kstate =
   ks.procs <- procs
 
 (* A PMP entry is present iff its configuration byte is non-zero. *)
+@static
+@always_inline
 defn pmp_is_set(ks: kstate, pid: pid_t, slot: u64) : bool =
   ((ks.procs[pid - 1ul].pmp.cfg >> pmp_cfg_shift(slot)) & 0xFFUL) != 0UL
 
@@ -122,6 +143,8 @@ defn vreg_EVAL : u64 = 3UL
 defn vreg_EPC : u64 = 4UL
 defn vreg_ESP : u64 = 5UL
 
+@static
+@always_inline
 defn valid_vreg(vreg: u64) : bool =
   vreg <= vreg_ESP
 

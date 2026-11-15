@@ -44,12 +44,14 @@ enum syscall {
 
 (* Get current process's PID *)
 @static
+@always_inline
 defn pid_get(ks: kstate, pid: pid_t) : kstate =
   ks.errcode <- pid as i64
 
 (* Release the process, and idle the hart until its timeout. The caller is
    released on the context switch. *)
 @static
+@always_inline
 defn yield(ks: kstate) : kstate =
   { ks with
     active_pid <- invalid_pid,
@@ -57,6 +59,7 @@ defn yield(ks: kstate) : kstate =
 
 (* Continue with the process, reloading its PMP configuration. *)
 @static
+@always_inline
 defn sync(ks: kstate) : kstate =
   { ks with
     reload <- true,
@@ -188,10 +191,12 @@ defn mon_reg_set(ks: kstate, pid: pid_t, i: index_t, reg: u64, value: word_t) : 
    current process is returned in a0 (0 for an invalid virtual register). *)
 
 @static
+@always_inline
 defn vreg_get(ks: kstate, pid: pid_t, vreg: u64) : kstate =
   ks.errcode <- Proc::get_vreg(ks, pid, vreg) as i64
 
 @static
+@always_inline
 defn vreg_set(ks: kstate, pid: pid_t, vreg: u64, value: word_t) : kstate =
   let ks = Proc::set_vreg(ks, pid, vreg, value) in
   ks.errcode <- Error::success

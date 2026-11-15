@@ -150,5 +150,7 @@ record kstate {
 
 (* Packs the header of a capability (owner, free and total extent) for
    introspection, in the layout of the executable semantics. *)
+@static
+@always_inline
 defn cap_header_pack(owner: pid_t, cfree: fuel_t, csize: fuel_t) : word_t =
   owner | (cfree << 16UL) | (csize << 32UL)
