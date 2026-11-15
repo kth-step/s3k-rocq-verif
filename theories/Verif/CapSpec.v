@@ -106,8 +106,7 @@ Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) o i
       if negb b1 then ret Error_invalid_access
       else
         let* b2 := t.[USIZE.of_u64 i] in
-        if ((Int64.ltu j i) || (Int64.cmpu Cge j (Int64.add i (cr_size b2)))) ||
-           (Int64.cmpu Cge j sz)
+        if (Int64.ltu j i) || (Int64.cmpu Cge j (Int64.add i (cr_size b2)))
         then ret Error_invalid_access
         else ret Error_success)
      (fun e =>
