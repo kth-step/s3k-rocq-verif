@@ -29,9 +29,9 @@ Proof.
   rewrite Z2Nat.inj_mod by lia. reflexivity.
 Qed.
 
-Lemma nat_to_int64_add a b : nat_to_int64 (w2n a + w2n b) = Int64.add a b.
+Lemma nat_to_int64_add a b n : w2n b = n -> nat_to_int64 (w2n a + n) = Int64.add a b.
 Proof.
-  unfold nat_to_int64, w2n, Int64.add. f_equal.
+  intros <-. unfold nat_to_int64, w2n, Int64.add. f_equal.
   pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b). lia.
 Qed.
 
@@ -55,6 +55,19 @@ Proof.
     destruct Hc as (_ & Hrange & _). exact (Hrange j p ci (conj Hci Hown)).
 Qed.
 
+(** The final states of the scheduler: the invariant is preserved, and the
+abstract result is the abstraction of the concrete state and active process,
+with the timeout as the end of the slot. *)
+Ltac sched_finish :=
+  split; [repr_finish|]; eexists; split;
+  [ barocq_simpl "records" goal; apply (f_equal Some);
+    f_equal; try f_equal; first [kabs_eq | abs_ids; reflexivity]
+  | barocq_simpl "records" goal; symmetry; by apply nat_to_int64_add ].
+
+(** The frame of the slot is read before the run, so that the specification
+can be put in normal form and split on its process ([kinv_sched_proc] bounds
+it). [wp_run] then applies the specifications of [Proc_can_acquire] and
+[Proc_acquire], and decides the test of the process against [Int64.zero]. *)
 Theorem sched_refine kb h t :
   kinv kb -> w2n h < HART_CNT ->
   wp (Sched_sched kb h t) (fun kb' => repr_wf kb' /\ exists fin,
@@ -62,35 +75,20 @@ Theorem sched_refine kb h t :
       Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), fin) /\
     kb'.(types_kstate_sched_timeout) = nat_to_int64 fin).
 Proof.
-  intros Hinv Hh. pose proof (proj1 Hinv) as Hrepr. pose proof (repr_wf_procs_wf _ Hrepr) as Hprocs.
+  intros Hinv Hh. kinv_facts Hinv.
   destruct (kinv_hsched _ _ Hinv Hh) as (hs & Hhs & Hlen).
-  assert (Hm : w2n Config_max_time_slot <> 0) by done.
-  assert (Hidx : w2n (Int64.modu t Config_max_time_slot) = w2n t `mod` TSLOT_CNT).
-  { rewrite TSLOT_CNT_def. by apply w2n_modu. }
-  assert (Hbound : w2n (Int64.modu t Config_max_time_slot) < length hs).
-  { rewrite Hidx, Hlen. apply Nat.mod_upper_bound. rewrite TSLOT_CNT_def. done. }
-  destruct (lookup_lt_is_Some_2 _ _ Hbound) as [f Hf].
-  assert (Hget : sched_get (ksched (kabs kb)) (w2n h) (w2n t `mod` TSLOT_CNT) =
-                 Some (id_abs f.(types_frame_t_pid), w2n f.(types_frame_t_length))).
-  { rewrite kabs_ksched, sched_get_abs, Hhs, <- Hidx. cbn. rewrite Hf. reflexivity. }
-  unfold Sched_sched, U64.mod, exec_sched. rewrite Hget.
-  wp_run.
-  { apply w2n_eq_0 in Hcond. rewrite Hcond. split; [repr_finish|]. exists (w2n t + 1).
-    split; [reflexivity | symmetry; exact (nat_to_int64_add t (Int64.repr 1))]. }
-  destruct (id_abs (types_frame_t_pid f)) as [p|] eqn:Hp.
-  2: { apply id_abs_None in Hp. rewrite Hp in Hcond. done. }
-  pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf Hp) as Hlt.
-  rewrite kabs_kptable.
-  wp_apply (Proc_can_acquire_spec kb _ p Hprocs Hp Hlt).
-  all: abs_rw; cbn [negb]; cbv iota.
-  - wp_apply (Proc_acquire_spec kb _ p Hprocs Hp Hlt). subst r. abs_rw.
-    apply wp_ret. split; [repr_finish|]. exists (w2n t + w2n (types_frame_t_length f)).
-    split.
-    + barocq_simpl "records" goal. rewrite Hp. f_equal.
-    + symmetry. apply nat_to_int64_add.
-  - apply wp_ret.
-    split; [repr_finish|]. exists (w2n t + w2n (types_frame_t_length f)).
-    split; [reflexivity | symmetry; apply nat_to_int64_add].
+  assert (Hidx : w2n (Int64.modu t Config_max_time_slot) = w2n t `mod` TSLOT_CNT)
+    by (rewrite TSLOT_CNT_def; by apply w2n_modu).
+  destruct (lookup_lt_is_Some_2 hs (w2n (Int64.modu t Config_max_time_slot))) as [f Hf].
+  { rewrite Hidx, Hlen. apply Nat.mod_upper_bound. by rewrite TSLOT_CNT_def. }
+  unfold Sched_sched, U64.mod, exec_sched.
+  rewrite kabs_ksched, sched_get_abs, Hhs, <- Hidx. cbn [mbind option_bind].
+  rewrite Hf. cbn [fmap option_fmap option_map frame_abs].
+  destruct (id_abs (types_frame_t_pid f)) as [p|] eqn:Hp;
+    [ pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf Hp);
+      pose proof (id_abs_Some_nonzero _ _ Hp)
+    | apply id_abs_None, (f_equal w2n) in Hp ].
+  all: refine_run; sched_finish.
 Qed.
 
 (** ** Syscalls
