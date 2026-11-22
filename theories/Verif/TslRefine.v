@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics KernelAbs KernelInv
+From S3K.Verif Require Import Wp Arith WpTactics Abs AbsTactics CapAbs CapTactics KernelAbs KernelInv
   Refine SchedAbs SchedSpec TslSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -65,7 +65,7 @@ Proof.
   intros Hinv Hob <- <- <-. tsl_facts Hinv.
   unfold refines, Tsl_derive, exec_tsl_derive.
   wp_run.
-  all: cap_fields; abs_step.
+  all: abs_step.
   all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
 Qed.
 
@@ -81,6 +81,6 @@ Theorem tsl_revoke_refine kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. tsl_facts Hinv.
   unfold refines, Tsl_revoke, Tsl_revoke_once, exec_tsl_revoke.
-  refine_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
-  all: refine_run. all: abs_step; abs_decide; ks_finish.
+  wp_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  all: wp_run. all: abs_step; abs_decide; ks_finish.
 Qed.

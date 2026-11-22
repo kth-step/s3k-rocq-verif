@@ -5,7 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec preservation.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics ProcAbs SchedAbs
+From S3K.Verif Require Import Wp Arith WpTactics Abs AbsTactics CapAbs CapTactics ProcAbs SchedAbs
   KernelAbs KernelInv Refine CapSpec ProcSpec SchedSpec SyscallRefine.
 
 Import IntopNotations.
@@ -88,7 +88,7 @@ Proof.
     [ pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf Hp);
       pose proof (id_abs_Some_nonzero _ _ Hp)
     | apply id_abs_None, (f_equal w2n) in Hp ].
-  all: refine_run; sched_finish.
+  all: wp_run; sched_finish.
 Qed.
 
 (** ** Syscalls
@@ -120,7 +120,7 @@ Lemma proc_release_spec kb pid p :
     procs_wf procs').
 Proof.
   intros Hw Hp Hlt. destruct (procs_wf_proc _ _ Hw Hlt) as (pr & Hpr & _).
-  unfold proc_release. wp_apply (Proc_get_state_spec kb pid p pr Hp Hpr). subst.
+  unfold proc_release. wp_apply (Proc_get_state_spec kb pid p pr Hp Hpr).
   eapply wp_mono; [apply (Proc_set_state_spec kb pid p pr Hp Hpr)|]. intros kb' ->.
   eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
   apply (ptable_upd_abs _ _ pr); [done|].
@@ -264,8 +264,7 @@ Proof.
   pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as Hprocs.
   assert (Hlt : p < PROC_CNT).
   { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ (proj1 Hinv)) in Hpr. }
-  do 5 (wp_apply (Proc_get_reg_spec kb ob p Hprocs Hob Hlt); proc_known Hpr;
-        match goal with H : ?r = proc_reg_get _ _ |- _ => subst r end).
+  do 5 (wp_apply (Proc_get_reg_spec kb ob p Hprocs Hob Hlt); proc_known Hpr).
   (* the extensions (24 to 27) are excluded *)
   destruct c; decode_compute; cbv iota; first [exfalso; cbn in Hw; lia | sys_arm].
 Qed.

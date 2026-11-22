@@ -187,27 +187,13 @@ Ltac wp_open H :=
   end;
   try wp_norm_hyp H.
 
-(** Use a proved specification [spec : wp m P] for the computation [m] at
-hand (possibly under binds). The result is introduced as [r] and the
-postcondition is opened. A boolean result is cased on immediately, since
-postconditions typically distinguish its values. *)
-Ltac wp_apply spec :=
-  cbv beta zeta;
-  lazymatch goal with
-  | |- wp (Option.bind _ _) _ => apply wp_bind; wp_apply spec
-  | |- wp _ _ =>
-    let r := fresh "r" in
-    let H := fresh "Hpost" in
-    eapply wp_mono; [apply spec | intros r H];
-    lazymatch type of r with
-    | bool => destruct r; cbv beta zeta iota in H; wp_open H
-    | _ => wp_open H
-    end
-  end.
-
-(** Use a specification whose preconditions are in the context: they are
-solved by assumption (instantiating the specification's arguments) or as side
-conditions. Used by the specification database ([wp_hook], in [Gen]). *)
+(** Use a specification [spec : ... -> wp m P] for the computation [m] at hand.
+Its preconditions not given as arguments are solved by assumption
+(instantiating the specification's remaining arguments) or as side conditions.
+The result is introduced as [r] and the postcondition is opened. A boolean
+result is cased on immediately, since postconditions typically distinguish its
+values; another result that the postcondition gives ([r = _]) is substituted.
+Used by the specification database ([wp_hook], in [Gen]). *)
 Ltac wp_use_spec spec :=
   let r := fresh "r" in
   let H := fresh "Hpost" in
@@ -220,6 +206,14 @@ Ltac wp_use_spec spec :=
            (* a result given by the postcondition is substituted *)
            repeat match goal with E : r = _ |- _ => subst r end
     end ].
+
+(** The same by hand, for the computation at hand possibly under binds. *)
+Ltac wp_apply spec :=
+  cbv beta zeta;
+  lazymatch goal with
+  | |- wp (Option.bind _ _) _ => apply wp_bind; wp_apply spec
+  | |- wp _ _ => wp_use_spec spec
+  end.
 
 (** ** Indices
 
@@ -235,18 +229,16 @@ Ltac w2n_arith :=
 
 Ltac idx_norm := rewrite ?usize_to_nat_of_u64 in *; w2n_arith.
 
-(** Run until every goal is a postcondition. *)
-Ltac wp_run :=
-  repeat (lazymatch goal with |- wp _ _ => wp_step end); cbv beta.
+(** ** Running
 
-(** Project-specific synchronization after each step of [wp_run_sync], e.g.
-rewriting the other side of a refinement with what the step established;
-extend with [::=]. *)
+[wp_run] runs until every goal is a postcondition. Two hooks, extended with
+[::=], let a project simplify the postcondition as the run goes, e.g. the
+abstract side of a refinement: [wp_run_init] before the run, and
+[wp_sync_hook] after each step that establishes a result (not after binds and
+returns), with the result of the step. *)
+Ltac wp_run_init := idtac.
 Ltac wp_sync_hook := idtac.
 
-(** Run as [wp_run], synchronizing after each step that establishes a result
-(not after binds and returns): the postcondition is then simplified as the run
-goes, with the results of the steps. *)
 Ltac wp_step_sync :=
   lazymatch goal with
   | |- wp (Option.ret _) _ => wp_step
@@ -256,5 +248,6 @@ Ltac wp_step_sync :=
   | |- wp _ _ => wp_step; wp_sync_hook
   end.
 
-Ltac wp_run_sync :=
+Ltac wp_run :=
+  wp_run_init;
   repeat (lazymatch goal with |- wp _ _ => wp_step_sync end); cbv beta.

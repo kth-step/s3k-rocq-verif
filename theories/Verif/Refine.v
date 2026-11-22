@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp WpTactics Abs CapAbs CapTactics MemAbs KernelAbs KernelInv.
+From S3K.Verif Require Import Wp WpTactics Abs AbsTactics CapAbs CapTactics MemAbs KernelAbs KernelInv.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -123,12 +123,14 @@ Ltac ks_finish :=
 
 (** ** Stepping both sides
 
-[refine_run] puts the abstract side of the goal in the normal form of the
-abstraction ("abs"), in which the specifications of the helpers are stated,
-once: it only mentions the abstraction of the initial state. It then runs the
-concrete side with [wp_run_sync], which after each step rewrites the abstract
-side with the results the step established ([abs_rw]), and takes the tests
-decided by a hypothesis or by the size of a process table ([procs_wf]). *)
+From here on, [wp_run] steps both sides of a refinement together. It first puts
+the abstract side of the goal in the normal form of the abstraction ("abs"), in
+which the specifications of the helpers are stated, once: it only mentions the
+abstraction of the initial state. It then runs the concrete side, and after
+each step rewrites the abstract side with the results the step established
+([abs_rw]), and takes the tests decided by a hypothesis or by the size of a
+process table ([procs_wf]). On a goal without an abstract side, the hooks do
+nothing. *)
 Ltac abs_sync_step :=
   cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm];
   abs_rw;
@@ -138,9 +140,8 @@ Ltac abs_sync_step :=
   end;
   cbn [negb]; cbv iota.
 
+Ltac wp_run_init ::= barocq_simpl "abs" goal.
 Ltac wp_sync_hook ::= abs_sync_step.
-
-Ltac refine_run := barocq_simpl "abs" goal; wp_run_sync.
 
 (** ** Facts from the invariant
 

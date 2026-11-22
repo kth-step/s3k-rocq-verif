@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics KernelAbs KernelInv Refine ProcSpec MonSpec.
+From S3K.Verif Require Import Wp Arith WpTactics Abs AbsTactics CapAbs CapTactics KernelAbs KernelInv Refine ProcSpec MonSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -55,14 +55,14 @@ Theorem mon_derive_refine kb oa ob ia ib csa csb :
 Proof.
   intros Hinv Hob <- <-. mon_facts Hinv.
   unfold refines, Mon_derive, exec_mon_derive.
-  wp_run; cap_fields; abs_step.
+  wp_run; abs_step.
   (* the child is carved from the end of the parent's free extent *)
   all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
 Qed.
 
 (** ** Revoke
 
-Proved whole: the run steps both sides together ([refine_run]), and the child
+Proved whole: [wp_run] steps both sides together (see [Refine]), and the child
 read at the end of the free extent of the capability is not empty and fits in
 it ([cap_child_facts]). *)
 Theorem mon_revoke_refine kb oa ob ia ib :
@@ -73,7 +73,7 @@ Theorem mon_revoke_refine kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. mon_facts Hinv.
   unfold refines, Mon_revoke, Mon_revoke_once, exec_mon_revoke.
-  refine_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  wp_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
   all: abs_step; ks_finish.
 Qed.
 

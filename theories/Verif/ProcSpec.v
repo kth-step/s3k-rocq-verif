@@ -250,7 +250,7 @@ Lemma Proc_is_busy_spec :
     proc_busy_get proc = b).
 Proof.
   destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & Hregs & _).
-  unfold Proc_is_busy. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). wp_run. subst.
+  unfold Proc_is_busy. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). wp_run.
   exists (proc_abs pr). split_and!; [exact (ptable_get_abs _ _ _ Hpr) | by rewrite proc_abs_pregs |].
   by rewrite proc_busy_get_word.
 Qed.
@@ -261,7 +261,7 @@ Lemma Proc_is_suspended_spec :
     proc_suspend_get proc = b).
 Proof.
   destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
-  unfold Proc_is_suspended. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). wp_run. subst.
+  unfold Proc_is_suspended. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). wp_run.
   exists (proc_abs pr). split; [exact (ptable_get_abs _ _ _ Hpr)|].
   by rewrite proc_suspend_get_word.
 Qed.
@@ -274,7 +274,7 @@ Lemma Proc_can_acquire_spec :
     else (proc_busy_get proc || proc_suspend_get proc)%bool = true).
 Proof.
   destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
-  unfold Proc_can_acquire. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). wp_run. subst.
+  unfold Proc_can_acquire. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). wp_run.
   exists (proc_abs pr). split; [exact (ptable_get_abs _ _ _ Hpr)|].
   pose proof (proc_can_acquire_word (proc_abs pr)) as E. cbn [pstate proc_abs] in E.
   change Proc_proc_STATE_ACQUIRED with (Int64.repr 1). change Proc_proc_STATE_SUSPENDED with (Int64.repr 2).
@@ -289,7 +289,7 @@ Lemma Proc_acquire_spec :
     procs_wf procs').
 Proof.
   destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
-  unfold Proc_acquire. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). subst.
+  unfold Proc_acquire. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr).
   eapply wp_mono; [apply (Proc_set_state_spec kb pid p pr Hpid Hpr)|]. intros kb' ->.
   eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
   apply (ptable_upd_abs _ _ pr); [done|].

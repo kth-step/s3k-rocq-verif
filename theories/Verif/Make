@@ -8,6 +8,7 @@ Gen.v
 S3KGen.v
 Config.v
 Abs.v
+AbsTactics.v
 CapAbs.v
 CapTactics.v
 MonAbs.v

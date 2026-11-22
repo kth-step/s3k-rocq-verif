@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Bits Abs CapAbs CapTactics ProcAbs MemAbs
+From S3K.Verif Require Import Wp Arith WpTactics Bits Abs AbsTactics CapAbs CapTactics ProcAbs MemAbs
   KernelAbs KernelInv Refine CapSpec ProcSpec MonSpec TslSpec MemSpec MonRefine TslRefine MemRefine.
 
 Local Open Scope option_monad_scope.
@@ -412,7 +412,7 @@ Proof.
   pose proof (proj1 Hinv) as Hrepr.
   wp_apply (Mon_introspect_raw_spec _ j v Hv (repr_wf_mon _ Hrepr)
               (Forall_lookup_1 _ _ _ _ (repr_wf_mon_cap _ Hrepr) Hv)).
-  subst r. rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
+  rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
   destruct (mon_abs v); sys_ret.
 Qed.
 
@@ -432,7 +432,7 @@ Proof.
   pose proof (proj1 Hinv) as Hrepr.
   wp_apply (Tsl_introspect_raw0_spec _ j v Hv (repr_wf_tsl _ Hrepr)).
   wp_apply (Tsl_introspect_raw1_spec _ j v Hv (repr_wf_tsl _ Hrepr)).
-  subst r r0. rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
+  rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
   destruct (tsl_abs v); sys_ret.
 Qed.
 
@@ -454,7 +454,7 @@ Proof.
               (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ Hrepr) Hv)).
   wp_apply (Mem_introspect_base_spec _ j v Hv (repr_wf_mem _ Hrepr)).
   wp_apply (Mem_introspect_size_spec _ j v Hv (repr_wf_mem _ Hrepr)).
-  subst r r0 r1. rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
+  rewrite cap_get_abs, Hv. cbn [fmap option_fmap option_map].
   destruct (mem_abs v); sys_ret.
 Qed.
 
@@ -482,7 +482,7 @@ Proof.
     wp_step. wp_step. wp_step.
     wp_apply (Proc_get_reg_idx_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption) reg
                 ltac:(unfold REG_CNT; lia)).
-    abs_rw. subst r. sys_ret.
+    abs_rw. sys_ret.
 Qed.
 
 (** *** Yield to a monitored process
@@ -510,7 +510,7 @@ Proof.
   { intros E. rewrite E, Hob in *.
     match goal with H : Some p = Some _ |- _ => injection H as Hm end. rewrite <- Hm in *.
     proc_known Hpr. match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
-  wp_apply (Proc_acquire_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)). subst r.
+  wp_apply (Proc_acquire_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)).
   apply wp_ret. split; [|repr_finish].
   unfold sys_finish, exec_release. barocq_simpl "records" goal.
   rewrite Int64.eq_false by exact Hne.

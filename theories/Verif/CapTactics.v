@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
-From S3K.Verif Require Import Wp WpTactics Gen Abs CapAbs.
+From S3K.Verif Require Import Wp WpTactics Gen Abs AbsTactics CapAbs.
 
 (** * Tactics for capability-table refinement
 
@@ -30,40 +30,9 @@ Ltac cap_fields_goal := cap_repr_simpl_goal; barocq_simpl "records" goal; barocq
 
 (** ** Abstract side
 
-Rewrite the abstract side of a goal with what the concrete run established:
-normalized indices, fields of abstracted states (lemmas tagged "abs"), table
-correspondences [x = cap_table_abs t], lookups, authorization results, results
-of primitives ([a = Some _], [a = true], [a = false]), and [cap_get] on
-abstracted tables. *)
-(** [abs_rw] first merges two results of the same read ([a = Some x],
-[a = Some y], with [y] a variable). It then rewrites the goal with the results that the steps established,
-found by their shape: [a = Some _], [a = None], [a = true], [a = false]
-(authorization results, lookups, results of the primitives of the
-specification given by the specifications of the helpers), and reduces the
-matches on them. Identifiers ([id_abs w = Some _]) are left alone, as other
-results may be stated with their abstraction. *)
-Ltac abs_merge :=
-  repeat match goal with
-  | H1 : ?a = Some ?x, H2 : ?a = Some ?y |- _ =>
-    is_var y; assert_fails (constr_eq x y);
-    rewrite H1 in H2; injection H2 as <-
-  end.
-
-Ltac abs_rw :=
-  abs_merge;
-  repeat match goal with
-  | H : ?a = Some _ |- context[?a] =>
-    lazymatch a with id_abs _ => fail | _ => progress rewrite H end
-  | H : ?a = None |- context[?a] => progress rewrite H
-  | H : ?a = true |- context[?a] => progress rewrite H
-  | H : ?a = false |- context[?a] => progress rewrite H
-  end;
-  cbv iota.
-
-(** Identifiers, which [abs_rw] leaves alone, for the final comparison. *)
-Ltac abs_ids :=
-  repeat match goal with H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H end.
-
+[abs_sync] puts the abstract side of a goal in the normal form of the
+abstraction (lemmas tagged "abs", then [cap_get] and the size of abstracted
+tables) and rewrites it with what the concrete run established ([abs_rw]). *)
 Ltac abs_sync :=
   idx_norm;
   barocq_simpl "abs" goal;

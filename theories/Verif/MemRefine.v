@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics ProcAbs MemAbs
+From S3K.Verif Require Import Wp Arith WpTactics Abs AbsTactics CapAbs CapTactics ProcAbs MemAbs
   KernelAbs KernelInv Refine ProcSpec MemSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -101,8 +101,8 @@ Theorem mem_revoke_refine kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold refines, Mem_revoke, Mem_revoke_once, exec_mem_revoke.
-  refine_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
-  all: refine_run. all: mem_step; abs_decide; ks_finish.
+  wp_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  all: wp_run. all: mem_step; abs_decide; ks_finish.
 Qed.
 
 (** ** PMP set
