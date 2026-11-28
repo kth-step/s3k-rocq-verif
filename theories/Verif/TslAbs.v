@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp WpTactics Abs.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs.
 From S3K.Verif Require Import CapAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -44,5 +44,5 @@ Proof.
   rewrite <- !bool_decide_or. apply bool_decide_ext. lia.
 Qed.
 
-(** Side conditions read the check as its condition. *)
-#[export] Hint Rewrite Tsl_not_derivable_abs : wp_norm.
+(** Runs read the check as its condition. *)
+Elpi Barocq.pure Tsl_not_derivable_abs.

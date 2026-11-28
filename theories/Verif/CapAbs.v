@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Abs Gen.
+From S3K.Verif.Lib Require Import Word Wp Abs Gen.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -259,7 +259,38 @@ Proof.
   - exact (Hslot _ _ Hbj Hnej).
 Qed.
 
+(** ** Facts of a slot looked up
+
+What a run learns about a slot when it is looked up ([Barocq.lookup] below):
+its bounds and the length of the table, from [cap_wf] (which proofs about a
+table with a [ctable_inv] also put in the context, e.g. [mon_facts]); its
+property [P] and its abstraction, if it is not empty. *)
+
+Lemma cap_lookup_wf sz t i b :
+  t !! i = Some b -> cap_wf sz t ->
+  i + w2n (cr_size b) <= length t /\ w2n (cr_free b) <= w2n (cr_size b) /\
+  length t = w2n sz.
+Proof.
+  intros Hb Hwf. split_and!;
+    [exact (cap_wf_range _ _ Hwf _ _ Hb) | exact (cap_wf_free_le _ _ Hwf _ _ Hb)
+    | exact (cap_wf_len _ _ Hwf)].
+Qed.
+
+Lemma cap_lookup_slot sz P t i b :
+  t !! i = Some b -> ctable_inv sz P t -> cr_free b <> Int64.zero -> P b.
+Proof. intros Hb Hi Hne. exact (ctable_inv_slot _ _ _ Hi _ _ Hb Hne). Qed.
+
+Lemma cap_lookup_abs (t : list B) i b :
+  t !! i = Some b -> cr_free b <> Int64.zero ->
+  cap_abs b = Some {| cowner := id_abs (cr_owner b); cfree := w2n (cr_free b);
+                      csize := w2n (cr_size b); cdata := cr_data b |}.
+Proof. intros _ Hne. exact (cap_abs_nonempty _ Hne). Qed.
+
 End CapAbs.
+
+Elpi Barocq.lookup "cap_lookup_wf".
+Elpi Barocq.lookup "cap_lookup_slot".
+Elpi Barocq.lookup "cap_lookup_abs".
 
 (** ** Words as the specification encodes them *)
 
@@ -298,23 +329,15 @@ Qed.
 
 (** ** Header of a capability *)
 
-Section CapHeader.
+(** The packed header of the fields of a capability, as the specification packs
+their abstraction (that of a non-empty capability, [cap_abs_nonempty]). *)
+Lemma cap_header_abs owner free size :
+  Types_cap_header_pack owner free size =
+  cap_header_pack (match id_abs owner with None => Int64.zero | Some v => nat_to_int64 (S v) end)
+                  (nat_to_int64 (w2n free)) (nat_to_int64 (w2n size)).
+Proof. rewrite id_abs_word, !nat_to_int64_w2n. reflexivity. Qed.
 
-Context {B A : Type} `{!CapRepr B A}.
-
-(** The packed header of a non-empty capability, as the specification packs
-its abstraction. *)
-Lemma cap_header_abs b c :
-  cap_abs b = Some c ->
-  Types_cap_header_pack (cr_owner b) (cr_free b) (cr_size b) =
-  cap_header_pack (match c.(cowner) with None => Int64.zero | Some v => nat_to_int64 (S v) end)
-                  (nat_to_int64 c.(cfree)) (nat_to_int64 c.(csize)).
-Proof.
-  intros Hc. destruct (cap_abs_Some _ _ Hc) as [_ ->]. cbn.
-  rewrite id_abs_word, !nat_to_int64_w2n. reflexivity.
-Qed.
-
-End CapHeader.
+Elpi Barocq.pure cap_header_abs.
 
 (** ** Table equations
 

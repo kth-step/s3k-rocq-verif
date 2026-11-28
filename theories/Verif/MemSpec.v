@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
 From S3K.Verif Require Import Bits CapAbs CapTactics CapSpec ProcAbs MemAbs KernelAbs KernelInv
   KernelTactics ProcSpec.
 
@@ -58,13 +58,14 @@ Proof.
 Qed.
 
 (** [Mem_valid_access] decides abstract authorization. When it succeeds, it
-returns what is known of the slot: its abstraction, its owner, its bounds, and
-the facts of [mem_slot_wf]. *)
+returns the slot, and what the check establishes: its owner, and that it is not
+empty ([cap_read_post]). Its bounds, its abstraction and the facts of [mem_slot_wf] come with its
+lookup. *)
 Lemma Mem_valid_access_spec ks ob o i :
   mem_inv ks.(types_kstate_mem_table) ->
   pid_abs ob = Some o ->
-  wp (Mem_valid_access ks ob i) (cap_read_post Config_mem_table_size ks.(types_kstate_mem_table) o i mem_slot_wf).
-Proof. unfold Mem_valid_access. apply (@cap_read_spec _ _ mem_repr). Qed.
+  wp (Mem_valid_access ks ob i) (cap_read_post ks.(types_kstate_mem_table) o i).
+Proof. intros Hi. unfold Mem_valid_access. apply (@cap_read_spec _ _ mem_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** [Mem_clear_slot] on the owner and slot of a capability [v] of a table with
 [mem_slots_wf], e.g. the memory table of a state with [kinv]. The owner word
@@ -122,7 +123,7 @@ Proof.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    f_equal; [exact (cap_header_abs v _ Hc)|]. by rewrite perm_encode_abs.
+    barocq_simpl "pure" erewrite. f_equal. by rewrite perm_encode_abs.
 Qed.
 
 Lemma Mem_introspect_base_spec ks j v :
@@ -167,19 +168,8 @@ process with all its PMP entries ([mem_slots_wf], from the invariant). *)
 
 Local Ltac mem_facts Hinv :=
   kinv_facts Hinv; pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots;
-  pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv.
-
-(** The check of derive, as the condition of the specification
-([Mem_derivable_abs]), from the invariant of the parent. *)
-Local Ltac mem_derivable :=
-  repeat match goal with
-  | H : negb (Mem_derivable _ _ _ _ _) = true |- _ =>
-    rewrite Mem_derivable_abs in H by assumption;
-    apply negb_true_iff, bool_decide_eq_false_1 in H
-  | H : negb (Mem_derivable _ _ _ _ _) = false |- _ =>
-    rewrite Mem_derivable_abs in H by assumption;
-    apply negb_false_iff, bool_decide_eq_true_1 in H; destruct H as (? & ? & ? & ? & ? & ?)
-  end.
+  pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv;
+  pose proof (ctable_inv_wf _ _ _ (kinv_mem_inv _ Hinv)) as ?Hmem_wf.
 
 (** The abstract side, with the PMP entries cleared as [Mem_clear_slot] did. *)
 Local Ltac mem_step :=
@@ -231,16 +221,17 @@ Theorem mem_derive_spec kb oa ob ia ib csa csb ba bb sa sb pa pb :
 Proof.
   intros Hinv Hob <- <- <- <- Hp <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_derive, exec_mem_derive.
-  ks_run. all: mem_derivable. all: ks_run.
+  ks_run.
   all: mem_step.
   (* the child is carved from the end of the parent's free extent *)
-  all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
+  all: rewrite <- ?Nat.add_sub_assoc by wp_bound; ks_finish.
 Qed.
 
 (** ** Revoke
 
-Proved whole, as for monitors ([mon_revoke_spec]). The run stops at the
-clearing of the PMP entry of the child until its facts are known. *)
+Proved whole, as for monitors ([mon_revoke_spec]): one run, which also clears
+the PMP entry of the child ([Mem_clear_slot_spec]), then the facts of the child
+([cap_child_facts]). *)
 Theorem mem_revoke_spec kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
@@ -250,7 +241,7 @@ Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_revoke, Mem_revoke_once, exec_mem_revoke.
   ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
-  all: ks_run. all: mem_step; abs_decide; ks_finish.
+  all: mem_step; abs_decide; ks_finish.
 Qed.
 
 (** ** PMP set
@@ -270,20 +261,13 @@ Proof.
   unfold cap_op_spec, Mem_pmp_set, exec_mem_pmp_set.
   wp_apply (Mem_valid_access_spec _ _ _ ib Hmem_inv Hob); abs_sync.
   2: { ks_run. ks_finish. }
-  cbn [negb]. destruct (Int64.eq reg (Int64.repr 0)) eqn:Hr0.
+  cbn [negb]. destruct (bool_decide_reflect (reg = Int64.repr 0)) as [->|Hr0].
   - (* [reg = 0]: clear the slot, as delete does *)
-    apply Int64.same_if_eq in Hr0. subst reg.
     change (pmp_slot_abs (U32.of_u64 (Int64.repr 0))) with (@None pmpreg_t). cbv iota.
     ks_run. mem_step; ks_finish.
   - (* [reg > 0]: set the PMP entry [reg - 1] of the caller *)
-    assert (Hr : 0 < w2n reg).
-    { destruct (decide (w2n reg = 0)) as [E|]; [|lia]. exfalso.
-      assert (reg = Int64.repr 0) as ->; [|done].
-      unfold w2n in E. rewrite <- (Int64.repr_unsigned reg). f_equal.
-      pose proof (Int64.unsigned_range reg). lia. }
-    assert (Hsub : w2n (Int64.sub reg (Int64.repr 1)) = w2n reg - 1).
-    { rewrite w2n_sub, w2n_repr_1; [done|]. unfold w2n in Hr.
-      rewrite Int64.unsigned_repr by rep_lia. lia. }
+    assert (Hr : 0 < w2n reg) by word_lia.
+    assert (Hsub : w2n (Int64.sub reg (Int64.repr 1)) = w2n reg - 1) by word_lia.
     rewrite pmp_slot_abs_of_u64 by lia. cbv iota.
     match goal with H : cap_owner_get _ _ _ = Some _ |- _ =>
       destruct (kinv_mem_owner_proc _ _ _ _ Hinv H) as (pr & Hpr & Hlen) end.
@@ -299,23 +283,18 @@ Proof.
     assert (Hoa : oa < PROC_CNT).
     { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ Hrepr) in Hpr. }
     assert (Hs1 : w2n (Int64.sub reg (Int64.repr 1)) < PMP_CNT) by (rewrite Hsub; unfold PMP_CNT in *; lia).
-    wp_apply (Proc_pmp_is_set_spec kb ob oa Hprocs Hob Hoa _ Hs1).
-    all: rewrite Hsub in *; proc_known Hpr; abs_rw.
+    ks_run.
+    all: rewrite ?Hsub in *; proc_known Hpr; abs_rw.
     all: rewrite pmpreg_t2num_num2pmpreg_t, proc_abs_ppmp, pmp_abs_length, Hlen, decide_False by lia.
-    { match goal with H : is_Some _ |- _ => destruct H as [e ->] end. ks_run. ks_finish. }
-    cbv iota.
+    { match goal with H : is_Some _ |- _ => destruct H as [e ->] end. ks_finish. }
     (* the configuration fits in the capability *)
-    wp_step. wp_step. wp_step.
-    all: rewrite pmp_decode_unpack; cbv iota beta;
-      rewrite (Mem_valid_pmpconf_abs _ _ ltac:(eassumption) ltac:(eassumption)) in Hcond;
-      cbv zeta in Hcond.
-    { apply negb_true_iff, bool_decide_eq_false_1 in Hcond. rewrite decide_False by done.
-      ks_run. ks_finish. }
-    apply negb_false_iff, bool_decide_eq_true_1 in Hcond. rewrite decide_True by done.
+    all: cbv iota; rewrite pmp_decode_unpack; cbv iota beta.
+    all: first [rewrite decide_False by done | rewrite decide_True by done].
+    { ks_finish. }
     (* the update *)
-    eapply wp_bind, wp_mono.
+    eapply wp_mono.
     { apply (Proc_pmp_set_spec kb ob oa Hprocs Hob Hoa _ _ _ (pmpconf_unpack raw) ltac:(by rewrite Hsub)
-               (pmpconf_byte_abs raw) (pmpconf_addr_abs raw) (pmpconf_unpack_repr_wf raw)). }
+               (pmpconf_byte_abs raw) (pmpconf_addr_abs raw)). }
     intros kb' (procs' & -> & Hupd & Hw'). rewrite Hsub in Hupd. abs_rw.
     ks_run. mem_step.
     split; [apply some_pair_eq; [kabs_eq | err_eq] |].

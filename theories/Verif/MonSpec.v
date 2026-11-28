@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics CapSpec KernelAbs KernelInv KernelTactics ProcSpec.
 
 Import IntopNotations.
@@ -15,13 +15,14 @@ Local Open Scope nat_scope.
 (** * Specifications of the monitor helpers *)
 
 (** [Mon_valid_access] decides abstract authorization. When it succeeds, it
-returns what is known of the slot: its abstraction, its owner, its bounds, and
-the process it controls. *)
+returns the slot, and what the check establishes: its owner, and that it is not
+empty ([cap_read_post]). Its bounds, its abstraction and the process it controls come with its
+lookup. *)
 Lemma Mon_valid_access_spec ks ob o i :
   mon_inv ks.(types_kstate_mon_table) ->
   pid_abs ob = Some o ->
-  wp (Mon_valid_access ks ob i) (cap_read_post Config_mon_table_size ks.(types_kstate_mon_table) o i mon_slot_wf).
-Proof. unfold Mon_valid_access. apply (@cap_read_spec _ _ mon_repr). Qed.
+  wp (Mon_valid_access ks ob i) (cap_read_post ks.(types_kstate_mon_table) o i).
+Proof. intros Hi. unfold Mon_valid_access. apply (@cap_read_spec _ _ mon_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** [Mon_get_pid] returns the process controlled by an authorized monitor
 capability, and zero otherwise. *)
@@ -80,7 +81,7 @@ Proof.
   destruct (decide (types_mon_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    f_equal; [exact (cap_header_abs v _ Hc)|]. f_equal. symmetry. by apply nat_to_int64_S_pred, Hpid.
+    barocq_simpl "pure" erewrite. f_equal. f_equal. symmetry. by apply nat_to_int64_S_pred, Hpid.
 Qed.
 
 (** The specifications above are used by [wp_run] on calls of the helpers. *)
@@ -97,7 +98,8 @@ abstraction [kabs] of the concrete state, under the invariant [kinv]
 
 (** The invariant of the monitor table, which its reads take. *)
 Local Ltac mon_facts Hinv :=
-  kinv_facts Hinv; pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv.
+  kinv_facts Hinv; pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv;
+  pose proof (ctable_inv_wf _ _ _ (kinv_mon_inv _ Hinv)) as ?Hmon_wf.
 
 (** ** Delete and transfer *)
 
@@ -138,7 +140,7 @@ Proof.
   unfold cap_op_spec, Mon_derive, exec_mon_derive.
   ks_run; abs_step.
   (* the child is carved from the end of the parent's free extent *)
-  all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
+  all: rewrite <- ?Nat.add_sub_assoc by wp_bound; ks_finish.
 Qed.
 
 (** ** Revoke

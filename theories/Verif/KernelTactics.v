@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics MemAbs KernelAbs KernelInv.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -20,17 +20,41 @@ both sides of a refinement together. *)
 
 (** ** Side conditions
 
-The S3K configuration of the side conditions of [wp_run] and [wp_apply]. *)
+The S3K configuration of the bounds of [wp_run] and [wp_apply] ([wp_bound]). *)
 
-(** Side conditions mention header projections, the specification's
-[int64_to_nat] (read as [w2n]), its configuration parameters (read as the
-implementation's constants, "config") and configured sizes (whose values are
-recorded under "words"). Set once, here: extend it by recording lemmas in
-[barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
-independent abstraction files compose. *)
-Ltac wp_side_hook ::=
-  cap_bounds; cr_unfold_goal; barocq_simpl "records" goal;
-  change int64_to_nat with w2n; barocq_simpl "config".
+(** The length of the process table, from its invariant: the bound of the
+first read of a process, before any process is looked up. *)
+Ltac proc_table_facts :=
+  repeat match goal with
+  | Hw : procs_wf ?t |- _ =>
+    lazymatch goal with
+    | _ : length t = PROC_CNT |- _ => fail
+    | _ => pose proof (proj1 Hw)
+    end
+  end.
+
+(** The length of the schedule, from its shape: the bound of the first read of
+a row. *)
+Ltac sched_table_facts :=
+  repeat match goal with
+  | Hs : sched_shape ?s |- _ =>
+    lazymatch goal with
+    | _ : length s = w2n Platform_num_harts |- _ => fail
+    | _ => pose proof (proj1 Hs)
+    end
+  end.
+
+(** Bounds mention header projections and the specification's [int64_to_nat]
+(read as [w2n]), which [word_lia] would read as atoms, and need the lengths of
+the tables ([cap_table_facts], [proc_table_facts], [sched_table_facts]); the facts of their elements
+come with their lookups ([Barocq.lookup]). The values of
+constants and configuration parameters are Zify instances ([S3KGen], [Config]).
+Set once, here: extend it by recording lemmas in [barocq.db] (e.g. with
+[Barocq.rewrite]), not by redefining it, so that independent abstraction files
+compose. *)
+Ltac wp_bound_hook ::=
+  cap_table_facts; proc_table_facts; sched_table_facts; cr_unfold_goal; barocq_simpl "records" goal;
+  change int64_to_nat with w2n.
 
 (** Facts entering the context: their header projections and [int64_to_nat].
 Not the configuration parameters: specifications state their preconditions with
@@ -39,11 +63,6 @@ Ltac wp_hyp_hook H ::=
   simpl cr_owner in H; simpl cr_free in H; simpl cr_size in H; simpl cr_data in H;
   change int64_to_nat with w2n in H.
 
-(** The values of constants, in the links of their [w2n] to [Int64.unsigned],
-and in the goal. *)
-Ltac wp_link_hook H ::= barocq_simpl "words" in H.
-Ltac wp_side_hook_post ::= barocq_simpl "words" goal.
-
 (** ** The abstraction of final states *)
 
 (** Error codes: equal by computation, or a success code carrying a natural
@@ -51,7 +70,7 @@ number equal to the value of the concrete word. *)
 Ltac err_eq :=
   rewrite ?I64_of_u64_id; cr_unfold_goal; field_norm_goal;
   first [ reflexivity
-        | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_side ].
+        | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_bound ].
 
 Ltac abs_norm :=
   repeat progress (cr_unfold_goal; field_norm_goal;
@@ -148,7 +167,7 @@ Ltac repr_mem_slot :=
           | |- Z.to_nat (Int.unsigned (U32.of_u64 _)) <= _ => apply slot_of_u64_bound; assumption
           | |- Int.and (U32.of_u64 _) _ = _ => apply int_and_7_of_u64; assumption
           end
-        | wp_side ].
+        | wp_bound ].
 
 Ltac repr_table slot :=
   try unfold cap_repr_wf;
@@ -165,7 +184,6 @@ Ltac repr_finish :=
                | apply repr_wf_set_mem_table; [repr_table repr_slot_zero | repr_table repr_mem_slot |]
                | eapply repr_wf_set_proc_same_pmp;
                  [ eassumption
-                 | barocq_simpl "records" goal; reflexivity
                  | barocq_simpl "records" goal; reflexivity
                  | barocq_simpl "records" goal; first [reflexivity | apply length_insert]
                  | ] ];

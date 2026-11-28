@@ -1,6 +1,6 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
-From S3K.Verif.Lib Require Import Wp Abs.
+From S3K.Verif.Lib Require Import Word Wp Abs.
 
 (** * Tactics for the abstract side of a refinement
 
