@@ -1,6 +1,7 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
+From Ltac2 Require Ltac2.
 From S3K.Verif.Lib Require Import Wp Arith.
 
 (** * Automation for weakest preconditions
@@ -171,8 +172,11 @@ Ltac wp_step :=
   | |- wp (Option.bind2 _ _) _ => apply wp_bind2
   | |- wp (Barray.get _ _) _ =>
       first [ eapply wp_get; [solve [wp_side] |]
-            | let H := fresh "Hv" in apply wp_get_lt; [solve [wp_side] | intros ?v H; wp_norm_hyp H] ]
-  | |- wp (Barray.set _ _ _) _ => apply wp_set; [solve [wp_side] |]
+            | let H := fresh "Hv" in apply wp_get_lt; [solve [wp_side] | intros ?v H; wp_norm_hyp H]
+            | fail 1 "wp: Barray.get: the index is not proved in bounds by wp_side" ]
+  | |- wp (Barray.set _ _ _) _ =>
+      first [ apply wp_set; [solve [wp_side] |]
+            | fail 1 "wp: Barray.set: the index is not proved in bounds by wp_side" ]
   | |- wp (if _ then _ else _) _ => wp_branch
   | |- wp _ _ => wp_hook
   end.
@@ -245,8 +249,53 @@ Ltac wp_step_sync sync :=
   | |- wp _ _ => wp_step; sync ()
   end.
 
+(** Where a run stopped short of a postcondition, report the computation and
+the error of its step, without changing the goal. In Ltac2, which can read the
+message of a failure. *)
+Module WpReport.
+  Import Ltac2.Ltac2.
+  Ltac2 Type exn ::= [ WpStepApplies ].
+
+  (** The message of a failure, without the wrapper [Init.Internal err:( )]
+  that Ltac2 puts around the errors of Ltac1. *)
+  Ltac2 message_of_exn (e : exn) : string :=
+    let s := Message.to_string (Message.of_exn e) in
+    let n := String.length s in
+    let pre := "err:(" in
+    let k := String.length pre in
+    let rec find i :=
+      if Int.lt n (Int.add i (Int.add k 1)) then None
+      else if String.equal (String.sub s i k) pre then Some (Int.add i k)
+      else find (Int.add i 1) in
+    match find 0 with
+    | Some i => String.sub s i (Int.sub (Int.sub n i) 1)
+    | None => s
+    end.
+
+  Ltac2 report (m : constr) (step : unit -> unit) :=
+    match Control.case (fun () => step (); Control.zero WpStepApplies) with
+    | Err WpStepApplies => ()
+    | Err e =>
+      Message.print
+        (Message.concat (Message.of_string "wp_run: stopped at ")
+          (Message.concat (Message.of_constr m)
+            (Message.concat (Message.break 1 2) (Message.of_string (message_of_exn e)))))
+    | Val _ => ()
+    end.
+  (** From Ltac1: the computation [m] and the [sync] thunk of the run. *)
+  Ltac2 report1 (m : Ltac1.t) (sync : Ltac1.t) :=
+    report (Option.get (Ltac1.to_constr m))
+      (fun () => ltac1:(sync |- wp_step_sync sync) sync).
+End WpReport.
+
+Ltac wp_report sync :=
+  lazymatch goal with
+  | |- wp ?m _ => let rep := ltac2:(m sync |- WpReport.report1 m sync) in rep m sync
+  end.
+
 Ltac wp_run_with init sync :=
   init ();
-  repeat (lazymatch goal with |- wp _ _ => wp_step_sync sync end); cbv beta.
+  repeat (lazymatch goal with |- wp _ _ => wp_step_sync sync end);
+  try wp_report sync; cbv beta.
 
 Ltac wp_run := wp_run_with ltac:(fun _ => idtac) ltac:(fun _ => idtac).
