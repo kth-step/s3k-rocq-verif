@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics.
+From S3K.Verif Require Import Wp Arith WpTactics Abs AbsTactics CapAbs CapTactics.
 From S3K.Verif Require Export MonAbs TslAbs MemAbs ProcAbs SchedAbs.
 (* Exported: the tactics of [CapTactics] and below use the generated and
    configuration lemmas, which are only active where [S3KGen] and [Config]
@@ -37,53 +37,35 @@ Elpi Barocq.abs "kabs".
 
 (** ** Final states *)
 
-(** Two updates of the same field agree if the values and the updated records do. *)
-Lemma set_ext {R T} (proj : R -> T) `{!RecordSet.Setter proj} (x y : T) (r r' : R) :
-  x = y -> r = r' ->
-  RecordSet.set proj (fun _ => x) r = RecordSet.set proj (fun _ => y) r'.
-Proof. by intros -> ->. Qed.
-
 (** Error codes: equal by computation, or a success code carrying a natural
 number equal to the value of the concrete word. *)
 Ltac err_eq :=
-  rewrite ?I64_of_u64_id; cap_fields_goal;
+  rewrite ?I64_of_u64_id; cr_unfold_goal; field_norm_goal;
   first [ reflexivity
         | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_side ].
 
-(** A field of the abstract state equals the abstraction of the concrete one:
-a capability table ([cap_table_eq]), or the process table or the schedule,
-updated at some indices. For the latter, the abstraction is pushed through
-the concrete updates ([array_abs_insert], the update lemmas of [proc_abs],
-[sched_abs_set]), and the abstract updates ([ptable_set]) are unfolded. *)
-Ltac abs_array_eq :=
-  unfold ptable_set;
-  rewrite ?array_abs_insert;
-  repeat (rewrite sched_abs_set by eassumption);
-  (* schedules given by their abstraction, e.g. by the specification of [Sched_set] *)
-  repeat match goal with H : sched_abs ?s = _ |- context[sched_abs ?s] => rewrite H end;
-  repeat match goal with H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H end;
-  barocq_simpl "abs" goal;
-  reflexivity.
+Lemma kernel_t_ext k k' :
+  kptable k = kptable k' -> ktsl_tbl k = ktsl_tbl k' -> kmon_tbl k = kmon_tbl k' ->
+  kmem_tbl k = kmem_tbl k' -> ksched k = ksched k' -> k = k'.
+Proof. destruct k, k'; cbn. by intros -> -> -> -> ->. Qed.
 
-Ltac kabs_field_eq :=
-  first [ reflexivity | cap_table_eq ltac:(cap_fields_goal) | abs_array_eq ].
+Lemma ptable_set_insert i x (t : ptable_t) : ptable_set i x t = <[i := x]> t.
+Proof. done. Qed.
 
-(** An abstract state, the abstraction [kabs kb] updated at some fields, equals
-the abstraction of a concrete state, once the latter is rewritten into
-[kabs kb] updated at the same fields, field by field. Updates of different
-fields commute (by computation), so the two sides may update them in different
-orders. *)
-Ltac kabs_eq :=
-  barocq_simpl "abs" goal;
-  repeat match goal with
-  | |- RecordSet.set ?p (fun _ => _) _ = RecordSet.set ?p (fun _ => _) _ =>
-    apply set_ext; [kabs_field_eq |]
-  | |- RecordSet.set ?p _ _ = RecordSet.set ?q ?g (RecordSet.set ?p ?h ?r) =>
-    change (RecordSet.set q g (RecordSet.set p h r)) with (RecordSet.set p h (RecordSet.set q g r))
-  end;
-  reflexivity.
+Elpi Barocq.rewrite "abs" array_abs_insert.
+Elpi Barocq.rewrite "abs" ptable_set_insert.
+Elpi Barocq.rewrite "cond" sched_abs_set.
 
-(** Smoke tests: a process and a schedule entry updated. *)
+Ltac abs_norm :=
+  repeat progress (cr_unfold_goal; field_norm_goal;
+                   barocq_simpl "abs" goal; barocq_simpl "cond" erewrite;
+                   abs_ids; abs_results).
+
+Ltac kabs_eq := apply kernel_t_ext; abs_norm; reflexivity.
+
+(** Smoke tests: a process, a schedule entry, and two fields updated in
+different orders on the two sides, with an output field ([errcode]) that is
+not abstracted. *)
 Goal forall kb i p st,
   kabs kb <| kptable := ptable_set i (proc_abs p <| pstate := st |>) (kptable (kabs kb)) |> =
   kabs (kb <| types_kstate_procs := <[i := p <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>).
@@ -95,4 +77,15 @@ Goal forall kb h hs i f pid len,
   kabs (kb <| types_kstate_sched :=
     <[h := <[i := f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]>
       kb.(types_kstate_sched) |>).
+Proof. intros. kabs_eq. Qed.
+
+Goal forall kb i p st h hs j f pid len,
+  kb.(types_kstate_sched) !! h = Some hs ->
+  kabs kb <| kptable := ptable_set i (proc_abs p <| pstate := st |>) (kptable (kabs kb)) |>
+          <| ksched := sched_set (ksched (kabs kb)) (h, j, id_abs pid, w2n len) |> =
+  kabs (kb <| types_kstate_sched :=
+    <[h := <[j := f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]>
+      kb.(types_kstate_sched) |>
+           <| types_kstate_procs := <[i := p <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>
+           <| types_kstate_errcode := Int64.zero |>).
 Proof. intros. kabs_eq. Qed.

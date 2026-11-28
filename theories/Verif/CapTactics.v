@@ -15,18 +15,13 @@ is used, and rewrite fields of updated records with the lemmas recorded in
 
 Read the generic projections [cr_owner], [cr_free], [cr_size] and [cr_data]
 as the concrete record fields, whatever the [CapRepr] instance. *)
-Ltac cap_repr_simpl :=
+Ltac cr_unfold :=
   simpl cr_owner in *; simpl cr_free in *; simpl cr_size in *; simpl cr_data in *.
 
-Ltac cap_repr_simpl_goal :=
+(** The same in the goal only. Usually followed by [field_norm] (in [Gen]),
+for the fields of updated records that this exposes. *)
+Ltac cr_unfold_goal :=
   simpl cr_owner; simpl cr_free; simpl cr_size; simpl cr_data.
-
-(** ...and simplify fields of updated records with the generated lemmas,
-leaving all other terms (in particular record updates) untouched. *)
-Ltac cap_fields := cap_repr_simpl; barocq_simpl "records"; barocq_simpl "values".
-
-(** The same in the goal only, for side conditions. *)
-Ltac cap_fields_goal := cap_repr_simpl_goal; barocq_simpl "records" goal; barocq_simpl "values" goal.
 
 (** ** Abstract side
 
@@ -73,7 +68,7 @@ Ltac cap_child_facts :=
     lazymatch goal with _ : cap_abs bj = Some _ |- _ => fail | _ => idtac end;
     let H := fresh "Hchild" in
     pose proof (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_side) Hj) as H;
-    cap_repr_simpl; split_hyp H; red in H; split_hyp H
+    cr_unfold; split_hyp H; red in H; split_hyp H
   end.
 
 (** ** Bounds
@@ -116,7 +111,7 @@ recorded under "words"). Set once, here: extend it by recording lemmas in
 [barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
 independent abstraction files compose. *)
 Ltac wp_side_hook ::=
-  cap_bounds; cap_repr_simpl_goal; barocq_simpl "records" goal;
+  cap_bounds; cr_unfold_goal; barocq_simpl "records" goal;
   change int64_to_nat with w2n; barocq_simpl "config".
 
 (** Facts entering the context: their header projections and [int64_to_nat].
@@ -141,38 +136,22 @@ Ltac word_nonzero :=
 
 (** ** Table equations
 
-[cap_table_eq fields] proves [abstract table = cap_table_abs concrete table]
-when both sides are the same table updated at the same indices: concrete
-inserts are pushed through the abstraction, and each updated slot is rewritten
-with the slot lemma matching what changed (emptied, owner set, free extent
-set, or entirely overwritten). Side conditions of the slot lemmas are solved
-by [fields] and [word_nonzero]. *)
-Ltac cap_slot_step fields :=
-  match goal with
-  | |- context[cap_abs ?b'] =>
-    first [ rewrite (cap_abs_empty b') by (fields; word_nonzero)
-          | match goal with
-            | Hc : cap_abs ?b = Some _ |- _ =>
-              first [ rewrite (cap_abs_set_owner b b' _ Hc) by (fields; word_nonzero)
-                    | rewrite (cap_abs_set_free b b' _ Hc) by (fields; word_nonzero) ]
-            end
-          | rewrite (cap_abs_nonempty b') by (fields; word_nonzero) ]
-  end.
+The normal form of the abstraction ([abs_norm], in [KernelAbs]), for
+capability tables: the abstraction pushed through concrete inserts, abstract
+updates as inserts, and each slot either empty or the capability given by its
+fields, whichever its free extent shows (lemmas with premises, tagged
+"cond"). *)
+Lemma cap_set_insert {A} (l : cap_table_t A) i v : cap_set l (i, v) = <[i := v]> l.
+Proof. done. Qed.
 
-Ltac cap_table_eq fields :=
-  unfold cap_set;
-  rewrite ?cap_table_abs_insert;
-  repeat cap_slot_step fields;
-  fields;
-  idx_norm;
-  repeat match goal with
-  | H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H
-  end;
-  reflexivity.
+Elpi Barocq.rewrite "abs" cap_table_abs_insert.
+Elpi Barocq.rewrite "abs" cap_set_insert.
+Elpi Barocq.rewrite "cond" cap_abs_empty.
+Elpi Barocq.rewrite "cond" cap_abs_nonempty.
 
 (** Fields of the abstract capabilities and of their data. *)
 Ltac abs_fields :=
-  cap_repr_simpl_goal; barocq_simpl "records" goal;
+  cr_unfold_goal; barocq_simpl "records" goal;
   cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm].
 
 Ltac abs_step :=

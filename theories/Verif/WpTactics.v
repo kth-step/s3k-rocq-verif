@@ -135,11 +135,16 @@ Ltac small_word_facts :=
   end;
   wp_w2n_facts.
 
-(** Solve a side condition, or fail. *)
-Ltac wp_side :=
+(** Solve a side condition, or fail. A word is non-zero if its value is
+([w2n_nonzero]). *)
+Ltac wp_side_base :=
   wp_prepare;
   first [ done | eassumption | rep_lia | (small_word_facts; rep_lia)
         | word_lia_goal_w2n w2n | congruence ].
+
+Ltac wp_side :=
+  first [ wp_side_base
+        | lazymatch goal with |- _ <> Int64.zero => apply w2n_nonzero; wp_side_base end ].
 
 (** Decide a concrete condition [b = true] / [b = false], or fail. *)
 Ltac wp_cond :=

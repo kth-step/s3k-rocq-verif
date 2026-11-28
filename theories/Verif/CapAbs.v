@@ -119,28 +119,6 @@ Proof.
   - by eexists.
 Qed.
 
-(** Changing only the owner of a non-empty slot changes only the abstract owner. *)
-Lemma cap_abs_set_owner b b' c :
-  cap_abs b = Some c ->
-  cr_free b' = cr_free b -> cr_size b' = cr_size b -> cr_data b' = cr_data b ->
-  cap_abs b' = Some (c <| (@cowner A) := id_abs (cr_owner b') |>).
-Proof.
-  intros Hc Hf Hs Hd. destruct (cap_abs_Some _ _ Hc) as [Hne ->].
-  unfold cap_abs. rewrite Hf, Hs, Hd, eq_dec_bool, bool_decide_eq_false_2 by done.
-  done.
-Qed.
-
-(** Changing only the free extent, to a non-zero one, changes only the abstract one. *)
-Lemma cap_abs_set_free b b' c :
-  cap_abs b = Some c -> cr_free b' <> Int64.zero ->
-  cr_owner b' = cr_owner b -> cr_size b' = cr_size b -> cr_data b' = cr_data b ->
-  cap_abs b' = Some (c <| (@cfree A) := w2n (cr_free b') |>).
-Proof.
-  intros Hc Hne' Ho Hs Hd. destruct (cap_abs_Some _ _ Hc) as [Hne ->].
-  unfold cap_abs. rewrite Ho, Hs, Hd, eq_dec_bool, bool_decide_eq_false_2 by done.
-  done.
-Qed.
-
 (** ** Tables *)
 
 (** Authorization on the abstract table follows the usual concrete check:

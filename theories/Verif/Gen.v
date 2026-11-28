@@ -529,3 +529,16 @@ Tactic Notation "barocq_simpl" string(tag) "erewrite" :=
   repeat progress (elpi barocq_simpl ltac_string:(tag) "erewrite").
 Tactic Notation "barocq_simpl" string(tag) "in" hyp(H) :=
   repeat progress (elpi barocq_simpl ltac_string:(tag) "hyp" ltac_term:(H)).
+
+(** Fields of updated records ("records"), then the values of abstractions of
+words ("values"), leaving all other terms (in particular record updates)
+untouched; [field_norm_goal] in the goal only. *)
+Ltac field_norm := barocq_simpl "records"; barocq_simpl "values".
+Ltac field_norm_goal := barocq_simpl "records" goal; barocq_simpl "values" goal.
+
+(** Lemmas with premises are tagged "cond", and rewritten with
+[barocq_simpl "cond" erewrite]: in the goal only, where their premises are
+found in the context or proved by [wp_side]. For example, the values of sums
+and differences of words, where they do not wrap. *)
+Elpi Barocq.rewrite "cond" w2n_add.
+Elpi Barocq.rewrite "cond" w2n_sub.

@@ -34,7 +34,7 @@ Proof.
   intros Hinv Hob <-. tsl_facts Hinv.
   unfold refines, Tsl_delete, exec_tsl_delete.
   wp_run.
-  all: cap_fields; abs_step; ks_finish.
+  all: cr_unfold; field_norm; abs_step; ks_finish.
 Qed.
 
 Theorem tsl_transfer_refine kb oa ob ia ib ta tb :
@@ -47,7 +47,7 @@ Proof.
   intros Hinv Hob <- Htb. tsl_facts Hinv.
   unfold refines, Tsl_transfer, exec_tsl_transfer.
   wp_run.
-  all: cap_fields; abs_step; ks_finish.
+  all: cr_unfold; field_norm; abs_step; ks_finish.
 Qed.
 
 (** ** Derive

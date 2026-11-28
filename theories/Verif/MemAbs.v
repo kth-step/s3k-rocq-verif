@@ -161,9 +161,10 @@ Proof. unfold perm_abs. by rewrite byte_of_u32_of_u64. Qed.
 Lemma pmp_slot_abs_repr_0 : pmp_slot_abs (Int.repr 0) = None.
 Proof. done. Qed.
 (* Applied after the simplification of fields of updated records ("records"),
-   by [cap_fields]. *)
+   by [cr_unfold] and [field_norm]. *)
 Elpi Barocq.rewrite "values" perm_abs_of_u64.
 Elpi Barocq.rewrite "values" pmp_slot_abs_repr_0.
+Elpi Barocq.rewrite "cond" pmp_slot_abs_of_u64.
 
 Lemma perm_cases (z : Z) : (0 <= z < 8)%Z ->
   z = 0%Z \/ z = 1%Z \/ z = 2%Z \/ z = 3%Z \/ z = 4%Z \/ z = 5%Z \/ z = 6%Z \/ z = 7%Z.

@@ -40,7 +40,7 @@ satisfies the kind-specific part of the invariant. *)
 (all fields set to zero), or it is not empty (its free extent is non-zero). *)
 Ltac repr_slot_zero :=
   let Hz := fresh "Hz" in
-  intros Hz; cap_bounds; cap_fields;
+  intros Hz; cap_bounds; cr_unfold; field_norm;
   first [ repeat match goal with |- context[?v <| _ := _ |>] => is_var v; destruct v end;
           reflexivity
         | exfalso; match type of Hz with
@@ -51,7 +51,7 @@ Ltac repr_slot_zero :=
 capability it was made from. *)
 Ltac repr_mon_slot :=
   let Hnz := fresh "Hnz" in
-  unfold mon_cap_repr_wf; intros Hnz; cap_bounds; cap_fields;
+  unfold mon_cap_repr_wf; intros Hnz; cap_bounds; cr_unfold; field_norm;
   first [ exfalso; apply Hnz; reflexivity
         | eapply repr_wf_mon_pid; eassumption ].
 
@@ -73,7 +73,7 @@ Proof. done. Qed.
    on another bound, e.g. [_ <= MEM_ADDR_LIMIT], would unify [PMP_CNT] with
    [MEM_ADDR_LIMIT = 2 ^ 56] and compute the unary [nat], which never ends. *)
 Ltac repr_mem_slot :=
-  unfold mem_cap_repr_wf; cap_fields_goal;
+  unfold mem_cap_repr_wf; cr_unfold_goal; field_norm_goal;
   split_and!;
   first [ assumption
         | lazymatch goal with

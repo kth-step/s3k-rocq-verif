@@ -37,3 +37,15 @@ Ltac abs_rw :=
 (** Identifiers, which [abs_rw] leaves alone, for the final comparison. *)
 Ltac abs_ids :=
   repeat match goal with H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H end.
+
+(** Results given by their abstraction, for the final comparison: a result
+[r] of a step is a variable, of which the goal can only read the abstraction
+[f r] that a specification states ([id_abs r = Some p],
+[sched_abs r = sched_set ...]). *)
+Ltac abs_results :=
+  repeat match goal with
+  | H : ?f ?r = ?e |- context[?f ?r] =>
+    is_var r;
+    lazymatch e with context[f r] => fail | _ => idtac end;
+    progress rewrite H
+  end.

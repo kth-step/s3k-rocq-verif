@@ -35,7 +35,7 @@ Ltac mem_derivable :=
 
 (** The abstract side, with the PMP entries cleared as [Mem_clear_slot] did. *)
 Ltac mem_step :=
-  cap_fields; abs_step;
+  cr_unfold; field_norm; abs_step;
   repeat match goal with
   | H : ptable_pmp_try_clear _ _ _ = Some _ |- context[ptable_pmp_try_clear] => rewrite H
   end.
@@ -170,10 +170,6 @@ Proof.
                (pmpconf_byte_abs raw) (pmpconf_addr_abs raw) (pmpconf_unpack_repr_wf raw)). }
     intros kb' (procs' & -> & Hupd & Hw'). rewrite Hsub in Hupd. abs_rw.
     wp_run. mem_step.
-    (* the slot of the capability, on the abstraction *)
-    rewrite cap_table_abs_insert,
-      (@cap_abs_nonempty _ _ mem_repr (x <| types_mem_t_slot := U32.of_u64 reg |>)) by assumption.
-    cap_fields_goal. rewrite pmp_slot_abs_of_u64 by lia.
     split; [apply some_pair_eq; [kabs_eq | err_eq] |].
     split; [|ctl_finish].
     apply repr_wf_set_errcode.
