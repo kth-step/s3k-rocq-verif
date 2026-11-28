@@ -83,7 +83,7 @@ Lemma proc_release_spec kb pid p :
     procs_wf procs').
 Proof.
   intros Hw Hp Hlt. destruct (procs_wf_proc _ _ Hw Hlt) as (pr & Hpr & _).
-  unfold proc_release. wp_apply (Proc_get_state_spec kb pid p pr Hp Hpr). wp_run.
+  unfold proc_release. wp_run.
   eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
   apply (ptable_upd_abs _ _ pr); [done|].
   rewrite proc_busy_set_false_word, proc_abs_set_types_proc_t_state. done.
@@ -237,7 +237,7 @@ Proof.
   pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as Hprocs.
   assert (Hlt : p < PROC_CNT).
   { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ (proj1 Hinv)) in Hpr. }
-  do 5 (wp_apply (Proc_get_reg_spec kb ob p Hprocs Hob Hlt); proc_known Hpr).
+  wp_run. proc_known Hpr.
   (* the extensions (24 to 27) are excluded *)
   destruct c; decode_compute; cbv iota; first [exfalso; cbn in Hw; lia | sys_arm].
 Qed.

@@ -411,18 +411,8 @@ Proof.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
   unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
   rewrite kabs_kmon_tbl, kabs_kptable.
-  wp_apply (Mon_valid_access_spec _ _ _ i Hmon_inv Hob).
-  all: abs_rw; abs_fields; cbn [negb].
-  2: { apply wp_ret. apply wp_if_true; [reflexivity|]. sys_ret. }
-  wp_step. wp_step.
-  wp_apply (Proc_is_busy_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)).
-  all: abs_rw; abs_decide; cbv iota.
-  - apply wp_ret. apply wp_if_true; [reflexivity|]. sys_ret.
-  - apply wp_ret. apply wp_if_false; [reflexivity|].
-    wp_step. wp_step. wp_step.
-    wp_apply (Proc_get_reg_idx_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption) reg
-                ltac:(unfold REG_CNT; lia)).
-    abs_rw. sys_ret.
+  pose proof Hplt. ks_run.
+  all: abs_fields; cbn [negb]; abs_decide; cbv iota; sys_ret_finish.
 Qed.
 
 (** *** Yield to a monitored process
@@ -437,21 +427,15 @@ Proof.
   unfold sys_op_spec, Mon_yield, exec_syscall_mon_yield. change int64_to_nat with w2n. cbv zeta.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
   rewrite kabs_kmon_tbl, kabs_kptable.
-  wp_apply (Mon_valid_access_spec _ _ _ i Hmon_inv Hob).
-  all: abs_rw; abs_fields; cbn [negb].
-  2: { exact (sys_err _). }
-  rewrite array_abs_length, (proj1 Hprocs), decide_True by assumption. cbv iota.
-  wp_step. wp_step. wp_step. wp_step.
-  wp_apply (Proc_can_acquire_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)).
-  all: abs_rw; cbn [negb]; cbv iota.
-  2: { exact (sys_err _). }
+  ks_run.
+  all: abs_fields; cbn [negb]; cbv iota.
+  2-3: split; [rewrite (sys_finish_same _ false) by done; reflexivity | apply repr_wf_set_errcode, Hinv].
   (* the caller is busy, so it is not the process yielded to *)
   assert (Hne : types_mon_t_pid x <> ob).
   { intros E. rewrite E, Hob in *.
     match goal with H : Some p = Some _ |- _ => injection H as Hm end. rewrite <- Hm in *.
     proc_known Hpr. match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
-  wp_apply (Proc_acquire_spec kb _ _ Hprocs ltac:(eassumption) ltac:(eassumption)).
-  apply wp_ret. split; [|repr_finish].
+  split; [|repr_finish].
   unfold sys_finish, exec_release. barocq_simpl "records" goal.
   rewrite Int64.eq_false by exact Hne.
   barocq_simpl "abs" goal. barocq_simpl "records" goal. abs_rw. abs_ids.

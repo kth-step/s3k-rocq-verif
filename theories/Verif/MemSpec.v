@@ -300,21 +300,21 @@ Proof.
     assert (Hoa : oa < PROC_CNT).
     { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ Hrepr) in Hpr. }
     assert (Hs1 : w2n (Int64.sub reg (Int64.repr 1)) < PMP_CNT) by (rewrite Hsub; unfold PMP_CNT in *; lia).
-    wp_apply (Proc_pmp_is_set_spec kb ob oa Hprocs Hob Hoa _ Hs1).
-    all: rewrite Hsub in *; proc_known Hpr; abs_rw.
+    ks_run.
+    all: rewrite ?Hsub in *; proc_known Hpr; abs_rw.
     all: rewrite pmpreg_t2num_num2pmpreg_t, proc_abs_ppmp, pmp_abs_length, Hlen, decide_False by lia.
-    { match goal with H : is_Some _ |- _ => destruct H as [e ->] end. ks_run. ks_finish. }
-    cbv iota.
+    { match goal with H : is_Some _ |- _ => destruct H as [e ->] end. ks_finish. }
     (* the configuration fits in the capability *)
-    wp_step. wp_step. wp_step.
-    all: rewrite pmp_decode_unpack; cbv iota beta;
-      rewrite (Mem_valid_pmpconf_abs _ _ ltac:(eassumption) ltac:(eassumption)) in Hcond;
-      cbv zeta in Hcond.
-    { apply negb_true_iff, bool_decide_eq_false_1 in Hcond. rewrite decide_False by done.
-      ks_run. ks_finish. }
-    apply negb_false_iff, bool_decide_eq_true_1 in Hcond. rewrite decide_True by done.
+    all: cbv iota; rewrite pmp_decode_unpack; cbv iota beta.
+    all: match goal with H : negb (Mem_valid_pmpconf _ _) = _ |- _ =>
+           rewrite (Mem_valid_pmpconf_abs _ _ ltac:(eassumption) ltac:(eassumption)) in H;
+           cbv zeta in H;
+           first [ apply negb_true_iff, bool_decide_eq_false_1 in H; rewrite decide_False by done
+                 | apply negb_false_iff, bool_decide_eq_true_1 in H; rewrite decide_True by done ]
+         end.
+    { ks_finish. }
     (* the update *)
-    eapply wp_bind, wp_mono.
+    eapply wp_mono.
     { apply (Proc_pmp_set_spec kb ob oa Hprocs Hob Hoa _ _ _ (pmpconf_unpack raw) ltac:(by rewrite Hsub)
                (pmpconf_byte_abs raw) (pmpconf_addr_abs raw) (pmpconf_unpack_repr_wf raw)). }
     intros kb' (procs' & -> & Hupd & Hw'). rewrite Hsub in Hupd. abs_rw.
