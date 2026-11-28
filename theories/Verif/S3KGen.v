@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Gen.
+From S3K.Verif.Lib Require Import Gen.
 
 (** * Generated lemmas about the S3K shallow embedding
 

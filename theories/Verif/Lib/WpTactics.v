@@ -1,7 +1,7 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.Verif Require Import Wp Arith.
+From S3K.Verif.Lib Require Import Wp Arith.
 
 (** * Automation for weakest preconditions
 
@@ -16,12 +16,6 @@ The leaves are the postcondition applied to the final concrete result. *)
 (** Normalize word comparisons and index conversions to natural numbers.
 Comparisons with zero go first, as tests on values, before the general word
 equality. *)
-(** The values of the small constants of the code. *)
-Lemma w2n_repr_0 : w2n (Int64.repr 0) = 0%nat.
-Proof. done. Qed.
-Lemma w2n_repr_1 : w2n (Int64.repr 1) = 1%nat.
-Proof. done. Qed.
-
 Create HintDb wp_norm0 discriminated.
 #[export] Hint Rewrite eq_zero_nat : wp_norm0.
 Create HintDb wp_norm discriminated.
@@ -236,23 +230,23 @@ Ltac idx_norm := rewrite ?usize_to_nat_of_u64 in *; w2n_arith.
 
 (** ** Running
 
-[wp_run] runs until every goal is a postcondition. Two hooks, extended with
-[::=], let a project simplify the postcondition as the run goes, e.g. the
-abstract side of a refinement: [wp_run_init] before the run, and
-[wp_sync_hook] after each step that establishes a result (not after binds and
-returns), with the result of the step. *)
-Ltac wp_run_init := idtac.
-Ltac wp_sync_hook := idtac.
-
-Ltac wp_step_sync :=
+[wp_run_with init sync] runs until every goal is a postcondition. Its two
+arguments are thunks ([fun _ => tac]) that let a caller simplify the
+postcondition as the run goes, e.g. the abstract side of a refinement: [init]
+before the run, and [sync] after each step that establishes a result (not
+after binds and returns), with the result of the step. [wp_run] is the plain
+run, which does neither. *)
+Ltac wp_step_sync sync :=
   lazymatch goal with
   | |- wp (Option.ret _) _ => wp_step
   | |- wp (Some _) _ => wp_step
   | |- wp (Option.bind _ _) _ => wp_step
   | |- wp (Option.bind2 _ _) _ => wp_step
-  | |- wp _ _ => wp_step; wp_sync_hook
+  | |- wp _ _ => wp_step; sync ()
   end.
 
-Ltac wp_run :=
-  wp_run_init;
-  repeat (lazymatch goal with |- wp _ _ => wp_step_sync end); cbv beta.
+Ltac wp_run_with init sync :=
+  init ();
+  repeat (lazymatch goal with |- wp _ _ => wp_step_sync sync end); cbv beta.
+
+Ltac wp_run := wp_run_with ltac:(fun _ => idtac) ltac:(fun _ => idtac).

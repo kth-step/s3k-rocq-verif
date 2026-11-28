@@ -4,7 +4,8 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config proc kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Bits Abs ProcAbs KernelAbs KernelInv.
+From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs.
+From S3K.Verif Require Import Bits ProcAbs KernelAbs KernelInv KernelTactics.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -23,114 +24,10 @@ concrete process record is needed.
   abstraction is the result of the primitive of the specification, and which
   keeps [procs_wf]. *)
 
-(** ** Processes of a well-represented state *)
-
-Lemma procs_wf_proc procs p :
-  procs_wf procs -> p < PROC_CNT ->
-  exists pr, procs !! p = Some pr /\
-             length pr.(types_proc_t_regs) = REG_CNT /\
-             length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
-Proof.
-  intros [Hn Hw] Hp.
-  destruct (lookup_lt_is_Some_2 procs p) as [pr Hpr]; [lia|].
-  exists pr. destruct (Hw p pr Hpr) as (_ & Hr & Hm). done.
-Qed.
-
-Lemma kinv_proc kb p :
-  kinv kb -> p < PROC_CNT ->
-  exists pr, kb.(types_kstate_procs) !! p = Some pr /\
-             length pr.(types_proc_t_regs) = REG_CNT /\
-             length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
-Proof. intros Hinv. apply procs_wf_proc, repr_wf_procs_wf, Hinv. Qed.
-
-(** ** The representation invariant under updates *)
-
-(** The configuration of the syscall ABI is a valid PMP entry. *)
-Lemma pmpconf_unpack_repr_wf raw : pmpconf_repr_wf (pmpconf_unpack raw).
-Proof.
-  right. cbn. apply Byte.same_bits_eq; intros k Hk. change Byte.zwordsize with 8%Z in Hk.
-  rewrite !Byte.bits_or, !Byte.bits_and by (change Byte.zwordsize with 8%Z; lia).
-  rewrite Byte.bits_or, Byte.bits_and by (change Byte.zwordsize with 8%Z; lia).
-  destruct (Byte.testbit (Byte.repr 24) k), (Byte.testbit (Byte.repr 7) k),
-           (Byte.testbit (int64_to_byte _) k); done.
-Qed.
-
-Lemma pmpconf_zero_repr_wf : pmpconf_repr_wf pmpconf_zero.
-Proof. by left. Qed.
-
-(** Setting a PMP entry of a process to a valid one preserves the invariant. *)
-Lemma procs_wf_set_pmp procs p pr n c pmp' :
-  procs !! p = Some pr ->
-  pmp_abs pmp' = <[n := c]> (pmp_abs pr.(types_proc_t_pmp)) ->
-  pmpconf_repr_wf c ->
-  procs_wf procs ->
-  procs_wf (<[p := pr <| types_proc_t_pmp := pmp' |>]> procs).
-Proof.
-  intros Hpr Hpmp Hc Hwf. apply (procs_wf_insert _ _ pr); [done | | | done | done | done].
-  - barocq_simpl "records" goal. rewrite Hpmp.
-    apply Forall_insert; [|done]. destruct Hwf as [_ Hwf]. by destruct (Hwf p pr Hpr) as ([? _] & _).
-  - barocq_simpl "records" goal. rewrite <- !pmp_abs_length, Hpmp. apply length_insert.
-Qed.
-
-(** ** The abstraction of a process *)
-
-Lemma ptable_get_abs (procs : list Types_proc_t) p pr :
-  procs !! p = Some pr -> ptable_get p (array_abs proc_abs procs) = Some (proc_abs pr).
-Proof. intros Hpr. unfold ptable_get. rewrite array_abs_lookup. by rewrite Hpr. Qed.
-
-(** An update of a process, as the abstraction of the concrete update. *)
-Lemma ptable_upd_abs (procs : list Types_proc_t) p pr (f : proc_t -> proc_t) pr' :
-  procs !! p = Some pr -> f (proc_abs pr) = proc_abs pr' ->
-  ptable_upd p f (array_abs proc_abs procs) = Some (array_abs proc_abs (<[p := pr']> procs)).
-Proof.
-  intros Hpr Hf. unfold ptable_upd. rewrite (ptable_get_abs _ _ _ Hpr), Hf.
-  unfold ptable_set. by rewrite array_abs_insert.
-Qed.
-
-(** The results of the primitives updating a process, as explicit updates of
-the table: for reasoning about several updates of the same process. *)
-Lemma ptable_reg_upd_Some p n v T T' :
-  ptable_reg_upd p n v T = Some T' ->
-  exists proc, ptable_get p T = Some proc /\ n < length proc.(pregs) /\
-               T' = ptable_set p (proc_reg_set n v proc) T.
-Proof.
-  unfold ptable_reg_upd. destruct (ptable_get p T) as [proc|]; [|done].
-  case_decide; [|done]. intros [= <-]. by exists proc.
-Qed.
-
-Lemma ptable_busy_upd_Some p b T T' :
-  ptable_busy_upd p b T = Some T' ->
-  exists proc, ptable_get p T = Some proc /\ T' = ptable_set p (proc_busy_set b proc) T.
-Proof.
-  unfold ptable_busy_upd, ptable_upd. destruct (ptable_get p T) as [proc|]; [|done].
-  intros [= <-]. by exists proc.
-Qed.
-
-(** Updating a process in a way its abstraction does not see leaves the
-abstraction of the state unchanged. *)
-Lemma kabs_set_proc_same kb p pr pr' :
-  kb.(types_kstate_procs) !! p = Some pr -> proc_abs pr' = proc_abs pr ->
-  kabs (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>) = kabs kb.
-Proof.
-  intros Hpr Habs. rewrite kabs_set_types_kstate_procs, array_abs_insert, Habs.
-  rewrite list_insert_id by (by rewrite array_abs_lookup, Hpr).
-  rewrite <- kabs_kptable. by destruct (kabs kb).
-Qed.
-
-(** Where the concrete process [pr] is known ([Hpr : procs !! p = Some pr]),
-replace the abstract process that a specification returned, and the lookup
-in the goal, by [proc_abs pr]. *)
-Ltac proc_known Hpr :=
-  try rewrite (ptable_get_abs _ _ _ Hpr);
-  repeat match goal with
-  | H : ptable_get _ (array_abs proc_abs _) = Some ?y |- _ =>
-    is_var y; rewrite (ptable_get_abs _ _ _ Hpr) in H; injection H as <-
-  end.
-
 (** Turn the index [pid - 1] into a variable [q] with [w2n q = p], and
 substitute [p]: the concrete code then reads the table at [w2n q], where the
 hypotheses about [p] are. *)
-Ltac pid_index Hpid :=
+Local Ltac pid_index Hpid :=
   let Hq := fresh "Hq" in
   pose proof (id_abs_index _ _ Hpid) as Hq;
   set (q := Int64.sub _ (Int64.repr 1)) in Hq |- *; clearbody q; subst.

@@ -4,7 +4,8 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util proc.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith Bits Abs Gen S3KGen.
+From S3K.Verif.Lib Require Import Wp Arith Abs Gen.
+From S3K.Verif Require Import Bits S3KGen.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -192,3 +193,39 @@ Definition proc_abs (p : Types_proc_t) : proc_t := {|
 (** Projections of [proc_abs], e.g. [proc_abs_pregs], and its updates, e.g.
 [proc_abs_set_types_proc_t_trap : proc_abs (p <| types_proc_t_trap := v |>) = proc_abs p]. *)
 Elpi Barocq.abs "proc_abs".
+
+(** ** The process table
+
+Lookups and updates of the abstract process table. *)
+
+Lemma ptable_get_abs (procs : list Types_proc_t) p pr :
+  procs !! p = Some pr -> ptable_get p (array_abs proc_abs procs) = Some (proc_abs pr).
+Proof. intros Hpr. unfold ptable_get. rewrite array_abs_lookup. by rewrite Hpr. Qed.
+
+(** An update of a process, as the abstraction of the concrete update. *)
+Lemma ptable_upd_abs (procs : list Types_proc_t) p pr (f : proc_t -> proc_t) pr' :
+  procs !! p = Some pr -> f (proc_abs pr) = proc_abs pr' ->
+  ptable_upd p f (array_abs proc_abs procs) = Some (array_abs proc_abs (<[p := pr']> procs)).
+Proof.
+  intros Hpr Hf. unfold ptable_upd. rewrite (ptable_get_abs _ _ _ Hpr), Hf.
+  unfold ptable_set. by rewrite array_abs_insert.
+Qed.
+
+(** The results of the primitives updating a process, as explicit updates of
+the table: for reasoning about several updates of the same process. *)
+Lemma ptable_reg_upd_Some p n v T T' :
+  ptable_reg_upd p n v T = Some T' ->
+  exists proc, ptable_get p T = Some proc /\ n < length proc.(pregs) /\
+               T' = ptable_set p (proc_reg_set n v proc) T.
+Proof.
+  unfold ptable_reg_upd. destruct (ptable_get p T) as [proc|]; [|done].
+  case_decide; [|done]. intros [= <-]. by exists proc.
+Qed.
+
+Lemma ptable_busy_upd_Some p b T T' :
+  ptable_busy_upd p b T = Some T' ->
+  exists proc, ptable_get p T = Some proc /\ T' = ptable_set p (proc_busy_set b proc) T.
+Proof.
+  unfold ptable_busy_upd, ptable_upd. destruct (ptable_get p T) as [proc|]; [|done].
+  intros [= <-]. by exists proc.
+Qed.

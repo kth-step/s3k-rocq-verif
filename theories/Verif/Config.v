@@ -2,7 +2,8 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From S3K.ExecSem Require Import config.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Gen S3KGen.
+From S3K.Verif.Lib Require Import Wp Gen.
+From S3K.Verif Require Import S3KGen.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.

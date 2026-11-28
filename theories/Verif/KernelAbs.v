@@ -3,12 +3,14 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs AbsTactics CapAbs CapTactics.
+From S3K.Verif.Lib Require Import Wp Arith Abs.
+From S3K.Verif Require Import CapAbs.
 From S3K.Verif Require Export MonAbs TslAbs MemAbs ProcAbs SchedAbs.
-(* Exported: the tactics of [CapTactics] and below use the generated and
+(* Exported: the tactics of [KernelTactics] and below use the generated and
    configuration lemmas, which are only active where [S3KGen] and [Config]
    are imported. *)
-From S3K.Verif Require Export Gen S3KGen Config.
+From S3K.Verif.Lib Require Export Gen.
+From S3K.Verif Require Export S3KGen Config.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -35,14 +37,10 @@ and its updates, e.g.
 and [kabs_set_types_kstate_errcode : kabs (kb <| types_kstate_errcode := e |>) = kabs kb]. *)
 Elpi Barocq.abs "kabs".
 
-(** ** Final states *)
+(** ** Final states
 
-(** Error codes: equal by computation, or a success code carrying a natural
-number equal to the value of the concrete word. *)
-Ltac err_eq :=
-  rewrite ?I64_of_u64_id; cr_unfold_goal; field_norm_goal;
-  first [ reflexivity
-        | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_side ].
+Equality of abstract states, field by field, and the equations of the
+normal form of the abstraction ([abs_norm], in [KernelTactics]). *)
 
 Lemma kernel_t_ext k k' :
   kptable k = kptable k' -> ktsl_tbl k = ktsl_tbl k' -> kmon_tbl k = kmon_tbl k' ->
@@ -56,36 +54,59 @@ Elpi Barocq.rewrite "abs" array_abs_insert.
 Elpi Barocq.rewrite "abs" ptable_set_insert.
 Elpi Barocq.rewrite "cond" sched_abs_set.
 
-Ltac abs_norm :=
-  repeat progress (cr_unfold_goal; field_norm_goal;
-                   barocq_simpl "abs" goal; barocq_simpl "cond" erewrite;
-                   abs_ids; abs_results).
+(** ** Control fields
 
-Ltac kabs_eq := apply kernel_t_ext; abs_norm; reflexivity.
+The fields of the kernel state that the abstraction forgets: the active
+process and the reload flag. [ctl_same kb kb']: they are the same in [kb]
+and [kb']. *)
+Definition ctl_same (kb kb' : Types_kstate) : Prop :=
+  kb'.(types_kstate_active_pid) = kb.(types_kstate_active_pid) /\
+  kb'.(types_kstate_reload) = kb.(types_kstate_reload).
 
-(** Smoke tests: a process, a schedule entry, and two fields updated in
-different orders on the two sides, with an output field ([errcode]) that is
-not abstracted. *)
-Goal forall kb i p st,
-  kabs kb <| kptable := ptable_set i (proc_abs p <| pstate := st |>) (kptable (kabs kb)) |> =
-  kabs (kb <| types_kstate_procs := <[i := p <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>).
-Proof. intros. kabs_eq. Qed.
+(** ** Process updates *)
 
-Goal forall kb h hs i f pid len,
-  kb.(types_kstate_sched) !! h = Some hs ->
-  kabs kb <| ksched := sched_set (ksched (kabs kb)) (h, i, id_abs pid, w2n len) |> =
-  kabs (kb <| types_kstate_sched :=
-    <[h := <[i := f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]>
-      kb.(types_kstate_sched) |>).
-Proof. intros. kabs_eq. Qed.
+(** Updating a process in a way its abstraction does not see leaves the
+abstraction of the state unchanged. *)
+Lemma kabs_set_proc_same kb p pr pr' :
+  kb.(types_kstate_procs) !! p = Some pr -> proc_abs pr' = proc_abs pr ->
+  kabs (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>) = kabs kb.
+Proof.
+  intros Hpr Habs. rewrite kabs_set_types_kstate_procs, array_abs_insert, Habs.
+  rewrite list_insert_id by (by rewrite array_abs_lookup, Hpr).
+  rewrite <- kabs_kptable. by destruct (kabs kb).
+Qed.
 
-Goal forall kb i p st h hs j f pid len,
-  kb.(types_kstate_sched) !! h = Some hs ->
-  kabs kb <| kptable := ptable_set i (proc_abs p <| pstate := st |>) (kptable (kabs kb)) |>
-          <| ksched := sched_set (ksched (kabs kb)) (h, j, id_abs pid, w2n len) |> =
-  kabs (kb <| types_kstate_sched :=
-    <[h := <[j := f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]>
-      kb.(types_kstate_sched) |>
-           <| types_kstate_procs := <[i := p <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>
-           <| types_kstate_errcode := Int64.zero |>).
-Proof. intros. kabs_eq. Qed.
+(** A state with its own process table. *)
+Lemma kstate_set_procs_eta kb : kb <| types_kstate_procs := kb.(types_kstate_procs) |> = kb.
+Proof. by destruct kb. Qed.
+
+(** ** The epilogue of a syscall: result registers
+
+An arm writes the result registers with [Proc_set_reg], whose specification
+gives the abstract table as [ptable_reg_upd] of the previous one. Such a write
+before the epilogue is part of the update of the registers of the epilogue. *)
+Lemma retl_reg_upd ks T T' p n v po b upd :
+  ptable_reg_upd p n v T = Some T' -> n <> reg_pc ->
+  exec_syscall_retl (ks <| kptable := T' |>) p po b upd =
+  exec_syscall_retl (ks <| kptable := T |>) p po b (upd ∘ <[n := v]>).
+Proof.
+  intros H Hn. unfold ptable_reg_upd in H.
+  destruct (ptable_get p T) as [proc|] eqn:Hg; [|done].
+  case_decide as Hlt; [|done]. injection H as <-.
+  assert (Hp : p < length T) by (unfold ptable_get in Hg; by eapply lookup_lt_Some).
+  unfold exec_syscall_retl, ptable_get, ptable_set in *. destruct ks. cbn.
+  rewrite list_lookup_insert_eq, Hg by done.
+  unfold proc_reg_set. destruct proc as [regs pmp st]. cbn in *. rewrite length_insert.
+  assert (Hpc : <[n:=v]> regs !!! 0 = regs !!! 0).
+  { apply list_lookup_total_insert_ne. intros E. apply Hn. lia. }
+  rewrite Hpc. case_decide; [done|].
+  rewrite list_insert_insert_eq. reflexivity.
+Qed.
+
+Lemma retl_eq ks1 ks2 p po b u1 u2 :
+  ks1 = ks2 -> (forall r, u1 r = u2 r) ->
+  exec_syscall_retl ks1 p po b u1 = exec_syscall_retl ks2 p po b u2.
+Proof.
+  intros <- H. unfold exec_syscall_retl.
+  destruct (ptable_get p (kptable ks1)); [|done]. by rewrite !H.
+Qed.

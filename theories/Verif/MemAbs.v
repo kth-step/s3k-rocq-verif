@@ -4,7 +4,8 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith Bits Abs CapAbs.
+From S3K.Verif.Lib Require Import Wp Arith Abs.
+From S3K.Verif Require Import Bits CapAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -214,3 +215,124 @@ Proof.
   destruct (perm_cases (Int.unsigned rwx)) as [E|[E|[E|[E|[E|[E|[E|E]]]]]]]; try lia;
   rewrite E; vm_compute; reflexivity.
 Qed.
+
+(** ** Checks of derive and PMP set
+
+The implementation compares words, and guards against the wrap-around of the
+end of a range ([cend >= base], [base <= top]); the specification compares
+numbers. They agree because the range of a capability ends below
+[MEM_ADDR_LIMIT] ([mem_cap_repr_wf]): a range whose end wraps does not fit in
+it. *)
+
+(** Arithmetic on the values of words, with the end of the range of the
+capability [b] below [MEM_ADDR_LIMIT] ([Hlim]) and the possible wrap-around of
+the sums [a + c] in the goal, an equivalence. *)
+Local Ltac mem_range_arith Hlim :=
+  let Hl := fresh "Hl" in
+  assert (Hl : (Z.of_nat MEM_ADDR_LIMIT = 72057594037927936)%Z)
+    by (unfold MEM_ADDR_LIMIT; rewrite Nat2Z.inj_pow; done);
+  unfold w2n in *;
+  apply Nat2Z.inj_le in Hlim; rewrite Nat2Z.inj_add, !Z2Nat.id, Hl in Hlim by apply Int64.unsigned_range;
+  clear Hl;
+  repeat match goal with
+  | |- context[Int64.unsigned (Int64.add ?a ?c)] =>
+    let H := fresh "Hadd" in
+    destruct (unsigned_add_cases a c) as [[? H]|[? H]]; rewrite H; clear H
+  end;
+  repeat match goal with
+  | |- context[Int64.unsigned ?w] =>
+    lazymatch goal with
+    | _ : (0 <= Int64.unsigned w < _)%Z |- _ => fail
+    | _ => pose proof (Int64.unsigned_range w)
+    end
+  end;
+  change Int64.max_unsigned with 18446744073709551615%Z in *;
+  change Int64.modulus with 18446744073709551616%Z in *;
+  split; intros; intuition lia.
+
+(** The check of [Mem_derive], as the condition of [exec_mem_derive]. *)
+Lemma Mem_derivable_abs b csz base size perm :
+  w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT ->
+  Int64.and perm (Int64.repr 7) = perm ->
+  Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx) ->
+  Mem_derivable b csz base size perm =
+  bool_decide (0 < w2n csz /\ w2n csz < w2n b.(types_mem_t_cfree) /\ 0 < w2n size /\
+               w2n b.(types_mem_t_base) <= w2n base /\
+               w2n base + w2n size < w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) /\
+               rwx_decode (int64_to_byte perm) ⊆ perm_abs b.(types_mem_t_rwx)).
+Proof.
+  intros Hlim Hp Hq. unfold Mem_derivable. rewrite perm_subset_abs by done.
+  rewrite !cmpu_ge_nat, !cmpu_ne_eq, !eq_zero_nat, !ltu_nat.
+  rewrite <- !bool_decide_not, <- !bool_decide_and. apply bool_decide_ext.
+  generalize (rwx_decode (int64_to_byte perm) ⊆ perm_abs b.(types_mem_t_rwx)). intros P.
+  clear Hp Hq. mem_range_arith Hlim.
+Qed.
+
+(** The permissions of a PMP configuration are its three low bits. *)
+Lemma rwx_decode_and_7 (c : byte) : rwx_decode (c &₈ Byte.repr 7) = rwx_decode c.
+Proof. unfold rwx_decode. rewrite !Byte.and_assoc. reflexivity. Qed.
+
+Lemma pmpconf_unpack_nonzero raw : (pmpconf_unpack raw).(wpmp_conf) <> Byte.zero.
+Proof.
+  cbn. intros E. apply (f_equal (fun c => Byte.testbit c 3)) in E.
+  rewrite Byte.bits_or, Byte.bits_zero in E by (change Byte.zwordsize with 8%Z; lia).
+  done.
+Qed.
+
+(** How the specification decodes a configuration, as the implementation does. *)
+Lemma pmp_decode_unpack raw :
+  pmp_decode (pmpconf_unpack raw) =
+  (rwx_decode (pmpconf_unpack raw).(wpmp_conf),
+   w2n (Mem_napot_decode_base (Mem_pmpconf_addr raw)),
+   w2n (Mem_napot_decode_size (Mem_pmpconf_addr raw))).
+Proof. done. Qed.
+
+(** The check of [Mem_pmp_set], as the condition of [exec_mem_pmp_set] on the
+decoded configuration. *)
+Lemma Mem_valid_pmpconf_abs b raw :
+  w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT ->
+  Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx) ->
+  let c := pmpconf_unpack raw in
+  let pperm := rwx_decode c.(wpmp_conf) in
+  let pbase := w2n (Mem_napot_decode_base (Mem_pmpconf_addr raw)) in
+  let psize := w2n (Mem_napot_decode_size (Mem_pmpconf_addr raw)) in
+  Mem_valid_pmpconf b raw =
+  bool_decide (c.(wpmp_conf) <> Byte.zero /\
+               w2n b.(types_mem_t_base) <= pbase /\
+               pbase + psize <= w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) /\
+               pperm ⊆ perm_abs b.(types_mem_t_rwx) /\
+               (PERM_WRITE ∈ pperm -> PERM_READ ∈ pperm) /\ (PERM_EXEC ∈ pperm -> PERM_READ ∈ pperm)).
+Proof.
+  intros Hlim Hq c pperm pbase psize. unfold Mem_valid_pmpconf.
+  (* the permissions: the three low bits of the configuration byte *)
+  assert (Hp : Int64.and (Int64.and (Mem_pmpconf_byte raw) (Int64.repr 7)) (Int64.repr 7) =
+               Int64.and (Mem_pmpconf_byte raw) (Int64.repr 7))
+    by (rewrite Int64.and_assoc; reflexivity).
+  assert (Hperm : rwx_decode (int64_to_byte (Int64.and (Mem_pmpconf_byte raw) (Int64.repr 7))) = pperm).
+  { rewrite int64_to_byte_and, int64_to_byte_repr, pmpconf_byte_abs by lia.
+    apply rwx_decode_and_7. }
+  rewrite perm_subset_abs, perm_valid_abs, Hperm by done.
+  rewrite !cmpu_le_nat. rewrite <- !bool_decide_and. apply bool_decide_ext.
+  pose proof (pmpconf_unpack_nonzero raw).
+  generalize (pperm ⊆ perm_abs b.(types_mem_t_rwx)) (PERM_WRITE ∈ pperm -> PERM_READ ∈ pperm)
+             (PERM_EXEC ∈ pperm -> PERM_READ ∈ pperm). intros P1 P2 P3.
+  subst pbase psize. clear Hq Hp Hperm.
+  mem_range_arith Hlim.
+Qed.
+
+(** A slot argument above the number of PMP entries is refused. *)
+Lemma word2pmpreg_opt_large (reg : int64) :
+  PMP_CNT < w2n reg -> word2pmpreg_opt reg = None.
+Proof.
+  intros Hreg. unfold word2pmpreg_opt, word2pmpreg.
+  assert (Hnz : reg <> Int64.zero) by (intros ->; change (w2n Int64.zero) with 0 in Hreg; lia).
+  rewrite decide_False by done.
+  change int64_to_nat with w2n.
+  unfold PMP_CNT in Hreg.
+  rewrite w2n_sub by (change (Int64.unsigned Int64.one) with 1%Z; unfold w2n in *; lia).
+  change (w2n Int64.one) with 1.
+  rewrite decide_False by (unfold PMP_CNT; lia). done.
+Qed.
+
+Lemma slot_unsigned_repr_0 : Z.to_nat (Int.unsigned (Int.repr 0)) = 0.
+Proof. done. Qed.

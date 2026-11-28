@@ -2,7 +2,7 @@ From elpi Require Import elpi.
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
-From S3K.Verif Require Import Wp WpTactics.
+From S3K.Verif.Lib Require Import Wp WpTactics.
 
 (** * Generators for Barocq boilerplate
 

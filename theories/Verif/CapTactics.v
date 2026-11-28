@@ -2,7 +2,8 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
-From S3K.Verif Require Import Wp WpTactics Gen Abs AbsTactics CapAbs.
+From S3K.Verif.Lib Require Import Wp WpTactics Gen Abs AbsTactics.
+From S3K.Verif Require Import CapAbs.
 
 (** * Tactics for capability-table refinement
 
@@ -77,7 +78,7 @@ The fields of the capabilities are bounded by the size of the table
 ([cap_wf_range], [cap_wf_free_le]), which is small: sums of them do not
 overflow. [cap_bounds] records these bounds for every slot looked up in a
 table with an invariant in the context, and the size of the table. It is part
-of [wp_side_hook] (below), so that every side condition knows them. *)
+of [wp_side_hook] (in [KernelTactics]), so that every side condition knows them. *)
 Ltac cap_bounds :=
   (* the invariant of a table, from the invariant of the table with its slots *)
   repeat match goal with
@@ -104,28 +105,6 @@ Ltac cap_bounds :=
     end
   end.
 
-(** Side conditions mention header projections, the specification's
-[int64_to_nat] (read as [w2n]), its configuration parameters (read as the
-implementation's constants, "config") and configured sizes (whose values are
-recorded under "words"). Set once, here: extend it by recording lemmas in
-[barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
-independent abstraction files compose. *)
-Ltac wp_side_hook ::=
-  cap_bounds; cr_unfold_goal; barocq_simpl "records" goal;
-  change int64_to_nat with w2n; barocq_simpl "config".
-
-(** Facts entering the context: their header projections and [int64_to_nat].
-Not the configuration parameters: specifications state their preconditions with
-them, which side conditions only read as the implementation's constants. *)
-Ltac wp_hyp_hook H ::=
-  simpl cr_owner in H; simpl cr_free in H; simpl cr_size in H; simpl cr_data in H;
-  change int64_to_nat with w2n in H.
-
-(** The values of constants, in the links of their [w2n] to [Int64.unsigned],
-and in the goal. *)
-Ltac wp_link_hook H ::= barocq_simpl "words" in H.
-Ltac wp_side_hook_post ::= barocq_simpl "words" goal.
-
 (** A word computed from bounded fields is non-zero: its value is, and the
 computation does not wrap. *)
 Ltac word_nonzero :=
@@ -133,21 +112,6 @@ Ltac word_nonzero :=
         | apply sub_nonzero; wp_side
         | apply w2n_nonzero; wp_side
         | apply add_nonzero_l; [wp_side | word_nonzero] ].
-
-(** ** Table equations
-
-The normal form of the abstraction ([abs_norm], in [KernelAbs]), for
-capability tables: the abstraction pushed through concrete inserts, abstract
-updates as inserts, and each slot either empty or the capability given by its
-fields, whichever its free extent shows (lemmas with premises, tagged
-"cond"). *)
-Lemma cap_set_insert {A} (l : cap_table_t A) i v : cap_set l (i, v) = <[i := v]> l.
-Proof. done. Qed.
-
-Elpi Barocq.rewrite "abs" cap_table_abs_insert.
-Elpi Barocq.rewrite "abs" cap_set_insert.
-Elpi Barocq.rewrite "cond" cap_abs_empty.
-Elpi Barocq.rewrite "cond" cap_abs_nonempty.
 
 (** Fields of the abstract capabilities and of their data. *)
 Ltac abs_fields :=

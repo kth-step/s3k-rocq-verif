@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Coqlib Integers.
 From BarocqComp Require Import Intop.
 From S3K.ExecSem Require Import util.
-From S3K.Verif Require Import Wp Arith.
+From S3K.Verif.Lib Require Import Wp Arith.
 
 (** * Bit fields of machine words
 
@@ -205,4 +205,23 @@ Proof.
   change (two_p 3) with 8. unfold Int64.mul.
   rewrite (Int64.unsigned_repr 8) by rep_lia.
   rewrite Z2Nat.id by (pose proof (Int64.unsigned_range j); lia). f_equal. lia.
+Qed.
+
+(** A permission argument of three bits, on its low byte and on the masked
+word. *)
+Lemma and_7_low_byte (x : int64) :
+  int64_to_byte x &₈ Byte.repr 7 = int64_to_byte x ->
+  Int64.and (Int64.and x (Int64.repr 255)) (Int64.repr 7) = Int64.and x (Int64.repr 255).
+Proof.
+  intros E. apply Int64.same_bits_eq; intros k Hk. change Int64.zwordsize with 64%Z in Hk.
+  rewrite !Int64.bits_and, testbit_255 by (change Int64.zwordsize with 64%Z; lia).
+  destruct (decide (k < 8)%Z) as [Hlt|Hge].
+  - rewrite bool_decide_eq_true_2 by lia.
+    apply (f_equal (fun c => Byte.testbit c k)) in E.
+    rewrite Byte.bits_and, int64_to_byte_testbit in E by (change Byte.zwordsize with 8%Z; lia).
+    assert (H7 : Int64.testbit (Int64.repr 7) k = Byte.testbit (Byte.repr 7) k).
+    { assert (Hk' : (k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4 \/ k = 5 \/ k = 6 \/ k = 7)%Z) by lia.
+      intuition subst; reflexivity. }
+    rewrite H7, andb_true_r. exact E.
+  - rewrite bool_decide_eq_false_2 by lia. by rewrite andb_false_r, andb_false_l.
 Qed.

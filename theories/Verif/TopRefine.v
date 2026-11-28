@@ -5,8 +5,9 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec preservation.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs AbsTactics CapAbs CapTactics ProcAbs SchedAbs
-  KernelAbs KernelInv Refine CapSpec ProcSpec SchedSpec SyscallRefine.
+From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs AbsTactics.
+From S3K.Verif Require Import CapAbs CapTactics ProcAbs SchedAbs KernelAbs KernelInv KernelTactics
+  CapSpec ProcSpec SchedSpec SyscallSpec.
 
 Import IntopNotations.
 Local Open Scope option_monad_scope.
@@ -20,45 +21,10 @@ scheduler implements [exec_sched]. See PLAN.md, § Top-level theorems. *)
 
 (** ** Scheduler *)
 
-Lemma w2n_modu a b : w2n b <> 0 -> w2n (Int64.modu a b) = w2n a `mod` w2n b.
-Proof.
-  intros Hb. unfold w2n in *. pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
-  unfold Int64.modu. assert (Hb' : (0 < Int64.unsigned b)%Z) by lia.
-  pose proof (Z.mod_pos_bound (Int64.unsigned a) (Int64.unsigned b) Hb').
-  rewrite Int64.unsigned_repr by (unfold Int64.max_unsigned in *; lia).
-  rewrite Z2Nat.inj_mod by lia. reflexivity.
-Qed.
-
-Lemma nat_to_int64_add a b n : w2n b = n -> nat_to_int64 (w2n a + n) = Int64.add a b.
-Proof.
-  intros <-. unfold nat_to_int64, w2n, Int64.add. f_equal.
-  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b). lia.
-Qed.
-
-(** A process in the schedule exists: an entry of non-zero length is justified
-by a time slice capability, whose owner is a process. *)
-Lemma kinv_sched_proc kb h hs i f p :
-  kinv kb -> kb.(types_kstate_sched) !! h = Some hs -> hs !! i = Some f ->
-  pid_abs f.(types_frame_t_pid) = Some p -> p < PROC_CNT.
-Proof.
-  intros [_ (_ & _ & _ & [Hc _] & _ & _ & Hwf)] Hhs Hf Hp.
-  rewrite kabs_ksched, kabs_ktsl_tbl in Hwf. rewrite kabs_ktsl_tbl in Hc.
-  assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
-    by (unfold sched_abs; rewrite array_abs_lookup; by rewrite Hhs).
-  destruct (Hwf _ _ Hq) as (_ & _ & Hzero & Hnz).
-  assert (Hg : hsched_get (hsched_abs hs) i = Some (Some p, w2n f.(types_frame_t_length))).
-  { unfold hsched_get, hsched_abs. rewrite array_abs_lookup. rewrite Hf. cbn.
-    unfold frame_abs. by rewrite Hp. }
-  destruct (decide (w2n f.(types_frame_t_length) = 0)) as [E|E].
-  - specialize (Hzero _ _ _ (conj Hg E)). done.
-  - destruct (Hnz _ _ _ (conj Hg E)) as (j & ci & Hci & Hown & _).
-    destruct Hc as (_ & Hrange & _). exact (Hrange j p ci (conj Hci Hown)).
-Qed.
-
 (** The final states of the scheduler: the invariant is preserved, and the
 abstract result is the abstraction of the concrete state and active process,
 with the timeout as the end of the slot. *)
-Ltac sched_finish :=
+Local Ltac sched_finish :=
   split; [repr_finish|]; eexists; split;
   [ barocq_simpl "records" goal; apply (f_equal Some);
     f_equal; try f_equal; first [kabs_eq | abs_ids; reflexivity]
@@ -66,7 +32,7 @@ Ltac sched_finish :=
 
 (** The frame of the slot is read before the run, so that the specification
 can be put in normal form and split on its process ([kinv_sched_proc] bounds
-it). [wp_run] then applies the specifications of [Proc_can_acquire] and
+it). [ks_run] then applies the specifications of [Proc_can_acquire] and
 [Proc_acquire], and decides the test of the process against [Int64.zero]. *)
 Theorem sched_refine kb h t :
   kinv kb -> w2n h < HART_CNT ->
@@ -88,7 +54,7 @@ Proof.
     [ pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf Hp);
       pose proof (id_abs_Some_nonzero _ _ Hp)
     | apply id_abs_None, (f_equal w2n) in Hp ].
-  all: wp_run; sched_finish.
+  all: ks_run; sched_finish.
 Qed.
 
 (** ** Syscalls
@@ -106,9 +72,6 @@ Definition syscall_step (kb : Types_kstate) : option Types_kstate :=
   if Int64.eq kb'.(types_kstate_active_pid) p then ret kb' else proc_release kb' p.
 
 (** *** The epilogue *)
-
-Lemma U64_of_i64_id (x : int64) : U64.of_i64 x = x.
-Proof. apply Int64.repr_signed. Qed.
 
 (** The release by the glue code clears the busy flag of the process. *)
 Lemma proc_release_spec kb pid p :
@@ -131,7 +94,7 @@ Elpi Barocq.spec "proc_release_spec".
 
 (** The results of the writes of the epilogue, and of the release, as
 explicit updates of the process table. *)
-Ltac ptable_explicit :=
+Local Ltac ptable_explicit :=
   repeat match goal with
   | H : ptable_reg_upd _ _ _ _ = Some _ |- _ =>
     let proc := fresh "proc" in
@@ -153,7 +116,7 @@ Lemma epilogue kb1 ob p a :
              a = Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), kb'.(types_kstate_reload)))).
 Proof.
   intros Hob Hp -> Hr. pose proof (repr_wf_procs_wf _ Hr) as Hw.
-  wp_run. all: split; [repr_finish|].
+  ks_run. all: split; [repr_finish|].
   (* the abstract side, and the writes and the release, as explicit updates of
      the process table *)
   all: unfold sys_finish, exec_release; barocq_simpl "records";
@@ -202,13 +165,13 @@ Proof.
 Qed.
 
 (** [decode_of] of a constructor, computed. *)
-Ltac decode_compute :=
+Local Ltac decode_compute :=
   lazymatch goal with
   | |- context[decode_of ?c] => let d := eval vm_compute in (decode_of c) in change (decode_of c) with d
   end.
 
 (** The arm of the dispatch: the refinement of the sub-handler
-[exec_syscall_X] of the specification in the goal is [syscall_X_refine]. *)
+[exec_syscall_X] of the specification in the goal is [syscall_X_spec]. *)
 Ltac sys_arm_apply lem := eapply lem; eassumption.
 
 Elpi Tactic sys_arm_find.
@@ -222,9 +185,9 @@ Elpi Accumulate lp:{{
   solve (goal _ _ Ty _ _ as G) GL :-
     sub-handler Ty F,
     rex.replace "^exec_" "" {coq.gref->id (const F)} Base,
-    coq.locate {calc (Base ^ "_refine")} L,
+    coq.locate {calc (Base ^ "_spec")} L,
     coq.ltac.call "sys_arm_apply" [trm (global L)] G GL.
-  solve _ _ :- coq.ltac.fail _ "sys_arm: no refinement for this sub-handler".
+  solve _ _ :- coq.ltac.fail _ "sys_arm: no specification for this sub-handler".
 }}.
 Ltac sys_arm := elpi sys_arm_find.
 
@@ -236,7 +199,7 @@ Lemma dispatch_refine kb ob p pr r :
   proc_busy_get (proc_abs pr) = true ->
   pr.(types_proc_t_regs) !! reg_a7 = Some r ->
   ~ (24 <= w2n r < 28) ->
-  sys_refines ob p
+  sys_op_spec ob p
     (if Int64.cmpu Integers.Cge r (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))
      then ret (kb <| types_kstate_errcode := Error_invalid_syscall |>)
      else let* b1 := Syscall_syscall_of_Z (U64.to_Z r) in Syscall_dispatch kb ob b1)
@@ -253,14 +216,14 @@ Proof.
   destruct (Int64.cmpu Integers.Cge r (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) eqn:Hc;
     rewrite cmpu_ge_nat in Hc; change (w2n (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) with 28 in Hc.
   { apply bool_decide_eq_true_1 in Hc. rewrite decode_large by lia.
-    eapply syscall_invalid_refine; eassumption. }
+    eapply syscall_invalid_spec; eassumption. }
   apply bool_decide_eq_false_1 in Hc.
   destruct (Syscall_syscall_of_Z_total (U64.to_Z r)) as (c & Hof & Hz).
   { unfold U64.to_Z, w2n in *. pose proof (Int64.unsigned_range r). lia. }
   assert (Hw : w2n r = Z.to_nat (Syscall_syscall_to_Z c)) by (rewrite Hz; reflexivity).
   rewrite (decode_spec r c Hw), Hof.
-  match goal with |- sys_refines ob p _ ?a => change (sys_refines ob p (Syscall_dispatch kb ob c) a) end.
-  unfold sys_refines, Syscall_dispatch.
+  match goal with |- sys_op_spec ob p _ ?a => change (sys_op_spec ob p (Syscall_dispatch kb ob c) a) end.
+  unfold sys_op_spec, Syscall_dispatch.
   pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as Hprocs.
   assert (Hlt : p < PROC_CNT).
   { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ (proj1 Hinv)) in Hpr. }

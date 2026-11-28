@@ -1,9 +1,12 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
+From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.ExecSem Require Import util config cap kernel exec.
+From S3K.ExecSem Require Import util config cap sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics CapSpec KernelAbs KernelInv.
+From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs AbsTactics.
+From S3K.Verif Require Import CapAbs CapTactics CapSpec KernelAbs KernelInv KernelTactics SchedAbs
+  SchedSpec.
 
 Import IntopNotations.
 
@@ -11,38 +14,6 @@ Import IntopNotations.
 Local Open Scope nat_scope.
 
 (** * Specifications of the time slice helpers *)
-
-(** ** Time slices of an invariant state
-
-A non-empty time slice capability is on a hart of the platform, and its slots
-are within the schedule. *)
-Lemma tsl_slot kb i v :
-  kinv kb -> kb.(types_kstate_tsl_table) !! i = Some v -> types_tsl_t_cfree v <> Int64.zero ->
-  0 < w2n v.(types_tsl_t_size) /\ w2n v.(types_tsl_t_free) <= w2n v.(types_tsl_t_size) /\
-  w2n v.(types_tsl_t_base) + w2n v.(types_tsl_t_size) <= w2n Config_max_time_slot /\
-  w2n v.(types_tsl_t_hart) < w2n Platform_num_harts.
-Proof.
-  intros [_ (_ & _ & _ & (_ & Hc & _) & _ & _)] Hv Hne.
-  rewrite <- TSLOT_CNT_def, <- HART_CNT_def.
-  rewrite kabs_ktsl_tbl in Hc. specialize (Hc i).
-  rewrite cap_get_abs, Hv in Hc. cbn in Hc. rewrite cap_abs_nonempty in Hc by done.
-  exact (Hc _ eq_refl).
-Qed.
-
-(** ** The invariant of the time slice table *)
-Notation tsl_slot_wf :=
-  (fun b : Types_tsl_t =>
-    0 < w2n b.(types_tsl_t_size) /\ w2n b.(types_tsl_t_free) <= w2n b.(types_tsl_t_size) /\
-    w2n b.(types_tsl_t_base) + w2n b.(types_tsl_t_size) <= w2n Config_max_time_slot /\
-    w2n b.(types_tsl_t_hart) < w2n Platform_num_harts) (only parsing).
-
-Notation tsl_inv := (@ctable_inv Types_tsl_t tsl_t tsl_repr Config_tsl_table_size tsl_slot_wf).
-
-Lemma kinv_tsl_inv kb : kinv kb -> tsl_inv kb.(types_kstate_tsl_table).
-Proof.
-  intros Hinv. split; [exact (kinv_tsl_wf _ Hinv) | exact (repr_wf_tsl _ (proj1 Hinv)) |].
-  intros i b Hb Hne. exact (tsl_slot _ _ _ Hinv Hb Hne).
-Qed.
 
 (** [Tsl_valid_access] decides abstract authorization. When it succeeds, it
 returns what is known of the slot: its abstraction, its owner, its bounds, and
@@ -52,19 +23,6 @@ Lemma Tsl_valid_access_spec ks ob o i :
   pid_abs ob = Some o ->
   wp (Tsl_valid_access ks ob i) (cap_read_post Config_tsl_table_size ks.(types_kstate_tsl_table) o i tsl_slot_wf).
 Proof. unfold Tsl_valid_access. apply (@cap_read_spec _ _ tsl_repr). Qed.
-
-(** The check of [Tsl_derive], as the condition of [exec_tsl_derive]. *)
-Lemma Tsl_not_derivable_abs b csz sz :
-  Tsl_not_derivable b csz sz =
-  bool_decide (w2n csz = 0 \/ w2n b.(types_tsl_t_cfree) <= w2n csz \/ w2n sz = 0 \/
-               w2n b.(types_tsl_t_free) < w2n sz).
-Proof.
-  unfold Tsl_not_derivable. rewrite cmpu_le_nat, cmpu_gt_nat, !eq_zero_nat.
-  rewrite <- !bool_decide_or. apply bool_decide_ext. lia.
-Qed.
-
-(** Side conditions read the check as its condition. *)
-#[export] Hint Rewrite Tsl_not_derivable_abs : wp_norm.
 
 (** ** Introspection *)
 
@@ -129,3 +87,79 @@ Elpi Barocq.spec "Tsl_valid_access_spec".
 Elpi Barocq.spec "Tsl_introspect_check_spec".
 Elpi Barocq.spec "Tsl_introspect_raw0_spec".
 Elpi Barocq.spec "Tsl_introspect_raw1_spec".
+
+(** * Specifications of the time slice operations
+
+Each concrete operation refines its abstract counterpart, applied to the
+abstraction [kabs] of the concrete state, under the invariant [kinv]
+([cap_op_spec]). The
+schedule is updated by [Sched_set], specified on the abstraction of the
+schedule ([Sched_set_spec]); the facts it needs about the slots of the
+capabilities are returned by their reads ([Tsl_valid_access_spec]), or, for the
+child read by revoke, given by the invariant of the table ([cap_child_facts]). *)
+
+Local Ltac tsl_facts Hinv :=
+  kinv_facts Hinv; pose proof (kinv_sched_shape _ Hinv) as ?Hshape;
+  pose proof (kinv_tsl_inv _ Hinv) as ?Htsl_inv.
+
+(** ** Delete and transfer *)
+
+Theorem tsl_delete_spec kb oa ob ia ib :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  cap_op_spec kb (Tsl_delete kb ob ib) (Some (exec_tsl_delete (kabs kb) oa ia)).
+Proof.
+  intros Hinv Hob <-. tsl_facts Hinv.
+  unfold cap_op_spec, Tsl_delete, exec_tsl_delete.
+  ks_run.
+  all: cr_unfold; field_norm; abs_step; ks_finish.
+Qed.
+
+Theorem tsl_transfer_spec kb oa ob ia ib ta tb :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  pid_abs tb = Some ta ->
+  cap_op_spec kb (Tsl_transfer kb ob ib tb) (Some (exec_tsl_transfer (kabs kb) oa ia ta)).
+Proof.
+  intros Hinv Hob <- Htb. tsl_facts Hinv.
+  unfold cap_op_spec, Tsl_transfer, exec_tsl_transfer.
+  ks_run.
+  all: cr_unfold; field_norm; abs_step; ks_finish.
+Qed.
+
+(** ** Derive
+
+The child takes the last [size] free slots of its parent, and is owned by the
+owner of its parent, that is, the caller. *)
+Theorem tsl_derive_spec kb oa ob ia ib csa csb tsa tsb :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  w2n csb = csa ->
+  w2n tsb = tsa ->
+  cap_op_spec kb (Tsl_derive kb ob ib csb tsb) (exec_tsl_derive (kabs kb) oa ia csa tsa).
+Proof.
+  intros Hinv Hob <- <- <-. tsl_facts Hinv.
+  unfold cap_op_spec, Tsl_derive, exec_tsl_derive.
+  ks_run.
+  all: abs_step.
+  all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
+Qed.
+
+(** ** Revoke
+
+Proved whole, as for monitors ([mon_revoke_spec]). The run stops at the
+updates of the schedule until the facts of the child are known. *)
+Theorem tsl_revoke_spec kb oa ob ia ib :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  cap_op_spec kb (Tsl_revoke kb ob ib) (exec_tsl_revoke (kabs kb) oa ia).
+Proof.
+  intros Hinv Hob <-. tsl_facts Hinv.
+  unfold cap_op_spec, Tsl_revoke, Tsl_revoke_once, exec_tsl_revoke.
+  ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  all: ks_run. all: abs_step; abs_decide; ks_finish.
+Qed.

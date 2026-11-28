@@ -1,14 +1,15 @@
 -Q . S3K.Verif
 
-Arith.v
-Wp.v
-WpTactics.v
+Lib/Arith.v
+Lib/Wp.v
+Lib/WpTactics.v
+Lib/Gen.v
+Lib/Abs.v
+Lib/AbsTactics.v
+
 Bits.v
-Gen.v
 S3KGen.v
 Config.v
-Abs.v
-AbsTactics.v
 CapAbs.v
 CapTactics.v
 MonAbs.v
@@ -18,15 +19,12 @@ ProcAbs.v
 SchedAbs.v
 KernelAbs.v
 KernelInv.v
-Refine.v
+KernelTactics.v
 CapSpec.v
 ProcSpec.v
 MonSpec.v
 SchedSpec.v
 TslSpec.v
 MemSpec.v
-MonRefine.v
-TslRefine.v
-MemRefine.v
-SyscallRefine.v
+SyscallSpec.v
 TopRefine.v

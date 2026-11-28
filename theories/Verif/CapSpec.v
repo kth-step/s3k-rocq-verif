@@ -1,9 +1,10 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
-From S3K.ExecSem Require Import util cap exec.
+From S3K.ExecSem Require Import util cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Gen Abs CapAbs CapTactics.
+From S3K.Verif.Lib Require Import Wp Arith WpTactics Gen Abs.
+From S3K.Verif Require Import CapAbs CapTactics KernelAbs KernelInv KernelTactics.
 
 Import BarrayNotations.
 (* [S3K_ShallowR] opens [Z_scope]. *)
@@ -133,45 +134,17 @@ Proof.
   - (* not authorized *)
     rewrite Hpost. wp_run. done.
 Qed.
-
-(** ** Header of a capability *)
-
-Lemma nat_to_int64_w2n w : nat_to_int64 (w2n w) = w.
-Proof.
-  unfold nat_to_int64, w2n. rewrite Z2Nat.id by apply Int64.unsigned_range.
-  apply Int64.repr_unsigned.
-Qed.
-
-(** A non-zero identifier stored one-based, as the specification encodes it. *)
-Lemma nat_to_int64_S_pred w : w <> Int64.zero -> nat_to_int64 (S (w2n w - 1)) = w.
-Proof.
-  intros Hw. apply unsigned_nonzero in Hw. pose proof (Int64.unsigned_range w).
-  replace (S (w2n w - 1)) with (w2n w) by (unfold w2n; lia). apply nat_to_int64_w2n.
-Qed.
-
-(** The owner as the specification encodes it ([Some p] as [p + 1]) is the
-stored word. *)
-Lemma id_abs_word w :
-  match id_abs w with None => Int64.zero | Some v => nat_to_int64 (S v) end = w.
-Proof.
-  destruct (id_abs w) as [v|] eqn:E.
-  - pose proof (id_abs_Some_nonzero _ _ E) as Hnz. apply unsigned_nonzero in Hnz.
-    unfold id_abs in E. destruct (Int64.eq w Int64.zero); [done|]. injection E as <-.
-    pose proof (Int64.unsigned_range w).
-    replace (S (w2n w - 1)) with (w2n w) by (unfold w2n; lia). apply nat_to_int64_w2n.
-  - symmetry. by apply id_abs_None.
-Qed.
-
-(** The packed header of a non-empty capability, as the specification packs
-its abstraction. *)
-Lemma cap_header_abs b c :
-  cap_abs b = Some c ->
-  Types_cap_header_pack (cr_owner b) (cr_free b) (cr_size b) =
-  cap_header_pack (match c.(cowner) with None => Int64.zero | Some v => nat_to_int64 (S v) end)
-                  (nat_to_int64 c.(cfree)) (nat_to_int64 c.(csize)).
-Proof.
-  intros Hc. destruct (cap_abs_Some _ _ Hc) as [_ ->]. cbn.
-  rewrite id_abs_word, !nat_to_int64_w2n. reflexivity.
-Qed.
-
 End CapSpec.
+
+(** * Specification of a capability operation
+
+[cap_op_spec m a]: the concrete computation [m] succeeds, the abstract operation
+[a] succeeds as well, with the abstraction of the concrete result (state and
+error code), the representation invariant is preserved, and the control fields
+of the initial state [kb], which the abstraction forgets, are unchanged
+([ctl_same]). Most operations of the specification return a kernel state and an
+error code, the partial ones in [option]. *)
+
+Definition cap_op_spec (kb : Types_kstate) (m : option Types_kstate)
+  (a : option (kernel_t * int64)) : Prop :=
+  wp m (fun kb' => a = Some (kabs kb', kb'.(types_kstate_errcode)) /\ repr_wf kb' /\ ctl_same kb kb').

@@ -1,9 +1,11 @@
 From stdpp Require Import prelude propset.
 From compcert Require Import Integers.
+From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import Wp Arith WpTactics Abs CapAbs CapTactics CapSpec KernelAbs KernelInv ProcSpec.
+From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs AbsTactics.
+From S3K.Verif Require Import CapAbs CapTactics CapSpec KernelAbs KernelInv KernelTactics ProcSpec.
 
 Import IntopNotations.
 
@@ -11,42 +13,6 @@ Import IntopNotations.
 Local Open Scope nat_scope.
 
 (** * Specifications of the monitor helpers *)
-
-(** ** The process controlled by a capability
-
-Under the invariant, the process stored in a non-empty monitor capability
-(one-based) is the abstract one ([mpid], zero-based), and it exists. *)
-Lemma mon_target kb i v c :
-  kinv kb -> kb.(types_kstate_mon_table) !! i = Some v -> mon_abs v = Some c ->
-  pid_abs v.(types_mon_t_pid) = Some c.(cdata).(mpid) /\ c.(cdata).(mpid) < PROC_CNT.
-Proof.
-  intros Hinv Hv Hc. destruct (cap_abs_Some _ _ Hc) as [Hne ->]. cbn [cdata mpid cr_data mon_repr].
-  pose proof (repr_wf_mon_pid _ _ _ (proj1 Hinv) Hv Hne) as Hpid.
-  split.
-  - unfold id_abs. rewrite Int64.eq_false by done. done.
-  - destruct Hinv as [_ (_ & _ & _ & _ & (_ & Hrange & _) & _)].
-    apply (Hrange i).
-    rewrite kabs_kmon_tbl. unfold mon_range. rewrite cap_get_abs, Hv. cbn.
-    rewrite cap_abs_nonempty by done. by apply elem_of_singleton.
-Qed.
-
-(** ** The invariant of the monitor table
-
-A non-empty monitor capability controls a process: its identifier (one-based)
-is that of a process. *)
-Notation mon_slot_wf :=
-  (fun b : Types_mon_t =>
-    pid_abs b.(types_mon_t_pid) = Some (w2n b.(types_mon_t_pid) - 1) /\
-    w2n b.(types_mon_t_pid) - 1 < PROC_CNT) (only parsing).
-
-Notation mon_inv := (@ctable_inv Types_mon_t mon_t mon_repr Config_mon_table_size mon_slot_wf).
-
-Lemma kinv_mon_inv kb : kinv kb -> mon_inv kb.(types_kstate_mon_table).
-Proof.
-  intros Hinv. split; [exact (kinv_mon_wf _ Hinv) | exact (repr_wf_mon _ (proj1 Hinv)) |].
-  intros i b Hb Hne. destruct (mon_target _ _ _ _ Hinv Hb (cap_abs_nonempty b Hne)) as (H1 & H2).
-  split; done.
-Qed.
 
 (** [Mon_valid_access] decides abstract authorization. When it succeeds, it
 returns what is known of the slot: its abstraction, its owner, its bounds, and
@@ -122,3 +88,124 @@ Elpi Barocq.spec "Mon_valid_access_spec".
 Elpi Barocq.spec "Mon_get_pid_spec".
 Elpi Barocq.spec "Mon_introspect_check_spec".
 Elpi Barocq.spec "Mon_introspect_raw_spec".
+
+(** * Specifications of the monitor operations
+
+Each concrete operation refines its abstract counterpart, applied to the
+abstraction [kabs] of the concrete state, under the invariant [kinv]
+([cap_op_spec]). The helpers they call are specified above. *)
+
+(** The invariant of the monitor table, which its reads take. *)
+Local Ltac mon_facts Hinv :=
+  kinv_facts Hinv; pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv.
+
+(** ** Delete and transfer *)
+
+Theorem mon_delete_spec kb oa ob ia ib :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  cap_op_spec kb (Mon_delete kb ob ib) (Some (exec_mon_delete (kabs kb) oa ia)).
+Proof.
+  intros Hinv Hob <-. mon_facts Hinv.
+  unfold cap_op_spec, Mon_delete, exec_mon_delete.
+  ks_run; abs_step; ks_finish.
+Qed.
+
+Theorem mon_transfer_spec kb oa ob ia ib ta tb :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  pid_abs tb = Some ta ->
+  cap_op_spec kb (Mon_transfer kb ob ib tb) (Some (exec_mon_transfer (kabs kb) oa ia ta)).
+Proof.
+  intros Hinv Hob <- Htb. mon_facts Hinv.
+  unfold cap_op_spec, Mon_transfer, exec_mon_transfer.
+  ks_run; abs_step; ks_finish.
+Qed.
+
+(** ** Derive *)
+
+(** The child is owned by the owner of its parent, that is, the caller. *)
+Theorem mon_derive_spec kb oa ob ia ib csa csb :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  w2n csb = csa ->
+  cap_op_spec kb (Mon_derive kb ob ib csb) (exec_mon_derive (kabs kb) oa ia csa).
+Proof.
+  intros Hinv Hob <- <-. mon_facts Hinv.
+  unfold cap_op_spec, Mon_derive, exec_mon_derive.
+  ks_run; abs_step.
+  (* the child is carved from the end of the parent's free extent *)
+  all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
+Qed.
+
+(** ** Revoke
+
+Proved whole: [ks_run] steps both sides together (see [KernelTactics]), and the child
+read at the end of the free extent of the capability is not empty and fits in
+it ([cap_child_facts]). *)
+Theorem mon_revoke_spec kb oa ob ia ib :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  cap_op_spec kb (Mon_revoke kb ob ib) (exec_mon_revoke (kabs kb) oa ia).
+Proof.
+  intros Hinv Hob <-. mon_facts Hinv.
+  unfold cap_op_spec, Mon_revoke, Mon_revoke_once, exec_mon_revoke.
+  ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  all: abs_step; ks_finish.
+Qed.
+
+(** ** Suspend *)
+
+Theorem mon_suspend_spec kb oa ob ia ib b :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  cap_op_spec kb (Mon_suspend kb ob ib b) (exec_mon_suspend (kabs kb) oa ia b).
+Proof.
+  intros Hinv Hob <-. mon_facts Hinv.
+  unfold cap_op_spec, Mon_suspend, exec_mon_suspend.
+  ks_run. all: abs_step; ks_finish.
+Qed.
+
+(** ** Registers
+
+The register [reg] is below the number of registers (checked by the callers,
+as the specification's syscall does). *)
+
+Theorem mon_reg_set_spec kb oa ob ia ib reg v :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  w2n ib = ia ->
+  w2n reg < REG_CNT ->
+  cap_op_spec kb (Mon_reg_set kb ob ib reg v) (exec_mon_reg_set (kabs kb) oa ia (w2n reg) v).
+Proof.
+  intros Hinv Hob <- Hreg. mon_facts Hinv.
+  unfold cap_op_spec, Mon_reg_set, exec_mon_reg_set.
+  ks_run. all: abs_step; ks_finish.
+Qed.
+
+(** ** Virtual registers (extension)
+
+Setting a virtual register of a controlled process leaves the abstraction of
+the state unchanged. *)
+Lemma Mon_vreg_set_spec kb oa ob ib vreg v :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  wp (Mon_vreg_set kb ob ib vreg v) (fun kb' => kabs kb' = kabs kb /\ repr_wf kb').
+Proof.
+  intros Hinv Hob. mon_facts Hinv.
+  unfold Mon_vreg_set.
+  ks_run.
+  all: split; [barocq_simpl "abs" goal; first [reflexivity | assumption]
+              | apply repr_wf_set_errcode; auto].
+Qed.
+
+Lemma Mon_vreg_get_check_spec kb oa ob ib vreg :
+  kinv kb ->
+  pid_abs ob = Some oa ->
+  wp (Mon_vreg_get_check kb ob ib vreg) (fun _ => True).
+Proof. intros Hinv Hob. mon_facts Hinv. unfold Mon_vreg_get_check. ks_run; done. Qed.
