@@ -246,11 +246,28 @@ Elpi Accumulate lp:{{
   head (app [global (const C) | _]) C :- !.
   head (global (const C)) C.
 
+  pred spec-name i:prop, o:string.
+  spec-name (barocq.spec _ L) N :- coq.gref->id (const L) N.
+
+  % Use the first of the specifications [Specs] of [CName] that applies, or
+  % fail naming them.
+  pred use-spec i:list prop, i:string, i:goal, o:list sealed-goal.
+  use-spec Specs _ G GL :-
+    std.mem Specs (barocq.spec _ L),
+    coq.ltac.call "wp_use_spec" [trm (global (const L))] G GL, !.
+  use-spec Specs CName _ _ :-
+    std.map Specs spec-name Ns, std.string.concat ", " Ns S,
+    coq.ltac.fail _ {calc ("wp_spec: no specification of " ^ CName ^ " applies (tried " ^ S ^
+      "): its call does not match, or a precondition is neither in the context nor proved by wp_side")}.
+
   solve (goal _ _ (app [global (const _), _, M, _]) _ [] as G) GL :-
-    head M C,
-    barocq.spec C L,
-    coq.ltac.call "wp_use_spec" [trm (global (const L))] G GL.
-  solve _ _ :- coq.ltac.fail _ "wp_spec: no specification applies".
+    head M C, !,
+    coq.gref->id (const C) CName,
+    std.findall (barocq.spec C _) Specs,
+    if (Specs = [])
+       (coq.ltac.fail _ {calc ("wp_spec: no specification of " ^ CName ^ " is recorded (Barocq.spec)")})
+       (use-spec Specs CName G GL).
+  solve _ _ :- coq.ltac.fail _ "wp: no rule for this computation, and it is not a call of a constant".
 }}.
 
 (** The specifications recorded are the rule of [wp_run] for calls. *)
