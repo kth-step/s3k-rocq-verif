@@ -150,6 +150,17 @@ specification's decoding of the number of [c]. *)
 Definition decode_of (c : Syscall_syscall) : systemcall_enum :=
   exec_syscall_decode (Int64.repr (Syscall_syscall_to_Z c)).
 
+(** Every number below the code of [Syscall_Syscall_max] decodes, to the
+syscall with that code: by cases on the number. *)
+Lemma Syscall_syscall_of_Z_total z :
+  (0 <= z < 28)%Z ->
+  exists c, Syscall_syscall_of_Z z = Some c /\ Syscall_syscall_to_Z c = z.
+Proof.
+  intros Hz. assert (Hn : exists n, z = Z.of_nat n) by (exists (Z.to_nat z); lia).
+  destruct Hn as [n ->].
+  do 28 (destruct n as [|n]; [eexists; split; reflexivity|]). lia.
+Qed.
+
 Lemma decode_spec r c :
   w2n r = Z.to_nat (Syscall_syscall_to_Z c) -> exec_syscall_decode r = decode_of c.
 Proof.

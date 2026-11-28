@@ -14,10 +14,6 @@ and [Platform_num_harts_unsigned]. *)
 Elpi Barocq.words "S3K_ShallowR" "Config_".
 Elpi Barocq.words "S3K_ShallowR" "Platform_".
 
-(** For every enumeration, that decoding inverts encoding, e.g.
-[Syscall_syscall_of_Z_to_Z] and [Syscall_syscall_to_Z_inj]. *)
-Elpi Barocq.types "S3K_ShallowR".
-
 (** Smoke tests of the generated lemmas and of [barocq_simpl]. *)
 Goal forall (b : Types_mon_t) w,
   Int64.unsigned (types_mon_t_cfree (b <| types_mon_t_owner := w |>))
@@ -29,9 +25,3 @@ Goal forall (k : Types_kstate) r v,
   types_kstate_procs (k <| types_kstate_errcode := v |> <| types_kstate_reload := r |>)
   = types_kstate_procs k.
 Proof. intros. barocq_simpl "records" goal. reflexivity. Qed.
-
-Goal forall a b, Syscall_syscall_to_Z a = Syscall_syscall_to_Z b -> a = b.
-Proof. exact Syscall_syscall_to_Z_inj. Qed.
-
-Goal Types_reg_t_of_Z (Types_reg_t_to_Z Types_Reg_a7) = Some Types_Reg_a7.
-Proof. barocq_simpl "enums" goal. reflexivity. Qed.

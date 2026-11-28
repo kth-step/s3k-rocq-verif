@@ -11,11 +11,6 @@ needs about its types and constants, from the shallow embedding itself:
 
 - [Barocq.words M "prefix"]: the value of each closed word constant of module
   [M] whose name starts with [prefix];
-- [Barocq.types M]: [Barocq.enum] for every enumeration of [M] (an inductive
-  [E] with Barocq's [E_to_Z] and [E_of_Z]);
-- [Barocq.enum E]: that decoding inverts encoding for an enumeration [E], that
-  the encoding is injective, and that every number below the number of
-  constructors decodes;
 - [Barocq.rewrite "tag" L]: record an existing equation [L] (e.g. one written
   by hand, such as the projections of a type class instance).
 
@@ -28,8 +23,8 @@ files compose. Generic: nothing here depends on a particular Barocq program. *)
 
 Elpi Db barocq.db lp:{{
   % A rewriting lemma and a tag saying what it is about. A lemma can have
-  % several tags: "words" for word constants, "enums" and the enumeration name for enumeration
-  % lemmas, and whatever tag [Barocq.rewrite] was given.
+  % several tags: "words" for word constants, and whatever tag [Barocq.rewrite]
+  % or [Barocq.abs] gave it.
   pred barocq.rewrite o:string, o:constant.
   % The constants a lemma's left-hand side mentions: the lemma can only rewrite
   % where they all occur.
@@ -42,23 +37,6 @@ Elpi Db barocq.db lp:{{
 
 (** The wildcard of the skeletons of left-hand sides. *)
 Definition barocq_hole : unit := tt.
-
-(** Used by the generated enumeration lemmas. An encoding with a left inverse
-is injective. *)
-Lemma enum_to_Z_inj {A} (f : A -> Z) (g : Z -> option A) :
-  (forall a, g (f a) = Some a) -> forall a b, f a = f b -> a = b.
-Proof. intros H a b E. apply (inj Some). by rewrite <- (H a), <- (H b), E. Qed.
-
-Ltac barocq_enum_roundtrip := intros []; reflexivity.
-
-(** Every number below the number of constructors decodes: by cases on the
-number, as many as there are constructors. *)
-Ltac barocq_enum_total :=
-  intros z Hz;
-  assert (Hn : exists n, z = Z.of_nat n) by (exists (Z.to_nat z); lia);
-  destruct Hn as [n ->];
-  repeat (destruct n as [|n]; [eexists; split; reflexivity |]);
-  lia.
 
 Elpi File barocq.gen lp:{{
 
@@ -120,55 +98,6 @@ Elpi File barocq.gen lp:{{
   somes [] [].
   somes [some C|Cs] [C|Ds] :- !, somes Cs Ds.
   somes [_|Cs] Ds :- somes Cs Ds.
-
-  % ** Enumerations
-
-  pred nat-of i:int, o:term.
-  nat-of 0 {{ O }} :- !.
-  nat-of N {{ S lp:M }} :- N1 is N - 1, nat-of N1 M.
-
-  % [enum-lemmas I ToZ OfZ] derives [E_of_Z_to_Z], [E_to_Z_inj] and [E_of_Z_total].
-  pred enum-lemmas i:inductive, i:gref, i:gref.
-  enum-lemmas I ToZR OfZR :-
-    EName = {coq.gref->id (indt I)},
-    E = global (indt I), ToZ = global ToZR, OfZ = global OfZR,
-    % [E_of_Z_to_Z : forall e, E_of_Z (E_to_Z e) = Some e], by computation on
-    % each constructor
-    coq.elaborate-skeleton {{ forall e : lp:E, lp:OfZ (lp:ToZ e) = Some e }} _ Stmt ok,
-    coq.elaborate-skeleton _ Stmt Bo1 ok,
-    coq.ltac.collect-goals Bo1 [G] [],
-    coq.ltac.open (g\ gl\ coq.ltac.call "barocq_enum_roundtrip" [] g gl ok) G [],
-    coq.env.add-const {calc (EName ^ "_of_Z_to_Z")} Bo1 Stmt @opaque! RT,
-    register [EName, "enums"] RT [OfZR, ToZR],
-    % [E_to_Z_inj : forall a b, E_to_Z a = E_to_Z b -> a = b]
-    coq.elaborate-skeleton {{ enum_to_Z_inj lp:ToZ lp:OfZ lp:{{ global (const RT) }} }} TyInj BoInj ok,
-    coq.env.add-const {calc (EName ^ "_to_Z_inj")} BoInj TyInj @opaque! _,
-    % [E_of_Z_total : forall z, (0 <= z < N)%Z -> exists e, E_of_Z z = Some e /\ E_to_Z e = z],
-    % with [N] the number of constructors
-    coq.env.indt I _ _ _ _ Ks _, std.length Ks N, nat-of N NN, NZ = {{ Z.of_nat lp:NN }},
-    coq.elaborate-skeleton
-      {{ forall z : Z, (0 <= z < lp:NZ)%Z -> exists e : lp:E, lp:OfZ z = Some e /\ lp:ToZ e = z }}
-      _ StmtT ok,
-    coq.elaborate-skeleton _ StmtT BoT ok,
-    coq.ltac.collect-goals BoT [GT] [],
-    coq.ltac.open (g\ gl\ coq.ltac.call "barocq_enum_total" [] g gl ok) GT [],
-    coq.env.add-const {calc (EName ^ "_of_Z_total")} BoT StmtT @opaque! _.
-
-  % ** Modules
-
-  % The constant of module items [Items] named [Name].
-  pred item-named i:list module-item, i:string, o:gref.
-  item-named Items Name (const C) :-
-    std.mem Items (gref (const C)), coq.gref->id (const C) Name, !.
-
-  % Derive the lemmas of a module item if it is a record or an enumeration.
-  pred type-item i:list module-item, i:module-item.
-  type-item Items (gref (indt I)) :-
-    EName = {coq.gref->id (indt I)},
-    item-named Items {calc (EName ^ "_to_Z")} ToZ,
-    item-named Items {calc (EName ^ "_of_Z")} OfZ, !,
-    enum-lemmas I ToZ OfZ.
-  type-item _ _.
 }}.
 
 (** ** Word constants *)
@@ -181,31 +110,6 @@ Elpi Accumulate lp:{{
     coq.locate-module M MP,
     coq.env.module MP Items,
     std.forall Items (word-item P).
-}}.
-
-(** ** Enumerations *)
-
-Elpi Command Barocq.enum.
-Elpi Accumulate Db barocq.db.
-Elpi Accumulate File barocq.gen.
-Elpi Accumulate lp:{{
-  main [str EName] :-
-    coq.locate EName (indt I),
-    ToZName is EName ^ "_to_Z", OfZName is EName ^ "_of_Z",
-    coq.locate ToZName ToZ, coq.locate OfZName OfZ,
-    enum-lemmas I ToZ OfZ.
-}}.
-
-(** ** All types of a module *)
-
-Elpi Command Barocq.types.
-Elpi Accumulate Db barocq.db.
-Elpi Accumulate File barocq.gen.
-Elpi Accumulate lp:{{
-  main [str M] :-
-    coq.locate-module M MP,
-    coq.env.module MP Items,
-    std.forall Items (type-item Items).
 }}.
 
 (** ** Abstraction functions
