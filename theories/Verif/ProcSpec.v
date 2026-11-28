@@ -62,6 +62,9 @@ Proof. intros Hw. by apply (procs_wf_insert_same_pmp _ _ pr). Qed.
 
 End State.
 
+(** Used by [wp_run] on calls of [Proc_set_state]. *)
+Elpi Barocq.spec "Proc_set_state_spec".
+
 (** ** Specifications of the helpers *)
 
 Section Specs.
@@ -186,8 +189,7 @@ Lemma Proc_acquire_spec :
     procs_wf procs').
 Proof.
   destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
-  unfold Proc_acquire. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr).
-  eapply wp_mono; [apply (Proc_set_state_spec kb pid p pr Hpid Hpr)|]. intros kb' ->.
+  unfold Proc_acquire. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). wp_run.
   eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
   apply (ptable_upd_abs _ _ pr); [done|].
   rewrite proc_busy_set_true_word, proc_abs_set_types_proc_t_state. done.
@@ -202,7 +204,6 @@ Lemma Proc_suspend_set_spec b :
 Proof.
   destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
   unfold Proc_suspend_set. wp_apply (Proc_get_state_spec kb pid p pr Hpid Hpr). wp_run.
-  all: subst; eapply wp_mono; [apply (Proc_set_state_spec kb pid p pr Hpid Hpr)|]; intros kb' ->.
   all: eexists; split_and!; [reflexivity | | by apply procs_wf_set_state].
   all: apply (ptable_upd_abs _ _ pr); [done|].
   all: rewrite proc_suspend_set_word, proc_abs_set_types_proc_t_state; done.

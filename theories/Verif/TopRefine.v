@@ -83,8 +83,7 @@ Lemma proc_release_spec kb pid p :
     procs_wf procs').
 Proof.
   intros Hw Hp Hlt. destruct (procs_wf_proc _ _ Hw Hlt) as (pr & Hpr & _).
-  unfold proc_release. wp_apply (Proc_get_state_spec kb pid p pr Hp Hpr).
-  eapply wp_mono; [apply (Proc_set_state_spec kb pid p pr Hp Hpr)|]. intros kb' ->.
+  unfold proc_release. wp_apply (Proc_get_state_spec kb pid p pr Hp Hpr). wp_run.
   eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
   apply (ptable_upd_abs _ _ pr); [done|].
   rewrite proc_busy_set_false_word, proc_abs_set_types_proc_t_state. done.

@@ -239,8 +239,9 @@ Qed.
 
 (** ** Revoke
 
-Proved whole, as for monitors ([mon_revoke_spec]). The run stops at the
-clearing of the PMP entry of the child until its facts are known. *)
+Proved whole, as for monitors ([mon_revoke_spec]): one run, which also clears
+the PMP entry of the child ([Mem_clear_slot_spec]), then the facts of the child
+([cap_child_facts]). *)
 Theorem mem_revoke_spec kb oa ob ia ib :
   kinv kb ->
   pid_abs ob = Some oa ->
@@ -250,7 +251,7 @@ Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_revoke, Mem_revoke_once, exec_mem_revoke.
   ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
-  all: ks_run. all: mem_step; abs_decide; ks_finish.
+  all: mem_step; abs_decide; ks_finish.
 Qed.
 
 (** ** PMP set
