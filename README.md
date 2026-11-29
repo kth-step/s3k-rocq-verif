@@ -35,8 +35,8 @@ The verification work is structured as follows:
 ```txt
  Verif
  ├── Lib/                # Generic: for any Barocq program, no S3K
- │   ├── Arith.v         # Arithmetic tactics on machine words (rep_lia)
  │   ├── Word.v          # Machine words: values as naturals, comparisons, arithmetic
+ │   ├── WordZify.v      # Zify instances for machine words, so that lia solves word goals (word_lia)
  │   ├── Wp.v            # Weakest preconditions for Barocq shallow embeddings
  │   ├── WpTactics.v     # Symbolic execution of Barocq code (wp_run)
  │   ├── Gen.v           # Elpi generators for Barocq boilerplate lemmas
@@ -69,9 +69,12 @@ The proof strategy is to show, with a weakest-precondition calculus for the
 shallow embedding, that each Barocq operation succeeds and that the abstraction
 of its result is the result of the corresponding operation of the executable
 semantics, under the invariant of the kernel state (`cap_op_spec`, in `CapSpec.v`).
-Currently, the delete, transfer, derive and revoke monitor operations are
-proved. The plan towards the top-level refinement theorems (system call
-handler and scheduler) is in [`PLAN.md`](PLAN.md).
+The top-level theorems in `TopRefine.v` state that the Barocq system call handler
+refines `exec_syscall_handler` (`syscall_refine`) and that the Barocq scheduler
+refines `exec_sched` (`sched_refine`), and that both preserve the invariant
+(`syscall_step_kinv`, `sched_kinv`). The system call theorem excludes the
+virtual register extensions (system call numbers 24 to 27). The design and the
+decisions behind it are in [`PLAN.md`](PLAN.md).
 
 ## Build
 
@@ -81,6 +84,7 @@ Requirements:
 - [Std++ library](https://gitlab.mpi-sws.org/iris/stdpp), version 1.13.0 or later
 - [Record Update](https://github.com/tchajed/coq-record-update), version 0.3.6
 - [compcert-brc](https://github.com/cchavano/CompCert-Brc/tree/barocq-v0.7), tag `barocq-v0.7` (and its dependencies)
+- [Rocq-Elpi](https://github.com/LPCIC/coq-elpi), version 3.5.1 or later
 - [VST Zlist](https://github.com/PrincetonUniversity/VST), version 2.13
 - [Barocq's Rocq Library](https://github.com/cchavano/barocq/tree/v0.7.0), tag `v0.7.0`, package `rocq-barocq-lib`
 
