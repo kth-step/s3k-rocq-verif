@@ -1,7 +1,7 @@
 -Q . S3K.Verif
 
-Lib/Arith.v
 Lib/Wp.v
+Lib/WordZify.v
 Lib/WpTactics.v
 Lib/Gen.v
 Lib/Abs.v

@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util proc.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Arith Abs Gen.
+From S3K.Verif.Lib Require Import Wp Abs Gen.
 From S3K.Verif Require Import Bits S3KGen.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)

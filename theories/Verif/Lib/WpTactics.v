@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
 From Ltac2 Require Ltac2.
-From S3K.Verif.Lib Require Import Wp Arith.
+From S3K.Verif.Lib Require Import Wp WordZify .
 
 (** * Automation for weakest preconditions
 
@@ -12,11 +12,23 @@ no search and does not backtrack. What it cannot decide (concrete conditions
 whose value is unknown) becomes a case split with the condition as hypothesis.
 The leaves are the postcondition applied to the final concrete result. *)
 
-(** ** Side conditions *)
+(** ** Side conditions
 
-(** Normalize word comparisons and index conversions to natural numbers.
-Comparisons with zero go first, as tests on values, before the general word
-equality. *)
+Two kinds of side conditions arise in a run. Bounds ([wp_bound]): array
+indices in bounds, values of sums and differences that do not wrap, non-zero
+words. They are arithmetic, solved by [word_lia] (in [WordZify]), which knows
+the meaning of words, their operations and, through instances that a project
+declares, its constants. Preconditions of specifications ([wp_pre]): typically
+invariants and equations of abstractions, found in the context or derived by
+project-specific lemmas, else bounds.
+
+[word_lia] uses only the facts in the context: project-specific facts that
+invariants imply are added by [wp_bound_hook]. *)
+
+(** Normalize word comparisons and index conversions to natural numbers, so
+that facts and goals match syntactically (e.g. the conditions of a
+specification). Comparisons with zero go first, as tests on values, before the
+general word equality. *)
 Create HintDb wp_norm0 discriminated.
 #[export] Hint Rewrite eq_zero_nat : wp_norm0.
 Create HintDb wp_norm discriminated.
@@ -41,8 +53,10 @@ Ltac wp_lookup_bounds :=
     end
   end.
 
-(** Project-specific facts for side conditions (e.g. invariants); extend with [::=]. *)
-Ltac wp_side_hook := idtac.
+(** Project-specific preparation of bounds: facts that invariants imply, and
+the reduction of terms that [word_lia] would read as atoms (e.g. projections of
+updated records); extend with [::=]. *)
+Ltac wp_bound_hook := idtac.
 
 (** ** Normal form on entry
 
@@ -64,88 +78,35 @@ Ltac wp_norm_hyp H :=
   end;
   wp_hyp_hook H.
 
-(** Project-specific rewriting of a new link of a value [w2n w] to
-[Int64.unsigned w], e.g. the values of constants; extend with [::=]. *)
-Ltac wp_link_hook H := idtac.
-
-(** Link every value [w2n w] in the context to [Int64.unsigned w], once. *)
-Ltac wp_w2n_facts :=
-  repeat match goal with
-  | |- context[w2n ?w] =>
-    lazymatch goal with
-    | _ : Z.of_nat (w2n w) = _ |- _ => fail
-    | _ => let H := fresh "Hw" in pose proof (w2n_unsigned w) as H; wp_link_hook H
-    end
-  | _ : context[w2n ?w] |- _ =>
-    lazymatch goal with
-    | _ : Z.of_nat (w2n w) = _ |- _ => fail
-    | _ => let H := fresh "Hw" in pose proof (w2n_unsigned w) as H; wp_link_hook H
-    end
-  end.
-
-(** Project-specific rewriting of the goal after the links, e.g. the values of
-constants; extend with [::=]. *)
-Ltac wp_side_hook_post := idtac.
-
-(** Record that every word known to be non-zero has a positive value, once. *)
-Ltac wp_nonzero_facts :=
-  repeat match goal with
-  | H : ?w <> Int64.zero |- _ =>
-    lazymatch goal with
-    | _ : 0 < w2n w |- _ => fail
-    | _ => pose proof (w2n_pos w H)
-    end
-  end.
-
-(** Prepare a side condition: its goal only is normalized; the facts in the
+(** Prepare a bound: its goal only is normalized; the facts in the
 context are already (see above). *)
 Ltac wp_prepare :=
   autorewrite with wp_norm0;
   autorewrite with wp_norm;
   wp_unfold_decisions;
   wp_lookup_bounds;
-  wp_nonzero_facts;
-  wp_side_hook;
-  wp_w2n_facts;
-  wp_side_hook_post.
+  wp_bound_hook.
 
-(** The values of differences and sums of small words in the goal: they do not
-wrap, by the bounds in the context (e.g. of table indices and time slots).
-Differences first, as sums may contain them. *)
-Ltac small_word_facts :=
-  repeat match goal with
-  | |- context[Int64.sub ?a ?b] =>
-    lazymatch goal with
-    | _ : w2n (Int64.sub a b) = _ |- _ => fail
-    | _ => assert (w2n (Int64.sub a b) = w2n a - w2n b)%nat by (apply w2n_sub; rep_lia)
-    end
-  end;
-  wp_w2n_facts;
-  repeat match goal with
-  | |- context[Int64.add ?a ?b] =>
-    lazymatch goal with
-    | _ : w2n (Int64.add a b) = _ |- _ => fail
-    | _ => assert (w2n (Int64.add a b) = w2n a + w2n b)%nat by (apply w2n_add; rep_lia)
-    end
-  end;
-  wp_w2n_facts.
-
-(** Solve a side condition, or fail. A word is non-zero if its value is
-([w2n_nonzero]). *)
-Ltac wp_side_base :=
+(** Solve a bound, or fail. *)
+Ltac wp_bound :=
   wp_prepare;
-  first [ done | eassumption | rep_lia | (small_word_facts; rep_lia)
-        | word_lia_goal_w2n w2n | congruence ].
+  first [ done | eassumption | word_lia | congruence ].
 
-Ltac wp_side :=
-  first [ wp_side_base
-        | lazymatch goal with |- _ <> Int64.zero => apply w2n_nonzero; wp_side_base end ].
+(** Project-specific solver of preconditions that are not bounds (e.g. an
+invariant implied by the invariants in the context); extend with [::=]. It
+must solve the goal or fail. *)
+Ltac wp_pre_hook := fail.
+
+(** Solve a precondition of a specification, or fail: from the context, by the
+project's solver, or as a bound. *)
+Ltac wp_pre :=
+  first [ eassumption | done | solve [wp_pre_hook] | wp_bound ].
 
 (** Decide a concrete condition [b = true] / [b = false], or fail. *)
 Ltac wp_cond :=
   wp_prepare;
   first [ apply bool_decide_eq_true_2 | apply bool_decide_eq_false_2 | idtac ];
-  first [ done | rep_lia | (small_word_facts; rep_lia) | word_lia_goal_w2n w2n | congruence ].
+  first [ done | word_lia | congruence ].
 
 (** ** Stepping *)
 
@@ -171,12 +132,12 @@ Ltac wp_step :=
   | |- wp (Option.bind _ _) _ => apply wp_bind
   | |- wp (Option.bind2 _ _) _ => apply wp_bind2
   | |- wp (Barray.get _ _) _ =>
-      first [ eapply wp_get; [solve [wp_side] |]
-            | let H := fresh "Hv" in apply wp_get_lt; [solve [wp_side] | intros ?v H; wp_norm_hyp H]
-            | fail 1 "wp: Barray.get: the index is not proved in bounds by wp_side" ]
+      first [ eapply wp_get; [solve [wp_bound] |]
+            | let H := fresh "Hv" in apply wp_get_lt; [solve [wp_bound] | intros ?v H; wp_norm_hyp H]
+            | fail 1 "wp: Barray.get: the index is not proved in bounds by wp_bound" ]
   | |- wp (Barray.set _ _ _) _ =>
-      first [ apply wp_set; [solve [wp_side] |]
-            | fail 1 "wp: Barray.set: the index is not proved in bounds by wp_side" ]
+      first [ apply wp_set; [solve [wp_bound] |]
+            | fail 1 "wp: Barray.set: the index is not proved in bounds by wp_bound" ]
   | |- wp (if _ then _ else _) _ => wp_branch
   | |- wp _ _ => wp_hook
   end.
@@ -201,7 +162,7 @@ Ltac wp_use_spec spec :=
   let r := fresh "r" in
   let H := fresh "Hpost" in
   eapply wp_mono;
-  [ eapply spec; solve [ eassumption | done | wp_side ]
+  [ eapply spec; solve [wp_pre]
   | intros r H;
     lazymatch type of r with
     | bool => destruct r; cbv beta zeta iota in H; wp_open H
@@ -224,10 +185,10 @@ Normalize array indices computed by the concrete code: [usize] conversions
 become [w2n], and [w2n] of a sum becomes a sum where it cannot wrap. *)
 Ltac w2n_arith :=
   repeat match goal with
-  | |- context[w2n (Int64.add ?a ?b)] => rewrite (w2n_add a b) by wp_side
-  | H : context[w2n (Int64.add ?a ?b)] |- _ => rewrite (w2n_add a b) in H by wp_side
-  | |- context[w2n (Int64.sub ?a ?b)] => rewrite (w2n_sub a b) by wp_side
-  | H : context[w2n (Int64.sub ?a ?b)] |- _ => rewrite (w2n_sub a b) in H by wp_side
+  | |- context[w2n (Int64.add ?a ?b)] => rewrite (w2n_add a b) by wp_bound
+  | H : context[w2n (Int64.add ?a ?b)] |- _ => rewrite (w2n_add a b) in H by wp_bound
+  | |- context[w2n (Int64.sub ?a ?b)] => rewrite (w2n_sub a b) by wp_bound
+  | H : context[w2n (Int64.sub ?a ?b)] |- _ => rewrite (w2n_sub a b) in H by wp_bound
   end.
 
 Ltac idx_norm := rewrite ?usize_to_nat_of_u64 in *; w2n_arith.

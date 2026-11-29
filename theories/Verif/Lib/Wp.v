@@ -183,58 +183,6 @@ Lemma unsigned_nonzero (w : int64) :
   w <> Int64.zero -> Int64.unsigned w <> 0%Z.
 Proof. intros Hw Hz. apply Hw. by rewrite <- (Int64.repr_unsigned w), Hz. Qed.
 
-(** Addition of words that does not wrap is addition of their values. *)
-Lemma w2n_add (a b : int64) :
-  (Int64.unsigned a + Int64.unsigned b <= Int64.max_unsigned)%Z ->
-  w2n (Int64.add a b) = w2n a + w2n b.
-Proof.
-  intros. unfold w2n.
-  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
-  rewrite Int64.add_unsigned, Int64.unsigned_repr by lia.
-  apply Z2Nat.inj_add; lia.
-Qed.
-
-(** A sum of words that does not wrap is non-zero if a summand is. *)
-Lemma add_nonzero_l (a b : int64) :
-  (Int64.unsigned a + Int64.unsigned b <= Int64.max_unsigned)%Z ->
-  a <> Int64.zero -> Int64.add a b <> Int64.zero.
-Proof.
-  intros Hb Ha E. apply unsigned_nonzero in Ha.
-  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
-  apply (f_equal Int64.unsigned) in E.
-  rewrite Int64.add_unsigned, Int64.unsigned_repr in E by lia.
-  change (Int64.unsigned Int64.zero) with 0%Z in E. lia.
-Qed.
-
-(** Subtraction of words that does not wrap is subtraction of their values. *)
-Lemma w2n_sub (a b : int64) :
-  (Int64.unsigned b <= Int64.unsigned a)%Z ->
-  w2n (Int64.sub a b) = w2n a - w2n b.
-Proof.
-  intros. unfold w2n, Int64.sub.
-  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
-  rewrite Int64.unsigned_repr by (unfold Int64.max_unsigned; lia).
-  rewrite Z2Nat.inj_sub by lia. done.
-Qed.
-
-(** A non-zero word has a positive value. *)
-Lemma w2n_pos (w : int64) : w <> Int64.zero -> 0 < w2n w.
-Proof. intros Hw. apply unsigned_nonzero in Hw. pose proof (Int64.unsigned_range w). unfold w2n. lia. Qed.
-
-(** A word with a non-zero value is non-zero. *)
-Lemma w2n_nonzero (w : int64) : w2n w <> 0 -> w <> Int64.zero.
-Proof. intros Hw ->. done. Qed.
-
-(** A difference of words that does not wrap is non-zero if it is positive. *)
-Lemma sub_nonzero (a b : int64) :
-  (Int64.unsigned b < Int64.unsigned a)%Z -> Int64.sub a b <> Int64.zero.
-Proof.
-  intros Hlt E. apply (f_equal Int64.unsigned) in E. unfold Int64.sub in E.
-  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
-  rewrite Int64.unsigned_repr in E by (unfold Int64.max_unsigned; lia).
-  change (Int64.unsigned Int64.zero) with 0%Z in E. lia.
-Qed.
-
 (** Unsigned comparison as a decision on values. *)
 Lemma cmpu_le_nat (a b : int64) :
   Int64.cmpu Integers.Cle a b = bool_decide (w2n a <= w2n b).
@@ -285,10 +233,6 @@ Proof.
   - intros H. pose proof (Int64.unsigned_range w).
     rewrite <- (Int64.repr_unsigned w). f_equal. lia.
 Qed.
-
-(** A word of value zero is zero. *)
-Lemma w2n_eq_0 (w : int64) : w2n w = 0 -> w = Int64.zero.
-Proof. intros H. apply Int64.same_if_eq. change Int64.zero with (Int64.repr 0). by rewrite eq_zero_nat, bool_decide_eq_true. Qed.
 
 (** A word given by its value, e.g. an error code built from an index. *)
 Lemma repr_of_unsigned (z : Z) (w : int64) :

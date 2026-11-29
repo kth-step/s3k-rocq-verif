@@ -42,8 +42,8 @@ condition the side condition solver can prove or refute are taken. *)
 Ltac abs_decide :=
   repeat match goal with
   | |- context[decide ?P] =>
-    first [ rewrite (decide_True (P:=P)) by wp_side
-          | rewrite (decide_False (P:=P)) by wp_side ]
+    first [ rewrite (decide_True (P:=P)) by wp_bound
+          | rewrite (decide_False (P:=P)) by wp_bound ]
   end.
 
 (** ** Reads of updated tables and children
@@ -54,7 +54,7 @@ Ltac abs_decide :=
 the free extent of another slot read. *)
 Ltac lookup_sync :=
   repeat match goal with
-  | H : <[?i := _]> ?t !! ?j = Some _ |- _ => rewrite list_lookup_insert_ne in H by wp_side
+  | H : <[?i := _]> ?t !! ?j = Some _ |- _ => rewrite list_lookup_insert_ne in H by wp_bound
   end.
 
 Ltac split_hyp H :=
@@ -68,7 +68,7 @@ Ltac cap_child_facts :=
     assert_fails (constr_eq b bj);
     lazymatch goal with _ : cap_abs bj = Some _ |- _ => fail | _ => idtac end;
     let H := fresh "Hchild" in
-    pose proof (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_side) Hj) as H;
+    pose proof (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_bound) Hj) as H;
     cr_unfold; split_hyp H; red in H; split_hyp H
   end.
 
@@ -78,7 +78,7 @@ The fields of the capabilities are bounded by the size of the table
 ([cap_wf_range], [cap_wf_free_le]), which is small: sums of them do not
 overflow. [cap_bounds] records these bounds for every slot looked up in a
 table with an invariant in the context, and the size of the table. It is part
-of [wp_side_hook] (in [KernelTactics]), so that every side condition knows them. *)
+of [wp_bound_hook] (in [KernelTactics]), so that every side condition knows them. *)
 Ltac cap_bounds :=
   (* the invariant of a table, from the invariant of the table with its slots *)
   repeat match goal with
@@ -105,13 +105,8 @@ Ltac cap_bounds :=
     end
   end.
 
-(** A word computed from bounded fields is non-zero: its value is, and the
-computation does not wrap. *)
-Ltac word_nonzero :=
-  first [ done
-        | apply sub_nonzero; wp_side
-        | apply w2n_nonzero; wp_side
-        | apply add_nonzero_l; [wp_side | word_nonzero] ].
+(** A word computed from bounded fields is non-zero: a bound. *)
+Ltac word_nonzero := first [ done | wp_bound ].
 
 (** Fields of the abstract capabilities and of their data. *)
 Ltac abs_fields :=

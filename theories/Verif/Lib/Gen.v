@@ -2,7 +2,8 @@ From elpi Require Import elpi.
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
-From S3K.Verif.Lib Require Import Wp WpTactics.
+From Stdlib Require ZifyClasses.
+From S3K.Verif.Lib Require Import Wp WordZify WpTactics.
 
 (** * Generators for Barocq boilerplate
 
@@ -10,7 +11,9 @@ Commands that derive the lemmas every refinement proof about a Barocq program
 needs about its types and constants, from the shallow embedding itself:
 
 - [Barocq.words M "prefix"]: the value of each closed word constant of module
-  [M] whose name starts with [prefix];
+  [M] whose name starts with [prefix], as a lemma [C_unsigned] and as a Zify
+  instance [C_zify], to be registered with [Add Zify CstOp C_zify] (Elpi
+  cannot issue that command);
 - [Barocq.rewrite "tag" L]: record an existing equation [L] (e.g. one written
   by hand, such as the projections of a type class instance).
 
@@ -22,9 +25,8 @@ recording lemmas under a tag, not by redefining a tactic, so that independent
 files compose. Generic: nothing here depends on a particular Barocq program. *)
 
 Elpi Db barocq.db lp:{{
-  % A rewriting lemma and a tag saying what it is about. A lemma can have
-  % several tags: "words" for word constants, and whatever tag [Barocq.rewrite]
-  % or [Barocq.abs] gave it.
+  % A rewriting lemma and a tag saying what it is about: the tag that
+  % [Barocq.rewrite] or [Barocq.abs] gave it.
   pred barocq.rewrite o:string, o:constant.
   % The constants a lemma's left-hand side mentions: the lemma can only rewrite
   % where they all occur.
@@ -73,7 +75,8 @@ Elpi File barocq.gen lp:{{
 
   % ** Word constants
 
-  % [word-value C] derives [C_unsigned : Int64.unsigned C = n].
+  % [word-value C] derives [C_unsigned : Int64.unsigned C = n] and the Zify
+  % instance [C_zify : CstOp C] of value [n].
   pred word-value i:constant.
   word-value C :-
     T = {{ Int64.unsigned lp:{{ global (const C) }} }},
@@ -82,7 +85,10 @@ Elpi File barocq.gen lp:{{
     coq.elaborate-skeleton {{ eq_refl }} Stmt Bo ok,
     Name is {coq.gref->id (const C)} ^ "_unsigned",
     coq.env.add-const Name Bo Stmt @opaque! L,
-    register ["words"] L [const C].
+    Inst = {{ @ZifyClasses.mkcst int64 Z lp:{{ global (const C) }} Inj_int64_Z lp:V lp:{{ global (const L) }} }},
+    std.assert-ok! (coq.typecheck Inst ITy) "Barocq.words: ill-typed Zify instance",
+    IName is {coq.gref->id (const C)} ^ "_zify",
+    coq.env.add-const IName Inst ITy @transparent! _.
 
   pred word? i:constant.
   word? C :- coq.env.typeof (const C) Ty, coq.unify-eq Ty {{ int64 }} ok.
@@ -258,7 +264,7 @@ Elpi Accumulate lp:{{
   use-spec Specs CName _ _ :-
     std.map Specs spec-name Ns, std.string.concat ", " Ns S,
     coq.ltac.fail _ {calc ("wp_spec: no specification of " ^ CName ^ " applies (tried " ^ S ^
-      "): its call does not match, or a precondition is neither in the context nor proved by wp_side")}.
+      "): its call does not match, or a precondition is not proved by wp_pre")}.
 
   solve (goal _ _ (app [global (const _), _, M, _]) _ [] as G) GL :-
     head M C, !,
@@ -283,7 +289,7 @@ Ltac barocq_change_goal T := change T.
 Ltac barocq_change_hyp H T := change T in H.
 (* For lemmas with hypotheses that determine variables of the right-hand
    side (e.g. a lookup), found in the context or proved as side conditions. *)
-Ltac barocq_erw_goal H := try (erewrite H by first [eassumption | wp_side]).
+Ltac barocq_erw_goal H := try (erewrite H by first [eassumption | wp_bound]).
 
 (** [barocq_simpl] rewrites, in the goal and all hypotheses, with every lemma
 recorded in [barocq.db]; [barocq_simpl "tag"] only with those tagged [tag];
@@ -459,7 +465,7 @@ Ltac field_norm_goal := barocq_simpl "records" goal; barocq_simpl "values" goal.
 
 (** Lemmas with premises are tagged "cond", and rewritten with
 [barocq_simpl "cond" erewrite]: in the goal only, where their premises are
-found in the context or proved by [wp_side]. For example, the values of sums
+found in the context or proved by [wp_bound]. For example, the values of sums
 and differences of words, where they do not wrap. *)
 Elpi Barocq.rewrite "cond" w2n_add.
 Elpi Barocq.rewrite "cond" w2n_sub.

@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Arith Abs.
+From S3K.Verif.Lib Require Import Wp WordZify Abs.
 From S3K.Verif Require Import Bits CapAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -62,14 +62,12 @@ Lemma word2pmpreg_opt_slot (reg : int64) :
 Proof.
   intros Hreg. unfold word2pmpreg_opt, pmp_slot_abs, U32.of_u64, word2pmpreg.
   pose proof (Int64.unsigned_range reg).
-  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; rep_lia).
+  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; word_lia).
   change int64_to_nat with w2n. fold (w2n reg).
   destruct (decide (reg = Int64.zero)) as [->|Hnz].
   - done.
-  - assert (w2n reg <> 0) by (apply unsigned_nonzero in Hnz; unfold w2n; lia).
-    rewrite w2n_sub by (change (Int64.unsigned Int64.one) with 1%Z; unfold w2n in *; lia).
-    change (w2n Int64.one) with 1.
-    rewrite decide_True by lia. rewrite decide_False by lia. done.
+  - unfold PMP_CNT in *. rewrite w2n_sub by word_lia. change (w2n Int64.one) with 1.
+    rewrite decide_True by word_lia. rewrite decide_False by word_lia. done.
 Qed.
 
 (** The slot set by [Mem_pmp_set] (the argument [reg], one-based). *)
@@ -78,7 +76,7 @@ Lemma pmp_slot_abs_of_u64 (reg : int64) :
   pmp_slot_abs (U32.of_u64 reg) = Some (num2pmpreg_t (w2n reg - 1)).
 Proof.
   intros Hreg. unfold pmp_slot_abs, U32.of_u64.
-  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; rep_lia).
+  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; word_lia).
   change (Z.to_nat (Int64.unsigned reg)) with (w2n reg).
   rewrite decide_False by lia. done.
 Qed.
@@ -89,7 +87,7 @@ Lemma pmp_slot_abs_cmpu (s : int) :
   Int.cmpu Cne s (Int.repr 0) = bool_decide (is_Some (pmp_slot_abs s)).
 Proof.
   intros Hs. unfold pmp_slot_abs. cbn. unfold Int.eq.
-  rewrite (Int.unsigned_repr 0) by rep_lia. pose proof (Int.unsigned_range s).
+  rewrite (Int.unsigned_repr 0) by word_lia. pose proof (Int.unsigned_range s).
   destruct (Coqlib.zeq (Int.unsigned s) 0) as [E|E]; cbn.
   - rewrite E, decide_True by lia. rewrite bool_decide_eq_false_2; [done|]. by intros [? ?].
   - rewrite decide_False by lia. rewrite bool_decide_eq_true_2; [done|]. by eexists.
@@ -100,7 +98,7 @@ Lemma slot_of_u64_bound (reg : int64) :
   w2n reg <= PMP_CNT -> Z.to_nat (Int.unsigned (U32.of_u64 reg)) <= PMP_CNT.
 Proof.
   intros Hreg. unfold U32.of_u64.
-  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; rep_lia). done.
+  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; word_lia). done.
 Qed.
 
 (** The PMP entry of a slot, as [Mem_clear_slot] computes it. *)
@@ -113,9 +111,9 @@ Proof.
   split.
   - intros ->. apply Hn. left. done.
   - unfold U64.of_u32, Int.sub, w2n.
-    rewrite (Int.unsigned_repr 1) by rep_lia.
-    rewrite Int.unsigned_repr by (unfold PMP_CNT in Hn; rep_lia).
-    rewrite Int64.unsigned_repr by rep_lia.
+    rewrite (Int.unsigned_repr 1) by word_lia.
+    rewrite Int.unsigned_repr by (unfold PMP_CNT in Hn; word_lia).
+    rewrite Int64.unsigned_repr by word_lia.
     rewrite pmpreg_t2num_num2pmpreg_t by lia. lia.
 Qed.
 
@@ -138,20 +136,20 @@ values. *)
 
 Lemma and_7_bound (x : int64) : Int64.and x (Int64.repr 7) = x -> (Int64.unsigned x < 8)%Z.
 Proof.
-  intros <-. unfold Int64.and. rewrite (Int64.unsigned_repr 7) by rep_lia.
+  intros <-. unfold Int64.and. rewrite (Int64.unsigned_repr 7) by word_lia.
   pose proof (Int64.unsigned_range x).
   change 7%Z with (Z.ones 3). rewrite Z.land_ones by lia.
   pose proof (Z.mod_pos_bound (Int64.unsigned x) (2 ^ 3) ltac:(lia)).
-  rewrite Int64.unsigned_repr by rep_lia. lia.
+  rewrite Int64.unsigned_repr by word_lia. lia.
 Qed.
 
 Lemma int_and_7_bound (x : int) : Int.and x (Int.repr 7) = x -> (Int.unsigned x < 8)%Z.
 Proof.
-  intros <-. unfold Int.and. rewrite (Int.unsigned_repr 7) by rep_lia.
+  intros <-. unfold Int.and. rewrite (Int.unsigned_repr 7) by word_lia.
   pose proof (Int.unsigned_range x).
   change 7%Z with (Z.ones 3). rewrite Z.land_ones by lia.
   pose proof (Z.mod_pos_bound (Int.unsigned x) (2 ^ 3) ltac:(lia)).
-  rewrite Int.unsigned_repr by rep_lia. lia.
+  rewrite Int.unsigned_repr by word_lia. lia.
 Qed.
 
 (** The stored permissions of a derived capability ([perm as mem_perm_t]). *)
@@ -324,14 +322,10 @@ Qed.
 Lemma word2pmpreg_opt_large (reg : int64) :
   PMP_CNT < w2n reg -> word2pmpreg_opt reg = None.
 Proof.
-  intros Hreg. unfold word2pmpreg_opt, word2pmpreg.
-  assert (Hnz : reg <> Int64.zero) by (intros ->; change (w2n Int64.zero) with 0 in Hreg; lia).
-  rewrite decide_False by done.
-  change int64_to_nat with w2n.
-  unfold PMP_CNT in Hreg.
-  rewrite w2n_sub by (change (Int64.unsigned Int64.one) with 1%Z; unfold w2n in *; lia).
-  change (w2n Int64.one) with 1.
-  rewrite decide_False by (unfold PMP_CNT; lia). done.
+  intros Hreg. unfold word2pmpreg_opt, word2pmpreg. unfold PMP_CNT in *.
+  rewrite decide_False by word_lia.
+  change int64_to_nat with w2n. rewrite w2n_sub by word_lia. change (w2n Int64.one) with 1.
+  rewrite decide_False by word_lia. done.
 Qed.
 
 Lemma slot_unsigned_repr_0 : Z.to_nat (Int.unsigned (Int.repr 0)) = 0.

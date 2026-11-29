@@ -20,17 +20,18 @@ both sides of a refinement together. *)
 
 (** ** Side conditions
 
-The S3K configuration of the side conditions of [wp_run] and [wp_apply]. *)
+The S3K configuration of the bounds of [wp_run] and [wp_apply] ([wp_bound]). *)
 
-(** Side conditions mention header projections, the specification's
-[int64_to_nat] (read as [w2n]), its configuration parameters (read as the
-implementation's constants, "config") and configured sizes (whose values are
-recorded under "words"). Set once, here: extend it by recording lemmas in
-[barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
-independent abstraction files compose. *)
-Ltac wp_side_hook ::=
+(** Bounds mention header projections and the specification's [int64_to_nat]
+(read as [w2n]), which [word_lia] would read as atoms, and need the bounds that
+the invariants of the capability tables imply ([cap_bounds]). The values of
+constants and configuration parameters are Zify instances ([S3KGen], [Config]).
+Set once, here: extend it by recording lemmas in [barocq.db] (e.g. with
+[Barocq.rewrite]), not by redefining it, so that independent abstraction files
+compose. *)
+Ltac wp_bound_hook ::=
   cap_bounds; cr_unfold_goal; barocq_simpl "records" goal;
-  change int64_to_nat with w2n; barocq_simpl "config".
+  change int64_to_nat with w2n.
 
 (** Facts entering the context: their header projections and [int64_to_nat].
 Not the configuration parameters: specifications state their preconditions with
@@ -39,11 +40,6 @@ Ltac wp_hyp_hook H ::=
   simpl cr_owner in H; simpl cr_free in H; simpl cr_size in H; simpl cr_data in H;
   change int64_to_nat with w2n in H.
 
-(** The values of constants, in the links of their [w2n] to [Int64.unsigned],
-and in the goal. *)
-Ltac wp_link_hook H ::= barocq_simpl "words" in H.
-Ltac wp_side_hook_post ::= barocq_simpl "words" goal.
-
 (** ** The abstraction of final states *)
 
 (** Error codes: equal by computation, or a success code carrying a natural
@@ -51,7 +47,7 @@ number equal to the value of the concrete word. *)
 Ltac err_eq :=
   rewrite ?I64_of_u64_id; cr_unfold_goal; field_norm_goal;
   first [ reflexivity
-        | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_side ].
+        | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_bound ].
 
 Ltac abs_norm :=
   repeat progress (cr_unfold_goal; field_norm_goal;
@@ -148,7 +144,7 @@ Ltac repr_mem_slot :=
           | |- Z.to_nat (Int.unsigned (U32.of_u64 _)) <= _ => apply slot_of_u64_bound; assumption
           | |- Int.and (U32.of_u64 _) _ = _ => apply int_and_7_of_u64; assumption
           end
-        | wp_side ].
+        | wp_bound ].
 
 Ltac repr_table slot :=
   try unfold cap_repr_wf;

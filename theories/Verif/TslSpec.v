@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Wp WpTactics Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics CapSpec KernelAbs KernelInv KernelTactics SchedAbs
   SchedSpec.
 
@@ -145,7 +145,7 @@ Proof.
   unfold cap_op_spec, Tsl_derive, exec_tsl_derive.
   ks_run.
   all: abs_step.
-  all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
+  all: rewrite <- ?Nat.add_sub_assoc by wp_bound; ks_finish.
 Qed.
 
 (** ** Revoke

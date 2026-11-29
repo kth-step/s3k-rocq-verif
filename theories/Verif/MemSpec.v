@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Wp WordZify WpTactics Abs AbsTactics.
 From S3K.Verif Require Import Bits CapAbs CapTactics CapSpec ProcAbs MemAbs KernelAbs KernelInv
   KernelTactics ProcSpec.
 
@@ -234,7 +234,7 @@ Proof.
   ks_run. all: mem_derivable. all: ks_run.
   all: mem_step.
   (* the child is carved from the end of the parent's free extent *)
-  all: rewrite <- ?Nat.add_sub_assoc by wp_side; ks_finish.
+  all: rewrite <- ?Nat.add_sub_assoc by wp_bound; ks_finish.
 Qed.
 
 (** ** Revoke
@@ -278,13 +278,9 @@ Proof.
     ks_run. mem_step; ks_finish.
   - (* [reg > 0]: set the PMP entry [reg - 1] of the caller *)
     assert (Hr : 0 < w2n reg).
-    { destruct (decide (w2n reg = 0)) as [E|]; [|lia]. exfalso.
-      assert (reg = Int64.repr 0) as ->; [|done].
-      unfold w2n in E. rewrite <- (Int64.repr_unsigned reg). f_equal.
-      pose proof (Int64.unsigned_range reg). lia. }
-    assert (Hsub : w2n (Int64.sub reg (Int64.repr 1)) = w2n reg - 1).
-    { rewrite w2n_sub, w2n_repr_1; [done|]. unfold w2n in Hr.
-      rewrite Int64.unsigned_repr by rep_lia. lia. }
+    { pose proof Hr0 as E. rewrite eq_dec_bool in E. apply bool_decide_eq_false_1 in E.
+      word_lia. }
+    assert (Hsub : w2n (Int64.sub reg (Int64.repr 1)) = w2n reg - 1) by word_lia.
     rewrite pmp_slot_abs_of_u64 by lia. cbv iota.
     match goal with H : cap_owner_get _ _ _ = Some _ |- _ =>
       destruct (kinv_mem_owner_proc _ _ _ _ Hinv H) as (pr & Hpr & Hlen) end.

@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Coqlib Integers.
 From BarocqComp Require Import Intop.
 From S3K.ExecSem Require Import util.
-From S3K.Verif.Lib Require Import Wp Arith.
+From S3K.Verif.Lib Require Import Wp WordZify.
 
 (** * Bit fields of machine words
 
@@ -73,7 +73,7 @@ Lemma int64_to_byte_repr (z : Z) :
   0 <= z < 256 -> int64_to_byte (Int64.repr z) = Byte.repr z.
 Proof.
   intros Hz. unfold int64_to_byte. rewrite Int64.unsigned_repr; [done|].
-  rep_lia.
+  word_lia.
 Qed.
 
 (** The bits of [255] are the low byte. *)
@@ -130,7 +130,7 @@ Lemma byte_at_testbit (w : int64) (i : nat) (k : Z) :
 Proof.
   intros Hi Hk. unfold byte_at. rewrite int64_to_byte_testbit by done.
   rewrite Int64.bits_shru by (change Int64.zwordsize with 64; lia).
-  rewrite Int64.unsigned_repr by rep_lia.
+  rewrite Int64.unsigned_repr by word_lia.
   change Int64.zwordsize with 64. destruct (zlt _ _); [done | lia].
 Qed.
 
@@ -144,7 +144,7 @@ Lemma testbit_byte_mask (j : nat) (p : Z) :
 Proof.
   intros Hj Hp. unfold byte_mask.
   rewrite Int64.bits_shl by (change Int64.zwordsize with 64; lia).
-  rewrite Int64.unsigned_repr by rep_lia.
+  rewrite Int64.unsigned_repr by word_lia.
   destruct (zlt _ _).
   - rewrite bool_decide_eq_false_2 by lia. done.
   - rewrite testbit_255 by lia. apply bool_decide_ext. lia.
@@ -175,7 +175,7 @@ Proof.
   rewrite Int64.bits_or, Int64.bits_and, Int64.bits_not, testbit_byte_mask
     by (change Int64.zwordsize with 64; lia).
   rewrite Int64.bits_shl by (change Int64.zwordsize with 64; lia).
-  rewrite Int64.unsigned_repr by rep_lia.
+  rewrite Int64.unsigned_repr by word_lia.
   destruct (decide (i = j)) as [->|Hne].
   - rewrite bool_decide_eq_true_2 by lia. rewrite andb_false_r. cbn [orb].
     destruct (zlt _ _); [lia|].
@@ -201,9 +201,9 @@ Lemma shl_3 (j : int64) :
   (w2n j < 8)%nat -> Int64.shl j (Int64.repr 3) = Int64.repr (8 * Z.of_nat (w2n j)).
 Proof.
   intros Hj. unfold w2n in *.
-  rewrite Int64.shl_mul_two_p, Int64.unsigned_repr by rep_lia.
+  rewrite Int64.shl_mul_two_p, Int64.unsigned_repr by word_lia.
   change (two_p 3) with 8. unfold Int64.mul.
-  rewrite (Int64.unsigned_repr 8) by rep_lia.
+  rewrite (Int64.unsigned_repr 8) by word_lia.
   rewrite Z2Nat.id by (pose proof (Int64.unsigned_range j); lia). f_equal. lia.
 Qed.
 

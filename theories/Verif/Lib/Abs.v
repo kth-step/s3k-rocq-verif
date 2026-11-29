@@ -1,6 +1,6 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
-From S3K.Verif.Lib Require Import Wp.
+From S3K.Verif.Lib Require Import Wp WordZify.
 
 (** * Data-refinement combinators
 
@@ -52,9 +52,7 @@ implementation reads process [p] at [pid - 1]. *)
 Lemma id_abs_index w p : id_abs w = Some p -> w2n (Int64.sub w (Int64.repr 1)) = p.
 Proof.
   unfold id_abs. destruct (Int64.eq w Int64.zero) eqn:E; [done|]. intros [= <-].
-  rewrite eq_dec_bool in E. apply bool_decide_eq_false_1, unsigned_nonzero in E.
-  rewrite w2n_sub; [done|]. change (Int64.unsigned (Int64.repr 1)) with 1%Z.
-  pose proof (Int64.unsigned_range w). lia.
+  rewrite eq_dec_bool in E. apply bool_decide_eq_false_1 in E. word_lia.
 Qed.
 
 (** ** Options *)

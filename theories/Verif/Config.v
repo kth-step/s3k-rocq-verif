@@ -1,8 +1,9 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
+From Stdlib Require Import ZifyClasses ZifyInst.
 From S3K.ExecSem Require Import config.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Gen.
+From S3K.Verif.Lib Require Import Wp WordZify Gen.
 From S3K.Verif Require Import S3KGen.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -51,17 +52,54 @@ Lemma config_values_ok :
   0 < w2n Config_max_time_slot <= 65535.
 Proof. vm_compute. lia. Qed.
 
-(** Side conditions read the parameters as the values of the implementation's
-constants (whose values are recorded under "words"). *)
-Elpi Barocq.rewrite "config" HART_CNT_def.
-Elpi Barocq.rewrite "config" PROC_CNT_def.
-Elpi Barocq.rewrite "config" MON_TBL_SZ_def.
-Elpi Barocq.rewrite "config" TSL_TBL_SZ_def.
-Elpi Barocq.rewrite "config" MEM_TBL_SZ_def.
-Elpi Barocq.rewrite "config" TSLOT_CNT_def.
-Elpi Barocq.rewrite "config" REG_CNT_def.
-Elpi Barocq.rewrite "config" PMP_CNT_def.
+(** ** The parameters for [lia]
 
-(** Smoke test *)
-Goal TSLOT_CNT = 32 /\ REG_CNT = 32.
-Proof. barocq_simpl "config" goal. unfold w2n. barocq_simpl "words" goal. done. Qed.
+Each parameter is a constant of value the implementation's ([CstOp]), so that
+[word_lia] reads bounds stated with them directly. The values are computed
+from the implementation's constants, not written here. [MEM_ADDR_LIMIT] is
+given in [Z]: its unary value is never computed. *)
+
+Local Ltac word_value C := let v := eval vm_compute in (Int64.unsigned C) in exact v.
+Local Ltac param_value def C := rewrite def, w2n_unsigned; vm_compute; reflexivity.
+
+#[global] Instance HART_CNT_zify : CstOp HART_CNT :=
+  mkcst _ _ HART_CNT Inj_nat_Z ltac:(word_value Platform_num_harts)
+    ltac:(param_value HART_CNT_def Platform_num_harts).
+Add Zify CstOp HART_CNT_zify.
+#[global] Instance PROC_CNT_zify : CstOp PROC_CNT :=
+  mkcst _ _ PROC_CNT Inj_nat_Z ltac:(word_value Config_max_pid)
+    ltac:(param_value PROC_CNT_def Config_max_pid).
+Add Zify CstOp PROC_CNT_zify.
+#[global] Instance MON_TBL_SZ_zify : CstOp MON_TBL_SZ :=
+  mkcst _ _ MON_TBL_SZ Inj_nat_Z ltac:(word_value Config_mon_table_size)
+    ltac:(param_value MON_TBL_SZ_def Config_mon_table_size).
+Add Zify CstOp MON_TBL_SZ_zify.
+#[global] Instance TSL_TBL_SZ_zify : CstOp TSL_TBL_SZ :=
+  mkcst _ _ TSL_TBL_SZ Inj_nat_Z ltac:(word_value Config_tsl_table_size)
+    ltac:(param_value TSL_TBL_SZ_def Config_tsl_table_size).
+Add Zify CstOp TSL_TBL_SZ_zify.
+#[global] Instance MEM_TBL_SZ_zify : CstOp MEM_TBL_SZ :=
+  mkcst _ _ MEM_TBL_SZ Inj_nat_Z ltac:(word_value Config_mem_table_size)
+    ltac:(param_value MEM_TBL_SZ_def Config_mem_table_size).
+Add Zify CstOp MEM_TBL_SZ_zify.
+#[global] Instance TSLOT_CNT_zify : CstOp TSLOT_CNT :=
+  mkcst _ _ TSLOT_CNT Inj_nat_Z ltac:(word_value Config_max_time_slot)
+    ltac:(param_value TSLOT_CNT_def Config_max_time_slot).
+Add Zify CstOp TSLOT_CNT_zify.
+#[global] Instance REG_CNT_zify : CstOp REG_CNT :=
+  mkcst _ _ REG_CNT Inj_nat_Z ltac:(word_value Config_num_regs)
+    ltac:(param_value REG_CNT_def Config_num_regs).
+Add Zify CstOp REG_CNT_zify.
+#[global] Instance PMP_CNT_zify : CstOp PMP_CNT :=
+  mkcst _ _ PMP_CNT Inj_nat_Z ltac:(word_value Config_max_pmp_slot)
+    ltac:(param_value PMP_CNT_def Config_max_pmp_slot).
+Add Zify CstOp PMP_CNT_zify.
+
+Lemma MEM_ADDR_LIMIT_Z : Z.of_nat MEM_ADDR_LIMIT = (2 ^ 56)%Z.
+Proof. unfold MEM_ADDR_LIMIT. rewrite Nat2Z.inj_pow. reflexivity. Qed.
+#[global] Instance MEM_ADDR_LIMIT_zify : CstOp MEM_ADDR_LIMIT :=
+  mkcst _ _ MEM_ADDR_LIMIT Inj_nat_Z (2 ^ 56)%Z MEM_ADDR_LIMIT_Z.
+Add Zify CstOp MEM_ADDR_LIMIT_zify.
+
+Goal forall i : int64, w2n i < PROC_CNT -> w2n i + REG_CNT + PMP_CNT < MEM_ADDR_LIMIT.
+Proof. intros. word_lia. Qed.

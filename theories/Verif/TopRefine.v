@@ -5,7 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec preservation.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Arith WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Wp WpTactics Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics ProcAbs SchedAbs KernelAbs KernelInv KernelTactics
   CapSpec ProcSpec SchedSpec SyscallSpec.
 

@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Arith WpTactics Gen Abs.
+From S3K.Verif.Lib Require Import Wp WpTactics Gen Abs.
 From S3K.Verif Require Import CapAbs CapTactics KernelAbs KernelInv KernelTactics.
 
 Import BarrayNotations.
@@ -69,7 +69,7 @@ Proof.
     destruct (cap_abs_owned _ _ _ _ _ Hwf Hv Hob) as (c & Hc & _).
     by exists v, c.
   - (* out of range *)
-    by rewrite lookup_ge_None_2 by wp_side.
+    by rewrite lookup_ge_None_2 by wp_bound.
 Qed.
 
 (** Authorization, with what is known of the slot read ([cap_read_post]). *)
