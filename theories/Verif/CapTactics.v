@@ -76,10 +76,18 @@ Ltac cap_child_facts :=
 
 The fields of the capabilities are bounded by the size of the table
 ([cap_wf_range], [cap_wf_free_le]), which is small: sums of them do not
-overflow. [cap_bounds] records these bounds for every slot looked up in a
-table with an invariant in the context, and the size of the table. It is part
-of [wp_bound_hook] (in [KernelTactics]), so that every side condition knows them. *)
-Ltac cap_bounds :=
+overflow.
+
+[cap_table_facts] records, for every table with an invariant in the context,
+its [cap_wf] and its length. It is part of [wp_bound_hook] (in
+[KernelTactics]), so that every side condition knows them, before any slot is
+looked up (e.g. the bound of the first read).
+
+[cap_slot_bounds] records the bounds of every slot looked up in such a table.
+A run does not need it: the slots it looks up come with their bounds
+([cap_lookup_wf] etc., recorded with [Barocq.lookup]). It is for the lookups
+that do not come from a run, e.g. in the final state ([cap_bounds] is both). *)
+Ltac cap_table_facts :=
   (* the invariant of a table, from the invariant of the table with its slots *)
   repeat match goal with
   | Hi : ctable_inv ?sz _ ?t |- _ =>
@@ -89,6 +97,15 @@ Ltac cap_bounds :=
     end
   end;
   repeat match goal with
+  | Hwf : cap_wf ?sz ?t |- _ =>
+    lazymatch goal with
+    | _ : length t = w2n sz |- _ => fail
+    | _ => pose proof (cap_wf_len _ _ Hwf)
+    end
+  end.
+
+Ltac cap_slot_bounds :=
+  repeat match goal with
   | Hwf : cap_wf ?sz ?t, Hv : ?t !! ?i = Some ?v |- _ =>
     assert_fails (assert (i + w2n (cr_size v) <= length t) by assumption);
     lazymatch goal with
@@ -96,14 +113,9 @@ Ltac cap_bounds :=
            pose proof (cap_wf_range _ _ Hwf _ _ Hv) as H1; pose proof (cap_wf_free_le _ _ Hwf _ _ Hv) as H2;
            simpl cr_size in H1, H2; simpl cr_free in H2
     end
-  end;
-  repeat match goal with
-  | Hwf : cap_wf ?sz ?t |- _ =>
-    lazymatch goal with
-    | _ : length t = w2n sz |- _ => fail
-    | _ => pose proof (cap_wf_len _ _ Hwf)
-    end
   end.
+
+Ltac cap_bounds := cap_table_facts; cap_slot_bounds.
 
 (** A word computed from bounded fields is non-zero: a bound. *)
 Ltac word_nonzero := first [ done | wp_bound ].

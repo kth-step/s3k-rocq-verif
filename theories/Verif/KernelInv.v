@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp Abs.
+From S3K.Verif.Lib Require Import Wp Abs Gen.
 From S3K.Verif Require Import CapAbs ProcAbs KernelAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -148,6 +148,15 @@ Definition procs_wf (procs : list Types_proc_t) : Prop :=
   forall i p, procs !! i = Some p ->
     proc_repr_wf i p /\ length p.(types_proc_t_regs) = REG_CNT /\
     length p.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
+
+(** What a run learns about a process when it is looked up ([Barocq.lookup]
+below): its invariant and the lengths of its registers and PMP entries, and
+the length of the table. *)
+Lemma proc_lookup_wf procs p pr :
+  procs !! p = Some pr -> procs_wf procs ->
+  proc_repr_wf p pr /\ length pr.(types_proc_t_regs) = REG_CNT /\
+  length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT /\ length procs = PROC_CNT.
+Proof. intros Hpr [Hn Hw]. destruct (Hw _ _ Hpr) as (? & ? & ?). done. Qed.
 
 Lemma repr_wf_procs_wf kb : repr_wf kb -> procs_wf kb.(types_kstate_procs).
 Proof.
@@ -430,6 +439,13 @@ Definition sched_shape (s : list (list Types_frame_t)) : Prop :=
   length s = w2n Platform_num_harts /\
   Forall (fun hs => length hs = w2n Config_max_time_slot) s.
 
+(** What a run learns about a row of the schedule when it is looked up: its
+length, and the length of the schedule. *)
+Lemma sched_lookup_shape s h hs :
+  s !! h = Some hs -> sched_shape s ->
+  length hs = w2n Config_max_time_slot /\ length s = w2n Platform_num_harts.
+Proof. intros Hhs [Hn Hrows]. split; [exact (Forall_lookup_1 _ _ _ _ Hrows Hhs) | done]. Qed.
+
 Lemma kinv_sched_shape kb : kinv kb -> sched_shape kb.(types_kstate_sched).
 Proof.
   intros Hinv. pose proof Hinv as [_ (_ & _ & _ & _ & _ & Hlen & _)].
@@ -460,3 +476,9 @@ Proof.
   - destruct (Hnz _ _ _ (conj Hg E)) as (j & ci & Hci & Hown & _).
     destruct Hc as (_ & Hrange & _). exact (Hrange j p ci (conj Hci Hown)).
 Qed.
+
+(** The facts of the elements of the process table and of the schedule, with
+their lookups ([Barocq.lookup]): the invariant of a process and the lengths of
+its registers and PMP entries, the length of a row. *)
+Elpi Barocq.lookup "proc_lookup_wf".
+Elpi Barocq.lookup "sched_lookup_shape".

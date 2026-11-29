@@ -202,6 +202,9 @@ Lemma ptable_get_abs (procs : list Types_proc_t) p pr :
   procs !! p = Some pr -> ptable_get p (array_abs proc_abs procs) = Some (proc_abs pr).
 Proof. intros Hpr. unfold ptable_get. rewrite array_abs_lookup. by rewrite Hpr. Qed.
 
+(** A process looked up comes with its abstraction ([Barocq.lookup]). *)
+Elpi Barocq.lookup "ptable_get_abs".
+
 (** An update of a process, as the abstraction of the concrete update. *)
 Lemma ptable_upd_abs (procs : list Types_proc_t) p pr (f : proc_t -> proc_t) pr' :
   procs !! p = Some pr -> f (proc_abs pr) = proc_abs pr' ->

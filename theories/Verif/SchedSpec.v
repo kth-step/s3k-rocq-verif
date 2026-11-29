@@ -24,12 +24,10 @@ Lemma Sched_set_spec (s : list (list Types_frame_t)) hart begin pid len :
     sched_abs s' = sched_set (sched_abs s) (w2n hart, w2n begin, id_abs pid, w2n len) /\
     sched_shape s').
 Proof.
-  intros [Hlen Hrows] Hh Hb. unfold Sched_set.
-  destruct (lookup_lt_is_Some_2 s (w2n hart)) as [hs Hhs]; [lia|].
-  pose proof (Forall_lookup_1 _ _ _ _ Hrows Hhs) as Hl.
+  intros Hs Hh Hb. unfold Sched_set.
   wp_run. idx_norm. simplify_eq. split.
   - by apply sched_abs_set.
-  - split; [by rewrite length_insert|].
+  - destruct Hs as [Hlen Hrows]. split; [by rewrite length_insert|].
     apply Forall_insert; [done|]. by rewrite length_insert.
 Qed.
 

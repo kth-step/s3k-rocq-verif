@@ -58,13 +58,14 @@ Proof.
 Qed.
 
 (** [Mem_valid_access] decides abstract authorization. When it succeeds, it
-returns what is known of the slot: its abstraction, its owner, its bounds, and
-the facts of [mem_slot_wf]. *)
+returns the slot, and what the check establishes: its owner, and that it is not
+empty ([cap_read_post]). Its bounds, its abstraction and the facts of [mem_slot_wf] come with its
+lookup. *)
 Lemma Mem_valid_access_spec ks ob o i :
   mem_inv ks.(types_kstate_mem_table) ->
   pid_abs ob = Some o ->
-  wp (Mem_valid_access ks ob i) (cap_read_post Config_mem_table_size ks.(types_kstate_mem_table) o i mem_slot_wf).
-Proof. unfold Mem_valid_access. apply (@cap_read_spec _ _ mem_repr). Qed.
+  wp (Mem_valid_access ks ob i) (cap_read_post ks.(types_kstate_mem_table) o i).
+Proof. intros Hi. unfold Mem_valid_access. apply (@cap_read_spec _ _ mem_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** [Mem_clear_slot] on the owner and slot of a capability [v] of a table with
 [mem_slots_wf], e.g. the memory table of a state with [kinv]. The owner word
@@ -167,7 +168,8 @@ process with all its PMP entries ([mem_slots_wf], from the invariant). *)
 
 Local Ltac mem_facts Hinv :=
   kinv_facts Hinv; pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots;
-  pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv.
+  pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv;
+  pose proof (ctable_inv_wf _ _ _ (kinv_mem_inv _ Hinv)) as ?Hmem_wf.
 
 (** The check of derive, as the condition of the specification
 ([Mem_derivable_abs]), from the invariant of the parent. *)

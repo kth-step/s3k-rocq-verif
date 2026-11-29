@@ -259,7 +259,38 @@ Proof.
   - exact (Hslot _ _ Hbj Hnej).
 Qed.
 
+(** ** Facts of a slot looked up
+
+What a run learns about a slot when it is looked up ([Barocq.lookup] below):
+its bounds and the length of the table, from [cap_wf] (which proofs about a
+table with a [ctable_inv] also put in the context, e.g. [mon_facts]); its
+property [P] and its abstraction, if it is not empty. *)
+
+Lemma cap_lookup_wf sz t i b :
+  t !! i = Some b -> cap_wf sz t ->
+  i + w2n (cr_size b) <= length t /\ w2n (cr_free b) <= w2n (cr_size b) /\
+  length t = w2n sz.
+Proof.
+  intros Hb Hwf. split_and!;
+    [exact (cap_wf_range _ _ Hwf _ _ Hb) | exact (cap_wf_free_le _ _ Hwf _ _ Hb)
+    | exact (cap_wf_len _ _ Hwf)].
+Qed.
+
+Lemma cap_lookup_slot sz P t i b :
+  t !! i = Some b -> ctable_inv sz P t -> cr_free b <> Int64.zero -> P b.
+Proof. intros Hb Hi Hne. exact (ctable_inv_slot _ _ _ Hi _ _ Hb Hne). Qed.
+
+Lemma cap_lookup_abs (t : list B) i b :
+  t !! i = Some b -> cr_free b <> Int64.zero ->
+  cap_abs b = Some {| cowner := id_abs (cr_owner b); cfree := w2n (cr_free b);
+                      csize := w2n (cr_size b); cdata := cr_data b |}.
+Proof. intros _ Hne. exact (cap_abs_nonempty _ Hne). Qed.
+
 End CapAbs.
+
+Elpi Barocq.lookup "cap_lookup_wf".
+Elpi Barocq.lookup "cap_lookup_slot".
+Elpi Barocq.lookup "cap_lookup_abs".
 
 (** ** Words as the specification encodes them *)
 

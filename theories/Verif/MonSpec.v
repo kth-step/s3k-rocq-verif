@@ -15,13 +15,14 @@ Local Open Scope nat_scope.
 (** * Specifications of the monitor helpers *)
 
 (** [Mon_valid_access] decides abstract authorization. When it succeeds, it
-returns what is known of the slot: its abstraction, its owner, its bounds, and
-the process it controls. *)
+returns the slot, and what the check establishes: its owner, and that it is not
+empty ([cap_read_post]). Its bounds, its abstraction and the process it controls come with its
+lookup. *)
 Lemma Mon_valid_access_spec ks ob o i :
   mon_inv ks.(types_kstate_mon_table) ->
   pid_abs ob = Some o ->
-  wp (Mon_valid_access ks ob i) (cap_read_post Config_mon_table_size ks.(types_kstate_mon_table) o i mon_slot_wf).
-Proof. unfold Mon_valid_access. apply (@cap_read_spec _ _ mon_repr). Qed.
+  wp (Mon_valid_access ks ob i) (cap_read_post ks.(types_kstate_mon_table) o i).
+Proof. intros Hi. unfold Mon_valid_access. apply (@cap_read_spec _ _ mon_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** [Mon_get_pid] returns the process controlled by an authorized monitor
 capability, and zero otherwise. *)
@@ -97,7 +98,8 @@ abstraction [kabs] of the concrete state, under the invariant [kinv]
 
 (** The invariant of the monitor table, which its reads take. *)
 Local Ltac mon_facts Hinv :=
-  kinv_facts Hinv; pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv.
+  kinv_facts Hinv; pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv;
+  pose proof (ctable_inv_wf _ _ _ (kinv_mon_inv _ Hinv)) as ?Hmon_wf.
 
 (** ** Delete and transfer *)
 

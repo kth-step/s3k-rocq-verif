@@ -135,6 +135,13 @@ Ltac wp_cond :=
 unfolding a callee or applying its specification; extend with [::=]. *)
 Ltac wp_hook := fail "wp: no rule for this computation".
 
+(** The facts that come with the elements looked up (e.g. what the invariant
+of a table says about one of its slots), for the lookups declared after the
+hypothesis [M]: those that a read or an opened postcondition introduced. Set by
+[Gen] ([wp_lookup_facts_since]), filled by recording lemmas with
+[Barocq.lookup]. *)
+Ltac wp_lookup_hook M := idtac.
+
 Ltac wp_branch :=
   lazymatch goal with
   | |- wp (if ?b then _ else _) _ =>
@@ -154,7 +161,9 @@ Ltac wp_step :=
   | |- wp (Option.bind2 _ _) _ => apply wp_bind2
   | |- wp (Barray.get _ _) _ =>
       first [ eapply wp_get; [solve [wp_bound] |]
-            | let H := fresh "Hv" in apply wp_get_lt; [solve [wp_bound] | intros ?v H; wp_norm_hyp H]
+            | let H := fresh "Hv" in let M := fresh "Hmark" in
+              pose proof I as M; apply wp_get_lt;
+              [solve [wp_bound] | intros ?v H; wp_norm_hyp H; wp_lookup_hook M; clear M]
             | fail 1 "wp: Barray.get: the index is not proved in bounds by wp_bound" ]
   | |- wp (Barray.set _ _ _) _ =>
       first [ apply wp_set; [solve [wp_bound] |]
@@ -165,12 +174,17 @@ Ltac wp_step :=
 
 (** Split a postcondition hypothesis into its existential witnesses and conjuncts. *)
 Ltac wp_open H :=
+  (* the marker of the facts introduced: [destruct] puts the components of [H]
+     where [H] is, so the marker goes just above it (in the order of the
+     context, older first: [move M after H] does that) *)
+  let M := fresh "Hmark" in pose proof I as M; move M after H;
   cbv beta zeta in H;
   repeat match type of H with
   | ex _ => destruct H as [? H]
   | _ /\ _ => let H' := fresh "Hpost" in destruct H as [H' H]; wp_norm_hyp H'
   end;
-  try wp_norm_hyp H.
+  try wp_norm_hyp H;
+  wp_lookup_hook M; clear M.
 
 (** Use a specification [spec : ... -> wp m P] for the computation [m] at hand.
 Its preconditions not given as arguments are solved by assumption

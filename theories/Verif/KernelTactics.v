@@ -22,15 +22,38 @@ both sides of a refinement together. *)
 
 The S3K configuration of the bounds of [wp_run] and [wp_apply] ([wp_bound]). *)
 
+(** The length of the process table, from its invariant: the bound of the
+first read of a process, before any process is looked up. *)
+Ltac proc_table_facts :=
+  repeat match goal with
+  | Hw : procs_wf ?t |- _ =>
+    lazymatch goal with
+    | _ : length t = PROC_CNT |- _ => fail
+    | _ => pose proof (proj1 Hw)
+    end
+  end.
+
+(** The length of the schedule, from its shape: the bound of the first read of
+a row. *)
+Ltac sched_table_facts :=
+  repeat match goal with
+  | Hs : sched_shape ?s |- _ =>
+    lazymatch goal with
+    | _ : length s = w2n Platform_num_harts |- _ => fail
+    | _ => pose proof (proj1 Hs)
+    end
+  end.
+
 (** Bounds mention header projections and the specification's [int64_to_nat]
-(read as [w2n]), which [word_lia] would read as atoms, and need the bounds that
-the invariants of the capability tables imply ([cap_bounds]). The values of
+(read as [w2n]), which [word_lia] would read as atoms, and need the lengths of
+the tables ([cap_table_facts], [proc_table_facts], [sched_table_facts]); the facts of their elements
+come with their lookups ([Barocq.lookup]). The values of
 constants and configuration parameters are Zify instances ([S3KGen], [Config]).
 Set once, here: extend it by recording lemmas in [barocq.db] (e.g. with
 [Barocq.rewrite]), not by redefining it, so that independent abstraction files
 compose. *)
 Ltac wp_bound_hook ::=
-  cap_bounds; cr_unfold_goal; barocq_simpl "records" goal;
+  cap_table_facts; proc_table_facts; sched_table_facts; cr_unfold_goal; barocq_simpl "records" goal;
   change int64_to_nat with w2n.
 
 (** Facts entering the context: their header projections and [int64_to_nat].

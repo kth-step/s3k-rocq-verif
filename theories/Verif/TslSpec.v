@@ -16,13 +16,14 @@ Local Open Scope nat_scope.
 (** * Specifications of the time slice helpers *)
 
 (** [Tsl_valid_access] decides abstract authorization. When it succeeds, it
-returns what is known of the slot: its abstraction, its owner, its bounds, and
-its hart and slots. *)
+returns the slot, and what the check establishes: its owner, and that it is not
+empty ([cap_read_post]). Its bounds, its abstraction and its hart and slots come with its
+lookup. *)
 Lemma Tsl_valid_access_spec ks ob o i :
   tsl_inv ks.(types_kstate_tsl_table) ->
   pid_abs ob = Some o ->
-  wp (Tsl_valid_access ks ob i) (cap_read_post Config_tsl_table_size ks.(types_kstate_tsl_table) o i tsl_slot_wf).
-Proof. unfold Tsl_valid_access. apply (@cap_read_spec _ _ tsl_repr). Qed.
+  wp (Tsl_valid_access ks ob i) (cap_read_post ks.(types_kstate_tsl_table) o i).
+Proof. intros Hi. unfold Tsl_valid_access. apply (@cap_read_spec _ _ tsl_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** ** Introspection *)
 
@@ -100,7 +101,8 @@ child read by revoke, given by the invariant of the table ([cap_child_facts]). *
 
 Local Ltac tsl_facts Hinv :=
   kinv_facts Hinv; pose proof (kinv_sched_shape _ Hinv) as ?Hshape;
-  pose proof (kinv_tsl_inv _ Hinv) as ?Htsl_inv.
+  pose proof (kinv_tsl_inv _ Hinv) as ?Htsl_inv;
+  pose proof (ctable_inv_wf _ _ _ (kinv_tsl_inv _ Hinv)) as ?Htsl_wf.
 
 (** ** Delete and transfer *)
 

@@ -83,12 +83,10 @@ Lemma Proc_get_reg_spec r :
     length proc.(pregs) = REG_CNT /\
     v = proc_reg_get proc (reg_t2num (reg_abs r))).
 Proof.
-  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & Hregs & _).
   unfold Proc_get_reg. pid_index Hpid.
-  assert (Hrng : reg_t2num (reg_abs r) < length pr.(types_proc_t_regs))
-    by (rewrite Hregs; destruct r; compute; lia).
+  assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
   rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm.
-  exists (proc_abs pr). split_and!; [exact (ptable_get_abs _ _ _ Hpr) | by rewrite proc_abs_pregs |].
+  eexists. split_and!; [eassumption | by rewrite proc_abs_pregs |].
   unfold proc_reg_get. rewrite proc_abs_pregs. symmetry. by apply list_lookup_total_correct.
 Qed.
 
@@ -99,14 +97,12 @@ Lemma Proc_set_reg_spec r v :
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & Hregs & _).
   unfold Proc_set_reg. pid_index Hpid.
-  assert (Hrng : reg_t2num (reg_abs r) < length pr.(types_proc_t_regs))
-    by (rewrite Hregs; destruct r; compute; lia).
+  assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
   rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm. simplify_eq.
-  eexists. split_and!; [reflexivity | | apply (procs_wf_insert_same_pmp _ _ pr); [done | done | done | apply length_insert | done]].
-  unfold ptable_reg_upd. rewrite (ptable_get_abs _ _ _ Hpr). cbn.
-  rewrite decide_True by done. unfold ptable_set. rewrite array_abs_insert.
+  eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | done | apply length_insert | done]].
+  unfold ptable_reg_upd. erewrite ptable_get_abs by eassumption. cbn.
+  rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
   by rewrite proc_abs_set_types_proc_t_regs.
 Qed.
 
@@ -118,9 +114,8 @@ Lemma Proc_get_reg_idx_spec reg :
     length proc.(pregs) = REG_CNT /\
     v = proc_reg_get proc (w2n reg)).
 Proof.
-  intros Hreg. destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & Hregs & _).
-  unfold Proc_get_reg_idx. pid_index Hpid. wp_run. idx_norm.
-  exists (proc_abs pr). split_and!; [exact (ptable_get_abs _ _ _ Hpr) | by rewrite proc_abs_pregs |].
+  intros Hreg. unfold Proc_get_reg_idx. pid_index Hpid. wp_run. idx_norm.
+  eexists. split_and!; [eassumption | by rewrite proc_abs_pregs |].
   unfold proc_reg_get. rewrite proc_abs_pregs. symmetry. by apply list_lookup_total_correct.
 Qed.
 
@@ -132,10 +127,9 @@ Lemma Proc_set_reg_idx_spec reg v :
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hreg. destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & Hregs & _).
-  unfold Proc_set_reg_idx. pid_index Hpid. wp_run. idx_norm. simplify_eq.
-  eexists. split_and!; [reflexivity | | apply (procs_wf_insert_same_pmp _ _ pr); [done | done | done | apply length_insert | done]].
-  unfold ptable_reg_upd. rewrite (ptable_get_abs _ _ _ Hpr). cbn.
+  intros Hreg. unfold Proc_set_reg_idx. pid_index Hpid. wp_run. idx_norm. simplify_eq.
+  eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | done | apply length_insert | done]].
+  unfold ptable_reg_upd. erewrite ptable_get_abs by eassumption. cbn.
   rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
   by rewrite proc_abs_set_types_proc_t_regs.
 Qed.
@@ -221,11 +215,10 @@ Lemma Proc_pmp_is_set_spec slot :
     if b then is_Some (proc_pmp_get proc (num2pmpreg_t (w2n slot)))
     else proc_pmp_get proc (num2pmpreg_t (w2n slot)) = None).
 Proof.
-  intros Hs. destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _ & Hlen).
-  unfold Proc_pmp_is_set, Proc_pmp_cfg_shift. pid_index Hpid.
+  intros Hs. unfold Proc_pmp_is_set, Proc_pmp_cfg_shift. pid_index Hpid.
   rewrite shl_3 by (unfold PMP_CNT in *; lia). wp_run. idx_norm.
   rewrite pmp_abs_is_set by (unfold PMP_CNT in *; lia).
-  exists (proc_abs pr). split; [exact (ptable_get_abs _ _ _ Hpr)|].
+  eexists. split; [eassumption|].
   unfold proc_pmp_get. rewrite proc_abs_ppmp, pmpreg_t2num_num2pmpreg_t by done.
   destruct (pmp_abs _ !! w2n slot ≫= pmpconf_view) eqn:E; cbn; [by eexists | done].
 Qed.
@@ -294,16 +287,14 @@ a virtual register leaves the abstraction unchanged. *)
 Lemma Proc_set_vreg_spec vreg v :
   wp (Proc_set_vreg kb pid vreg v) (fun kb' => kabs kb' = kabs kb /\ (repr_wf kb -> repr_wf kb')).
 Proof.
-  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
   unfold Proc_set_vreg. pid_index Hpid. wp_run.
   all: idx_norm; simplify_eq; split;
-    [ apply (kabs_set_proc_same _ _ pr); [done | by rewrite proc_abs_set_types_proc_t_trap]
-    | intros Hr; by apply (repr_wf_set_proc_same_pmp _ _ pr) ].
+    [ eapply kabs_set_proc_same; [eassumption | by rewrite proc_abs_set_types_proc_t_trap]
+    | intros Hr; by eapply repr_wf_set_proc_same_pmp ].
 Qed.
 
 Lemma Proc_get_vreg_spec vreg : wp (Proc_get_vreg kb pid vreg) (fun _ => True).
 Proof.
-  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
   unfold Proc_get_vreg. pid_index Hpid. wp_run. all: done.
 Qed.
 

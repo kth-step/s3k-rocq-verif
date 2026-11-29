@@ -280,6 +280,106 @@ Elpi Accumulate lp:{{
 Ltac wp_db := elpi wp_spec.
 Ltac wp_hook ::= wp_db.
 
+(** ** Facts of lookups
+
+An element looked up in a table comes with what the invariants of the table
+say about it, and with its relation to the abstract element. [Barocq.lookup L]
+records a lemma [L : ... -> t !! i = Some v -> ... -> Q] whose other premises
+(the invariants, or facts about [v]) are found in the context. When a run
+introduces lookups ([wp_lookup_hook]: after a read, and after a postcondition
+is opened), the facts [Q] of every recorded lemma that applies to them are
+added, split and in normal form; a lemma whose premises are not in the context
+adds nothing. Specifications then need not state these facts.
+
+Only the lookups that the step introduced are considered, once its facts are
+all in the context (e.g. the later conjuncts of the same postcondition); a
+lookup already in the context is not considered again. [wp_lookup_facts]
+considers all the lookups in the context, for those that do not come from a
+run. *)
+
+Elpi Db barocq.lookup.db lp:{{
+  % A lemma giving the facts of a lookup.
+  pred barocq.lookup o:constant.
+}}.
+
+Elpi Command Barocq.lookup.
+Elpi Accumulate Db barocq.lookup.db.
+Elpi Accumulate lp:{{
+  main [str LName] :-
+    coq.locate LName (const L),
+    coq.elpi.accumulate _ "barocq.lookup.db" (clause _ _ (barocq.lookup L)).
+}}.
+
+(** Remove the fact [H] if the context already has it. *)
+Ltac wp_fact_dedup H :=
+  let T := type of H in
+  try (match goal with H' : T |- _ => assert_fails (constr_eq H H'); clear H end).
+
+(** Add the fact [H]: its conjuncts, each in normal form, unless known. *)
+Ltac wp_fact_add H :=
+  cbv beta in H;
+  lazymatch type of H with
+  | _ /\ _ =>
+    let H1 := fresh "Hl" in let H2 := fresh "Hl" in
+    destruct H as [H1 H2]; wp_fact_add H1; wp_fact_add H2
+  | _ => wp_norm_hyp H; wp_fact_dedup H
+  end.
+
+(** The facts of the lemma [L] for the lookup [H], if its other premises are
+in the context; nothing otherwise. *)
+Ltac wp_lookup_use L H :=
+  try (let H0 := fresh "Hl" in
+       pose proof H as H0;
+       eapply L in H0; [ idtac | solve [eassumption] .. ];
+       lazymatch type of H0 with ?T => assert_fails (has_evar T) end;
+       wp_fact_add H0).
+
+Elpi Tactic wp_lookup_facts.
+Elpi Accumulate Db barocq.lookup.db.
+Elpi Accumulate lp:{{
+  pred is-lookup i:term.
+  is-lookup {{ @eq _ (@lookup _ _ _ _ _ _) (Some _) }}.
+
+  % [lookups Ctx M Ss]: the names of the lookups of the context [Ctx] (the
+  % most recent first) declared after the hypothesis [M], all of them if [M]
+  % is not given. A lookup is found again by its name in the goals that the
+  % lemmas before produce.
+  pred lookups i:list prop, i:option term, o:list id.
+  lookups [] _ [].
+  lookups [decl X _ _|_] (some M) [] :- X = M, !.
+  lookups [decl _ N T|Ds] M [S|Ss] :- is-lookup T, !, coq.name->id N S, lookups Ds M Ss.
+  lookups [_|Ds] M Ss :- lookups Ds M Ss.
+
+  pred hyp-named i:list prop, i:id, o:term.
+  hyp-named Ctx S X :- std.mem Ctx (decl X N _), coq.name->id N S, !.
+
+  % [use-all Pairs G GL]: [wp_lookup_use] for each lemma and lookup.
+  pred use-all i:list (pair constant id), i:sealed-goal, o:list sealed-goal.
+  use-all [] G [G].
+  use-all [pr L S|Ps] G GL :-
+    coq.ltac.open (g\ gl\ sigma Ctx X\ g = goal Ctx _ _ _ _, hyp-named Ctx S X,
+      coq.ltac.call "wp_lookup_use" [trm (global (const L)), trm X] g gl ok) G [G1], !,
+    use-all Ps G1 GL.
+
+  pred run i:goal, i:option term, o:list sealed-goal.
+  run (goal Ctx _ _ _ _ as G) M GL :-
+    lookups Ctx M Ss,
+    if (Ss = []) (GL = [seal G]) (
+      std.findall (barocq.lookup _) Cl,
+      std.map Cl (c\ l\ c = barocq.lookup l) Ls,
+      std.fold Ls [] (l\ acc\ acc'\ sigma P\ std.map Ss (s\ p\ p = pr l s) P, std.append acc P acc') Ps,
+      use-all Ps (seal G) GL).
+
+  solve (goal _ _ _ _ [trm M] as G) GL :- !, run G (some M) GL.
+  solve (goal _ _ _ _ [] as G) GL :- run G none GL.
+}}.
+
+Ltac wp_lookup_facts := elpi wp_lookup_facts.
+Ltac wp_lookup_facts_since M := elpi wp_lookup_facts ltac_term:(M).
+Ltac wp_lookup_hook M ::= wp_lookup_facts_since M.
+
+
+
 (** ** Rewriting with the recorded lemmas *)
 
 Ltac barocq_rw H := rewrite ?H in *.

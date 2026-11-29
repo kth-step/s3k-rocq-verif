@@ -18,27 +18,23 @@ The helpers of the [Mon], [Tsl] and [Mem] modules that only read the header
 of a capability have the same code; their specifications are instances of the
 ones below. *)
 
-(** Authorization, with what is known of the slot read: its abstraction (the
-capability given by its fields), that it is owned by [ob], not empty, within
-the table, and the property [P] of the slots of the table. A notation, so that
-[wp_open] splits it, [P] included. *)
+(** Authorization, with what the check establishes about the slot read: the
+capability given by its fields is the one authorized, it is owned by [ob], and
+it is not empty. What the invariant of the table says about the slot (its
+bounds, its property, its abstraction) comes with its lookup ([cap_lookup_wf]
+etc., in [CapAbs]). A notation, so that [wp_open] splits it. *)
 (* Its arguments are used in positions of different scopes; they are terms of
    known types, so the scopes do not matter. *)
 #[warnings="-inconsistent-scopes"]
-Notation cap_read_post sz t o i P :=
+Notation cap_read_post t o i :=
   (fun b : bool =>
      if b then
        exists v, t !! w2n i = Some v /\
-         cap_abs v = Some {| cowner := id_abs (cr_owner v); cfree := w2n (cr_free v);
-                             csize := w2n (cr_size v); cdata := cr_data v |} /\
          cap_owner_get (cap_table_abs t) o (w2n i) =
            Some {| cowner := id_abs (cr_owner v); cfree := w2n (cr_free v);
                    csize := w2n (cr_size v); cdata := cr_data v |} /\
          id_abs (cr_owner v) = Some o /\
-         cr_free v <> Int64.zero /\
-         w2n i + w2n (cr_size v) <= length t /\ w2n (cr_free v) <= w2n (cr_size v) /\
-         length t = w2n sz /\
-         P v
+         cr_free v <> Int64.zero
      else cap_owner_get (cap_table_abs t) o (w2n i) = None) (only parsing).
 
 Section CapSpec.
@@ -72,23 +68,19 @@ Proof.
 Qed.
 
 (** Authorization, with what is known of the slot read ([cap_read_post]). *)
-Lemma cap_read_spec (sz : int64) (P : B -> Prop) (t : list B) ob o i :
-  ctable_inv sz P t ->
+Lemma cap_read_spec (sz : int64) (t : list B) ob o i :
+  cap_wf sz t ->
   id_abs ob = Some o ->
   wp (if Int64.ltu i sz then
         let* b := t.[USIZE.of_u64 i] in ret (Int64.eq (cr_owner b) ob)
-      else ret false) (cap_read_post sz t o i P).
+      else ret false) (cap_read_post t o i).
 Proof.
-  intros [Hwf Hrepr Hslot] Hob.
+  intros Hwf Hob.
   eapply wp_mono; [apply (cap_valid_access_spec sz t ob o i Hwf Hob)|].
   intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
   pose proof Hc as Hc'. apply cap_abs_Some in Hc' as [Hne ->].
   exists v. split_and!; try done.
-  - exact (cap_owner_get_owner _ _ _ _ Ho).
-  - exact (cap_wf_range _ _ Hwf _ _ Hv).
-  - exact (cap_wf_free_le _ _ Hwf _ _ Hv).
-  - exact (cap_wf_len _ _ Hwf).
-  - exact (Hslot _ _ Hv Hne).
+  exact (cap_owner_get_owner _ _ _ _ Ho).
 Qed.
 
 (** ** Introspection *)
@@ -124,7 +116,6 @@ Proof.
        and the authorization *)
     rewrite Hpost.
     destruct (cap_abs_Some _ _ Hpost1) as [Hne ->]. cbn [csize].
-    cap_bounds.
     wp_run; idx_norm; rewrite Hpost0 in *; simplify_eq.
     + (* out of range *)
       rewrite decide_False; [done | lia].
