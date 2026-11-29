@@ -57,12 +57,38 @@ Ltac wp_bound_hook := idtac.
 
 (** ** Normal form on entry
 
-Facts are put in normal form once, when they enter the context: the conditions
-of branches, reads of arrays, and the postconditions of specifications
-([wp_norm_hyp]). Side conditions then normalize their goal only. *)
+[wp_norm_hyp] puts a fact in normal form once, when a run introduces it into
+the context: the condition of a branch, the result of a read of an array, and
+the postcondition of a specification once opened ([wp_open]). Side conditions
+then normalize their goal only ([wp_prepare]).
 
-(** Project-specific normalization of one hypothesis (e.g. configuration
-constants); extend with [::=]. *)
+What it is for: the terms that instantiation introduces, which no statement
+can put in normal form in advance.
+- Terms of the code: conditions are the code's comparisons ([Int64.ltu] etc.);
+  the index of a read, and the arguments of a specification, are the code's
+  words ([USIZE.of_u64], sums, projections of updated records).
+- Terms of an instance: a generic specification (e.g. [cap_read_post], over
+  the fields of [CapRepr]) is stated with the projections of a class, which
+  [wp_hyp_hook] reduces to the fields of the records of the instance.
+Normal form: comparisons as propositions on [w2n] values, [usize] indices as
+[w2n], [w2n] of sums and differences that do not wrap as sums and differences
+([wp_norm]), and what the project's hook adds.
+
+What it is not for:
+- Specifications written outside normal form. A specification states its
+  pre- and postconditions in normal form, in terms of its own variables;
+  [wp_norm_hyp] only deals with what substituting the call's arguments and the
+  instance introduces.
+- Deriving facts. Bounds that invariants imply are added by [wp_bound_hook]
+  where side conditions need them, not at entry.
+- Unfolding definitions or computing: it rewrites with [wp_norm] and the hook
+  only, towards the normal form above.
+It runs on every fact a run introduces: what it does must stay cheap, and
+idempotent on facts already in normal form. *)
+
+(** Project-specific normalization of a fact entering the context (e.g. the
+projections of a generic specification's class, reduced to the fields of the
+instance's records); extend with [::=]. *)
 Ltac wp_hyp_hook H := idtac.
 
 Ltac wp_norm_hyp H :=
