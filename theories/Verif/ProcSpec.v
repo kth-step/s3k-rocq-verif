@@ -224,7 +224,7 @@ Proof.
   intros Hs. destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _ & Hlen).
   unfold Proc_pmp_is_set, Proc_pmp_cfg_shift. pid_index Hpid.
   rewrite shl_3 by (unfold PMP_CNT in *; lia). wp_run. idx_norm.
-  rewrite cmpu_ne_eq, pmp_abs_is_set by (unfold PMP_CNT in *; lia).
+  rewrite pmp_abs_is_set by (unfold PMP_CNT in *; lia).
   exists (proc_abs pr). split; [exact (ptable_get_abs _ _ _ Hpr)|].
   unfold proc_pmp_get. rewrite proc_abs_ppmp, pmpreg_t2num_num2pmpreg_t by done.
   destruct (pmp_abs _ !! w2n slot ≫= pmpconf_view) eqn:E; cbn; [by eexists | done].

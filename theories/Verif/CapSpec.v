@@ -63,9 +63,8 @@ Proof.
   wp_run.
   all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob).
   - (* in range *)
-    rewrite Hv.
-    destruct (Int64.eq (cr_owner v) ob) eqn:Howner; [|done].
-    rewrite eq_dec_bool in Howner; apply bool_decide_eq_true_1 in Howner; subst ob.
+    rewrite Hv, eq_dec_bool.
+    destruct (bool_decide_reflect (cr_owner v = ob)) as [Howner|]; [|done]. subst ob.
     destruct (cap_abs_owned _ _ _ _ _ Hwf Hv Hob) as (c & Hc & _).
     by exists v, c.
   - (* out of range *)

@@ -13,6 +13,9 @@ derive the lemmas anew. *)
 and [Platform_num_harts_unsigned]. *)
 Elpi Barocq.words "S3K_ShallowR" "Config_".
 Elpi Barocq.words "S3K_ShallowR" "Platform_".
+(** The invalid process identifier, which the scheduler tests processes
+against: without its value, [word_lia] cannot decide that test. *)
+Elpi Barocq.words "S3K_ShallowR" "Types_invalid_pid".
 
 (** Their values for [lia] ([word_lia]): Elpi cannot register Zify instances,
 so each one is registered here. A constant added to the program needs a line;
@@ -33,6 +36,7 @@ Add Zify CstOp Config_time_slot_us_zify.
 Add Zify CstOp Config_time_slot_ticks_zify.
 Add Zify CstOp Config_max_pmp_slot_zify.
 Add Zify CstOp Config_num_regs_zify.
+Add Zify CstOp Types_invalid_pid_zify.
 
 (** Smoke tests of the generated instances and of [barocq_simpl]. *)
 Goal forall (b : Types_mon_t) w,

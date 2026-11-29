@@ -27,11 +27,8 @@ invariants imply are added by [wp_bound_hook]. *)
 
 (** Normalize word comparisons and index conversions to natural numbers, so
 that facts and goals match syntactically (e.g. the conditions of a
-specification). Comparisons with zero go first, as tests on values, before the
-general word equality. *)
-Create HintDb wp_norm0 discriminated.
-#[export] Hint Rewrite eq_zero_nat : wp_norm0.
-Create HintDb wp_norm discriminated.
+specification). *)
+Create Rewrite HintDb wp_norm.
 #[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat cmpu_le_nat cmpu_ge_nat cmpu_gt_nat cmpu_ne_eq eq_dec_bool
   @length_insert I64_of_u64_id w2n_repr_0 w2n_repr_1 : wp_norm.
 #[export] Hint Rewrite <- @bool_decide_or @bool_decide_and : wp_norm.
@@ -69,7 +66,6 @@ constants); extend with [::=]. *)
 Ltac wp_hyp_hook H := idtac.
 
 Ltac wp_norm_hyp H :=
-  autorewrite with wp_norm0 in H;
   autorewrite with wp_norm in H;
   lazymatch type of H with
   | bool_decide _ = true => apply bool_decide_eq_true_1 in H
@@ -81,7 +77,6 @@ Ltac wp_norm_hyp H :=
 (** Prepare a bound: its goal only is normalized; the facts in the
 context are already (see above). *)
 Ltac wp_prepare :=
-  autorewrite with wp_norm0;
   autorewrite with wp_norm;
   wp_unfold_decisions;
   wp_lookup_bounds;
@@ -182,16 +177,14 @@ Ltac wp_apply spec :=
 (** ** Indices
 
 Normalize array indices computed by the concrete code: [usize] conversions
-become [w2n], and [w2n] of a sum becomes a sum where it cannot wrap. *)
-Ltac w2n_arith :=
-  repeat match goal with
-  | |- context[w2n (Int64.add ?a ?b)] => rewrite (w2n_add a b) by wp_bound
-  | H : context[w2n (Int64.add ?a ?b)] |- _ => rewrite (w2n_add a b) in H by wp_bound
-  | |- context[w2n (Int64.sub ?a ?b)] => rewrite (w2n_sub a b) by wp_bound
-  | H : context[w2n (Int64.sub ?a ?b)] |- _ => rewrite (w2n_sub a b) in H by wp_bound
-  end.
+become [w2n], and [w2n] of a sum or a difference becomes a sum or a difference
+where it cannot wrap ([w2n_add], [w2n_sub] in [wp_norm], with their premises
+proved by [wp_bound]). [autorewrite] tries the first occurrence of each lemma
+only: where its premise is not proved, it leaves that occurrence and the later
+ones as they are. *)
+#[export] Hint Rewrite w2n_add w2n_sub using wp_bound : wp_norm.
 
-Ltac idx_norm := rewrite ?usize_to_nat_of_u64 in *; w2n_arith.
+Ltac idx_norm := autorewrite with wp_norm in *.
 
 (** ** Running
 

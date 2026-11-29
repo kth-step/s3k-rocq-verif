@@ -271,15 +271,12 @@ Proof.
   unfold cap_op_spec, Mem_pmp_set, exec_mem_pmp_set.
   wp_apply (Mem_valid_access_spec _ _ _ ib Hmem_inv Hob); abs_sync.
   2: { ks_run. ks_finish. }
-  cbn [negb]. destruct (Int64.eq reg (Int64.repr 0)) eqn:Hr0.
+  cbn [negb]. destruct (bool_decide_reflect (reg = Int64.repr 0)) as [->|Hr0].
   - (* [reg = 0]: clear the slot, as delete does *)
-    apply Int64.same_if_eq in Hr0. subst reg.
     change (pmp_slot_abs (U32.of_u64 (Int64.repr 0))) with (@None pmpreg_t). cbv iota.
     ks_run. mem_step; ks_finish.
   - (* [reg > 0]: set the PMP entry [reg - 1] of the caller *)
-    assert (Hr : 0 < w2n reg).
-    { pose proof Hr0 as E. rewrite eq_dec_bool in E. apply bool_decide_eq_false_1 in E.
-      word_lia. }
+    assert (Hr : 0 < w2n reg) by word_lia.
     assert (Hsub : w2n (Int64.sub reg (Int64.repr 1)) = w2n reg - 1) by word_lia.
     rewrite pmp_slot_abs_of_u64 by lia. cbv iota.
     match goal with H : cap_owner_get _ _ _ = Some _ |- _ =>

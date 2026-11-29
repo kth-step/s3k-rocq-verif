@@ -74,13 +74,13 @@ Qed.
 sees a configuration there ([proc_pmp_get]). *)
 Lemma pmp_abs_is_set p j :
   j < length p.(types_pmp_t_addr) -> length p.(types_pmp_t_addr) <= 8 ->
-  negb (Int64.eq (Int64.and (Int64.shru p.(types_pmp_t_cfg) (Int64.repr (8 * Z.of_nat j)))
-                            (Int64.repr 255)) (Int64.repr 0)) =
+  negb (bool_decide (Int64.and (Int64.shru p.(types_pmp_t_cfg) (Int64.repr (8 * Z.of_nat j)))
+                               (Int64.repr 255) = Int64.repr 0)) =
   bool_decide (is_Some (pmp_abs p !! j ≫= pmpconf_view)).
 Proof.
   intros Hj Hlen. rewrite pmp_abs_lookup.
   destruct (lookup_lt_is_Some_2 _ _ Hj) as [a ->]. cbn. unfold pmpconf_view. cbn.
-  change (Int64.repr 0) with Int64.zero. rewrite eq_dec_bool.
+  change (Int64.repr 0) with Int64.zero.
   pose proof (byte_at_eq_zero p.(types_pmp_t_cfg) j) as Hz.
   destruct (decide (byte_at p.(types_pmp_t_cfg) j = Byte.zero)) as [E|E].
   - rewrite bool_decide_eq_true_2 by (by apply Hz). rewrite bool_decide_eq_false_2; [done|].
