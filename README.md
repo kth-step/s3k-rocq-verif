@@ -36,7 +36,8 @@ The verification work is structured as follows:
  Verif
  ├── Lib/                # Generic: for any Barocq program, no S3K
  │   ├── Arith.v         # Arithmetic tactics on machine words (rep_lia)
- │   ├── Wp.v            # Weakest preconditions for Barocq shallow embeddings, word lemmas
+ │   ├── Word.v          # Machine words: values as naturals, comparisons, arithmetic
+ │   ├── Wp.v            # Weakest preconditions for Barocq shallow embeddings
  │   ├── WpTactics.v     # Symbolic execution of Barocq code (wp_run)
  │   ├── Gen.v           # Elpi generators for Barocq boilerplate lemmas
  │   ├── Abs.v           # Data-refinement combinators

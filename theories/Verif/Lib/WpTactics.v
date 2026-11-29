@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
 From Ltac2 Require Ltac2.
-From S3K.Verif.Lib Require Import Wp WordZify .
+From S3K.Verif.Lib Require Import Word Wp WordZify.
 
 (** * Automation for weakest preconditions
 

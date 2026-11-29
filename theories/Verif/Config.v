@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From Stdlib Require Import ZifyClasses ZifyInst.
 From S3K.ExecSem Require Import config.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp WordZify Gen.
+From S3K.Verif.Lib Require Import Word Wp WordZify Gen.
 From S3K.Verif Require Import S3KGen.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)

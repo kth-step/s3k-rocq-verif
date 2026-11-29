@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Coqlib Integers.
 From BarocqComp Require Import Intop.
 From S3K.ExecSem Require Import util.
-From S3K.Verif.Lib Require Import Wp WordZify.
+From S3K.Verif.Lib Require Import Word Wp WordZify.
 
 (** * Bit fields of machine words
 

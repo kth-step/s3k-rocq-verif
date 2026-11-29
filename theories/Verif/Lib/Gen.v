@@ -3,7 +3,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From Stdlib Require ZifyClasses.
-From S3K.Verif.Lib Require Import Wp WordZify WpTactics.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics.
 
 (** * Generators for Barocq boilerplate
 

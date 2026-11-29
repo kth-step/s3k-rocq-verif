@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
-From S3K.Verif.Lib Require Import Wp WpTactics Gen Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Gen Abs AbsTactics.
 From S3K.Verif Require Import CapAbs.
 
 (** * Tactics for capability-table refinement

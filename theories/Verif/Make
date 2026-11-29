@@ -1,5 +1,6 @@
 -Q . S3K.Verif
 
+Lib/Word.v
 Lib/Wp.v
 Lib/WordZify.v
 Lib/WpTactics.v

@@ -1,6 +1,6 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
-From S3K.Verif.Lib Require Import Wp WordZify.
+From S3K.Verif.Lib Require Import Word Wp WordZify.
 
 (** * Data-refinement combinators
 

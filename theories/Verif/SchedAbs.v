@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From S3K.ExecSem Require Import util sched.
 From S3K.Barocq Require Import S3K_ShallowR.
 From RecordUpdate Require Import RecordUpdate.
-From S3K.Verif.Lib Require Import Wp Abs.
+From S3K.Verif.Lib Require Import Word Wp Abs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.

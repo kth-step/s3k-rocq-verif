@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp WpTactics Gen Abs.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Gen Abs.
 From S3K.Verif Require Import CapAbs CapTactics KernelAbs KernelInv KernelTactics.
 
 Import BarrayNotations.

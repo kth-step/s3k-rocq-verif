@@ -1,7 +1,7 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From Stdlib Require Import ZifyClasses ZifyInst.
-From S3K.Verif.Lib Require Import Wp.
+From S3K.Verif.Lib Require Import Word.
 
 (** * Words for [lia]
 

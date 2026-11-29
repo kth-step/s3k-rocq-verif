@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Wp WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics MemAbs KernelAbs KernelInv.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
