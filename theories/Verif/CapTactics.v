@@ -69,7 +69,7 @@ Ltac cap_child_facts :=
     lazymatch goal with _ : cap_abs bj = Some _ |- _ => fail | _ => idtac end;
     let H := fresh "Hchild" in
     pose proof (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_bound) Hj) as H;
-    cr_unfold; split_hyp H; red in H; split_hyp H
+    cr_unfold; split_hyp H; cbv beta in H; split_hyp H
   end.
 
 (** ** Bounds

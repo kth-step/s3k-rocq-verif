@@ -17,11 +17,12 @@ Local Open Scope nat_scope.
 
 (** [Mem_clear_slot] clears the PMP entry of a memory capability with owner
 [owner] and slot [slot], if both are present ([ptable_pmp_try_clear]). The
-owner, if any, is a process, and the slot is a PMP entry or none. *)
+owner is none or a process (the word is at most [PROC_CNT]), and the slot is a
+PMP entry or none. *)
 Lemma Mem_clear_slot_spec kb owner slot :
   procs_wf kb.(types_kstate_procs) ->
   Z.to_nat (Int.unsigned slot) <= PMP_CNT ->
-  (forall p r, pid_abs owner = Some p -> pmp_slot_abs slot = Some r -> p < PROC_CNT) ->
+  w2n owner <= PROC_CNT ->
   wp (Mem_clear_slot kb owner slot) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
     ptable_pmp_try_clear (pid_abs owner) (pmp_slot_abs slot) (array_abs proc_abs kb.(types_kstate_procs)) =
@@ -29,32 +30,14 @@ Lemma Mem_clear_slot_spec kb owner slot :
     procs_wf procs').
 Proof.
   intros Hw Hslot Hown. unfold Mem_clear_slot, Types_invalid_pid.
-  unfold Int64.cmpu, Int.cmpu. rewrite eq_dec_bool.
-  destruct (decide (owner = Int64.repr 0)) as [->|Hno].
-  - (* no owner *)
-    rewrite bool_decide_eq_true_2 by done. cbn. apply wp_ret.
-    exists kb.(types_kstate_procs). by rewrite kstate_set_procs_eta.
-  - rewrite bool_decide_eq_false_2 by done. cbn.
-    destruct (Int.eq slot (Int.repr 0)) eqn:Hs.
-    + (* no slot *)
-      apply Int.same_if_eq in Hs. subst slot. cbn. apply wp_ret.
-      exists kb.(types_kstate_procs). rewrite kstate_set_procs_eta.
-      destruct (pid_abs owner); done.
-    + (* the PMP entry of the slot *)
-      cbn. assert (Hs' : slot <> Int.zero) by (intros ->; done).
-      destruct (pid_abs owner) as [p|] eqn:Hp; [|by apply id_abs_None in Hp].
-      destruct (pmp_slot_abs slot) as [r|] eqn:Hr.
-      2: { exfalso. unfold pmp_slot_abs in Hr. case_decide as Hn; [|done].
-           destruct Hn as [Hn|Hn]; [|lia]. apply Hs'.
-           pose proof (Int.unsigned_range slot).
-           rewrite <- (Int.repr_unsigned slot). change Int.zero with (Int.repr 0). f_equal. lia. }
-      destruct (pmp_slot_abs_index _ _ Hr) as [_ Hidx].
-      pose proof (pmpreg_t2num_bound r).
-      eapply wp_mono.
-      { apply (Proc_pmp_clear_spec kb owner p Hw Hp (Hown p r eq_refl eq_refl)).
-        rewrite Hidx. unfold PMP_CNT. lia. }
-      intros kb' (procs' & -> & Hclear & Hw'). rewrite Hidx, num2pmpreg_t_pmpreg_t2num in Hclear.
-      exists procs'. done.
+  wp_run.
+  all: eexists; split_and!; [first [reflexivity | symmetry; apply kstate_set_procs_eta] | | eassumption].
+  - (* the entry of the slot of the owner *)
+    rewrite id_abs_nonzero by word_lia. barocq_simpl "cond" erewrite. cbn [ptable_pmp_try_clear].
+    eassumption.
+  - (* no owner, or no slot *)
+    destruct (decide (owner = Int64.zero)) as [->|Ho]; [done|].
+    rewrite id_abs_nonzero by done. barocq_simpl "cond" erewrite. done.
 Qed.
 
 (** [Mem_valid_access] decides abstract authorization. When it succeeds, it
@@ -68,10 +51,11 @@ Lemma Mem_valid_access_spec ks ob o i :
 Proof. intros Hi. unfold Mem_valid_access. apply (@cap_read_spec _ _ mem_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** [Mem_clear_slot] on the owner and slot of a capability [v] of a table with
-[mem_slots_wf], e.g. the memory table of a state with [kinv]. The owner word
-passed may be another word for the same process (the caller). *)
+[mem_wf] and [mem_slots_wf], e.g. the memory table of a state with [kinv]. The
+owner word passed may be another word for the same process (the caller). *)
 Lemma Mem_clear_slot_cap_spec kb t i v owner :
   procs_wf kb.(types_kstate_procs) ->
+  mem_wf t ->
   mem_slots_wf t ->
   t !! i = Some v ->
   pid_abs owner = pid_abs v.(types_mem_t_owner) ->
@@ -81,8 +65,12 @@ Lemma Mem_clear_slot_cap_spec kb t i v owner :
       (array_abs proc_abs kb.(types_kstate_procs)) = Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hw Ht Hv Ho. destruct (Ht i v Hv) as [Hs Hp]. rewrite <- Ho.
-  apply Mem_clear_slot_spec; [done | done |]. intros p r Hp' Hr. apply (Hp p r); [congruence | done].
+  intros Hw Hwf Ht Hv Ho. rewrite <- Ho.
+  apply Mem_clear_slot_spec; [done | exact (Ht i v Hv) |].
+  (* the owner is none, or a process ([cap_wf_owner]) *)
+  destruct (decide (owner = Int64.zero)) as [->|Hnz]; [word_lia|].
+  pose proof (id_abs_nonzero _ Hnz) as E. rewrite Ho in E.
+  pose proof (cap_wf_owner _ _ Hwf _ _ _ Hv E). word_lia.
 Qed.
 
 (** ** Introspection *)
@@ -171,9 +159,11 @@ Local Ltac mem_facts Hinv :=
   pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv;
   pose proof (ctable_inv_wf _ _ _ (kinv_mem_inv _ Hinv)) as ?Hmem_wf.
 
-(** The abstract side, with the PMP entries cleared as [Mem_clear_slot] did. *)
+(** The abstract side, with the PMP entries cleared as [Mem_clear_slot] did.
+The slots of the specification are decoded first ("cond", e.g.
+[pmp_slot_abs_of_u64]), so that the results of the run rewrite them. *)
 Local Ltac mem_step :=
-  cr_unfold; field_norm; abs_step;
+  cr_unfold; field_norm; barocq_simpl "cond" erewrite; abs_step;
   repeat match goal with
   | H : ptable_pmp_try_clear _ _ _ = Some _ |- context[ptable_pmp_try_clear] => rewrite H
   end.
@@ -259,47 +249,5 @@ Theorem mem_pmp_set_spec kb oa ob ia ib reg raw :
 Proof.
   intros Hinv Hob <- Hreg. mem_facts Hinv.
   unfold cap_op_spec, Mem_pmp_set, exec_mem_pmp_set.
-  wp_apply (Mem_valid_access_spec _ _ _ ib Hmem_inv Hob); abs_sync.
-  2: { ks_run. ks_finish. }
-  cbn [negb]. destruct (bool_decide_reflect (reg = Int64.repr 0)) as [->|Hr0].
-  - (* [reg = 0]: clear the slot, as delete does *)
-    change (pmp_slot_abs (U32.of_u64 (Int64.repr 0))) with (@None pmpreg_t). cbv iota.
-    ks_run. mem_step; ks_finish.
-  - (* [reg > 0]: set the PMP entry [reg - 1] of the caller *)
-    assert (Hr : 0 < w2n reg) by word_lia.
-    assert (Hsub : w2n (Int64.sub reg (Int64.repr 1)) = w2n reg - 1) by word_lia.
-    rewrite pmp_slot_abs_of_u64 by lia. cbv iota.
-    match goal with H : cap_owner_get _ _ _ = Some _ |- _ =>
-      destruct (kinv_mem_owner_proc _ _ _ _ Hinv H) as (pr & Hpr & Hlen) end.
-    cbn [cdata mslot mbase msize mperm cowner].
-    wp_step. wp_step.
-    (* the capability has no PMP entry yet *)
-    rewrite (pmp_slot_abs_cmpu _ ltac:(eassumption)).
-    destruct (pmp_slot_abs (types_mem_t_slot x)) as [s|] eqn:Hs; cbn [is_Some bool_decide].
-    { rewrite bool_decide_eq_true_2 by (eexists; done). ks_run. ks_finish. }
-    rewrite bool_decide_eq_false_2 by (intros [? ?]; done).
-    (* the entry of the caller is free *)
-    wp_step.
-    assert (Hoa : oa < PROC_CNT).
-    { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ Hrepr) in Hpr. }
-    assert (Hs1 : w2n (Int64.sub reg (Int64.repr 1)) < PMP_CNT) by (rewrite Hsub; unfold PMP_CNT in *; lia).
-    ks_run.
-    all: rewrite ?Hsub in *; proc_known Hpr; abs_rw.
-    all: rewrite pmpreg_t2num_num2pmpreg_t, proc_abs_ppmp, pmp_abs_length, Hlen, decide_False by lia.
-    { match goal with H : is_Some _ |- _ => destruct H as [e ->] end. ks_finish. }
-    (* the configuration fits in the capability *)
-    all: cbv iota; rewrite pmp_decode_unpack; cbv iota beta.
-    all: first [rewrite decide_False by done | rewrite decide_True by done].
-    { ks_finish. }
-    (* the update *)
-    eapply wp_mono.
-    { apply (Proc_pmp_set_spec kb ob oa Hprocs Hob Hoa _ _ _ (pmpconf_unpack raw) ltac:(by rewrite Hsub)
-               (pmpconf_byte_abs raw) (pmpconf_addr_abs raw)). }
-    intros kb' (procs' & -> & Hupd & Hw'). rewrite Hsub in Hupd. abs_rw.
-    ks_run. mem_step.
-    split; [apply some_pair_eq; [kabs_eq | err_eq] |].
-    split; [|ctl_finish].
-    apply repr_wf_set_errcode.
-    apply repr_wf_set_mem_table; [repr_table repr_slot_zero | repr_table repr_mem_slot |].
-    apply repr_wf_set_procs; [exact Hw' | exact Hrepr].
+  ks_run. all: mem_step; ks_finish.
 Qed.

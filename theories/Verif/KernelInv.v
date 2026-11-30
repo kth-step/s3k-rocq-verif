@@ -309,72 +309,33 @@ Qed.
 
 (** ** The memory table *)
 
-(** The facts [Mem_clear_slot] needs about the slot of every capability of a
-table [t]: it is a PMP entry or none, and if the capability is owned and has
-an entry, its owner is a process ([mem_table_wf]). *)
+(** The fact [Mem_clear_slot] needs about the slot of every capability of a
+table [t], empty or not: it is a PMP entry or none. That its owner is a
+process is [cap_wf_owner]. *)
 Definition mem_slots_wf (t : list Types_mem_t) : Prop :=
-  forall i v, t !! i = Some v ->
-    Z.to_nat (Int.unsigned v.(types_mem_t_slot)) <= PMP_CNT /\
-    forall p r, pid_abs v.(types_mem_t_owner) = Some p -> pmp_slot_abs v.(types_mem_t_slot) = Some r ->
-      p < PROC_CNT.
+  forall i v, t !! i = Some v -> Z.to_nat (Int.unsigned v.(types_mem_t_slot)) <= PMP_CNT.
 
 Lemma kinv_mem_slots_wf kb : kinv kb -> mem_slots_wf kb.(types_kstate_mem_table).
 Proof.
-  intros [Hrepr (_ & Hpt & (_ & _ & _ & Hslot & _) & _)] i v Hv.
-  destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ Hrepr) Hv) as (_ & Hs & _).
-  split; [done|]. intros p r Hp Hr.
-  destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
-  { (* an empty slot has no owner *)
-    rewrite (Forall_lookup_1 _ _ _ _ (repr_wf_mem _ Hrepr) Hv Hz) in Hp. done. }
-  destruct (Hslot i p r) as [conf Hconf].
-  { cbn [kabs kernel.kmem_tbl]. unfold cap_owner, mem_mslot.
-    rewrite cap_get_abs, Hv. cbn. rewrite (@cap_abs_nonempty _ _ mem_repr v Hnz). cbn.
-    split; [by eexists | done]. }
-  cbn [kabs kernel.kptable] in Hconf. unfold ptable_pmp_get, ptable_get in Hconf.
-  destruct (array_abs proc_abs (types_kstate_procs kb) !! p) eqn:Hq; [|done].
-  apply lookup_lt_Some in Hq. rewrite array_abs_length, (repr_wf_nprocs _ Hrepr) in Hq. exact Hq.
+  intros [Hrepr _] i v Hv.
+  by destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ Hrepr) Hv) as (_ & Hs & _).
 Qed.
 
-(** The invariant of the memory table: A memory capability is within the address space, its slot is a PMP entry or
-none, its permissions are three bits, and if it is owned and has an entry, its
-owner is a process. *)
+(** The invariant of the memory table: a memory capability is within the
+address space, its slot is a PMP entry or none, and its permissions are three
+bits. *)
 Notation mem_slot_wf :=
   (fun b : Types_mem_t =>
     w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT /\
     Z.to_nat (Int.unsigned b.(types_mem_t_slot)) <= PMP_CNT /\
-    Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx) /\
-    (forall p r, pid_abs b.(types_mem_t_owner) = Some p -> pmp_slot_abs b.(types_mem_t_slot) = Some r ->
-       p < PROC_CNT)) (only parsing).
+    Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx)) (only parsing).
 
 Notation mem_inv := (@ctable_inv Types_mem_t mem_t mem_repr Config_mem_table_size mem_slot_wf).
 
 Lemma kinv_mem_inv kb : kinv kb -> mem_inv kb.(types_kstate_mem_table).
 Proof.
   intros Hinv. split; [exact (kinv_mem_wf _ Hinv) | exact (repr_wf_mem _ (proj1 Hinv)) |].
-  intros i b Hb _.
-  destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ (proj1 Hinv)) Hb) as (H1 & H2 & H3).
-  split_and!; [done | done | done |]. exact (proj2 (kinv_mem_slots_wf _ Hinv i b Hb)).
-Qed.
-
-(** The owner of an authorized capability is a process with all its PMP
-entries ([ctable_wf], [ptable_wf]). *)
-Lemma kinv_mem_owner_proc kb o i c :
-  kinv kb -> cap_owner_get (mem_table_abs kb.(types_kstate_mem_table)) o i = Some c ->
-  exists pr, kb.(types_kstate_procs) !! o = Some pr /\
-             length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
-Proof.
-  intros [_ (Hlen & Hpt & ((_ & Hown & _) & _) & _)] Hc.
-  cbn [kabs kernel.kptable kernel.kmem_tbl] in Hlen, Hpt, Hown.
-  assert (Ho : o < PROC_CNT).
-  { unfold cap_owner_get in Hc. destruct (cap_get _ i) as [[ci|]|] eqn:Hg; try done.
-    case_decide as Hco; [|done]. injection Hc as <-. by apply (Hown i o ci). }
-  rewrite array_abs_length in Hlen.
-  destruct (lookup_lt_is_Some_2 (types_kstate_procs kb) o) as [pr Hpr]; [lia|].
-  exists pr. split; [done|].
-  assert (Hl : array_abs proc_abs (types_kstate_procs kb) !! o = Some (proc_abs pr))
-    by (rewrite array_abs_lookup, Hpr; done).
-  destruct (Forall_lookup_1 _ _ _ _ Hpt Hl) as [_ Hl'].
-  by rewrite proc_abs_ppmp, pmp_abs_length in Hl'.
+  intros i b Hb _. exact (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ (proj1 Hinv)) Hb).
 Qed.
 
 (** ** The schedule *)

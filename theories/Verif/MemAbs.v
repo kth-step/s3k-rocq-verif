@@ -5,7 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify Abs.
-From S3K.Verif Require Import Bits CapAbs.
+From S3K.Verif Require Import Bits CapAbs ProcAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -70,28 +70,15 @@ Proof.
     rewrite decide_True by word_lia. rewrite decide_False by word_lia. done.
 Qed.
 
-(** The slot set by [Mem_pmp_set] (the argument [reg], one-based). *)
-Lemma pmp_slot_abs_of_u64 (reg : int64) :
-  0 < w2n reg <= PMP_CNT ->
-  pmp_slot_abs (U32.of_u64 reg) = Some (num2pmpreg_t (w2n reg - 1)).
-Proof.
-  intros Hreg. unfold pmp_slot_abs, U32.of_u64.
-  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; word_lia).
-  change (Z.to_nat (Int64.unsigned reg)) with (w2n reg).
-  rewrite decide_False by lia. done.
-Qed.
+(** The slot of a capability given by its value: none for zero, else the
+entry before it. *)
+Lemma pmp_slot_abs_zero (s : int) : Int.unsigned s = 0%Z -> pmp_slot_abs s = None.
+Proof. intros Hs. unfold pmp_slot_abs. rewrite Hs, decide_True by lia. done. Qed.
 
-(** The test of [Mem_pmp_set] on the slot of a capability. *)
-Lemma pmp_slot_abs_cmpu (s : int) :
-  Z.to_nat (Int.unsigned s) <= PMP_CNT ->
-  Int.cmpu Cne s (Int.repr 0) = bool_decide (is_Some (pmp_slot_abs s)).
-Proof.
-  intros Hs. unfold pmp_slot_abs. cbn. unfold Int.eq.
-  rewrite (Int.unsigned_repr 0) by word_lia. pose proof (Int.unsigned_range s).
-  destruct (Coqlib.zeq (Int.unsigned s) 0) as [E|E]; cbn.
-  - rewrite E, decide_True by lia. rewrite bool_decide_eq_false_2; [done|]. by intros [? ?].
-  - rewrite decide_False by lia. rewrite bool_decide_eq_true_2; [done|]. by eexists.
-Qed.
+Lemma pmp_slot_abs_nonzero (s : int) :
+  0 < Z.to_nat (Int.unsigned s) <= PMP_CNT ->
+  pmp_slot_abs s = Some (num2pmpreg_t (Z.to_nat (Int.unsigned s) - 1)).
+Proof. intros Hs. unfold pmp_slot_abs. rewrite decide_False by lia. done. Qed.
 
 (** The slot set by [Mem_pmp_set] is a PMP entry. *)
 Lemma slot_of_u64_bound (reg : int64) :
@@ -129,6 +116,7 @@ Qed.
 Lemma pmpconf_addr_abs raw : Mem_pmpconf_addr raw = (pmpconf_unpack raw).(wpmp_addr).
 Proof. done. Qed.
 
+
 (** ** Permissions
 
 Permissions are three bits. The lemmas below are proved by enumerating their
@@ -163,7 +151,13 @@ Proof. done. Qed.
    by [cr_unfold] and [field_norm]. *)
 Elpi Barocq.rewrite "values" perm_abs_of_u64.
 Elpi Barocq.rewrite "values" pmp_slot_abs_repr_0.
-Elpi Barocq.rewrite "cond" pmp_slot_abs_of_u64.
+(* The slots of the specification, decided by the words of the code
+   ([pmp_slot_abs_zero], [pmp_slot_abs_nonzero]); the argument of the PMP
+   syscalls is a 64-bit word that fits in 32 bits ([u32_of_u64_nat]). *)
+Elpi Barocq.rewrite "cond" pmp_slot_abs_zero.
+Elpi Barocq.rewrite "cond" pmp_slot_abs_nonzero.
+Elpi Barocq.rewrite "cond" u32_of_u64_nat.
+Elpi Barocq.rewrite "cond" pmpreg_t2num_num2pmpreg_t.
 
 Lemma perm_cases (z : Z) : (0 <= z < 8)%Z ->
   z = 0%Z \/ z = 1%Z \/ z = 2%Z \/ z = 3%Z \/ z = 4%Z \/ z = 5%Z \/ z = 6%Z \/ z = 7%Z.
@@ -284,9 +278,13 @@ Qed.
 Lemma pmp_decode_unpack raw :
   pmp_decode (pmpconf_unpack raw) =
   (rwx_decode (pmpconf_unpack raw).(wpmp_conf),
-   w2n (Mem_napot_decode_base (Mem_pmpconf_addr raw)),
-   w2n (Mem_napot_decode_size (Mem_pmpconf_addr raw))).
+   w2n (Mem_napot_decode_base (pmpconf_unpack raw).(wpmp_addr)),
+   w2n (Mem_napot_decode_size (pmpconf_unpack raw).(wpmp_addr))).
 Proof. done. Qed.
+
+(* The decoding of the specification, as the check below states it once its
+   words are unpacked ([pmpconf_addr_abs]). *)
+Elpi Barocq.rewrite "abs" pmp_decode_unpack.
 
 (** The check of [Mem_pmp_set], as the condition of [exec_mem_pmp_set] on the
 decoded configuration. *)
@@ -327,6 +325,32 @@ Proof.
 Qed.
 
 Elpi Barocq.pure Mem_valid_pmpconf_abs.
+
+(** The configuration byte of the syscall ABI: it fits in a byte. *)
+Lemma pmpconf_byte_bound raw : (Int64.unsigned (Mem_pmpconf_byte raw) < 256)%Z.
+Proof.
+  unfold Mem_pmpconf_byte. set (p := Int64.and _ (Int64.repr 7)).
+  assert (Hp : (Int64.unsigned p < 8)%Z).
+  { apply and_7_bound. subst p. rewrite Int64.and_assoc. reflexivity. }
+  pose proof (Int64.unsigned_range p). rewrite <- (Int64.repr_unsigned p).
+  destruct (perm_cases (Int64.unsigned p)) as [E|[E|[E|[E|[E|[E|[E|E]]]]]]]; [lia|..];
+    rewrite E; by vm_compute.
+Qed.
+
+(** The configuration words of [Mem_pmp_set], as the specification unpacks
+them: the arguments of [Proc_pmp_set] are those of [pmpconf_of] for
+[pmpconf_unpack raw] ([pmpconf_of_eta]). *)
+Lemma pmpconf_byte_pure raw :
+  Mem_pmpconf_byte raw = byte_to_int64 (pmpconf_unpack raw).(wpmp_conf).
+Proof.
+  rewrite <- pmpconf_byte_abs. unfold byte_to_int64, int64_to_byte.
+  pose proof (pmpconf_byte_bound raw). pose proof (Int64.unsigned_range (Mem_pmpconf_byte raw)).
+  rewrite Byte.unsigned_repr by (change Byte.max_unsigned with 255%Z; lia).
+  symmetry. apply Int64.repr_unsigned.
+Qed.
+
+Elpi Barocq.pure pmpconf_byte_pure.
+Elpi Barocq.pure pmpconf_addr_abs.
 
 (** A slot argument above the number of PMP entries is refused. *)
 Lemma word2pmpreg_opt_large (reg : int64) :

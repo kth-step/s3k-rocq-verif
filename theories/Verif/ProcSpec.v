@@ -212,29 +212,34 @@ Lemma Proc_pmp_is_set_spec slot :
   w2n slot < PMP_CNT ->
   wp (Proc_pmp_is_set kb pid slot) (fun b => exists proc,
     ptable_get p (array_abs proc_abs kb.(types_kstate_procs)) = Some proc /\
-    if b then is_Some (proc_pmp_get proc (num2pmpreg_t (w2n slot)))
+    length proc.(ppmp) = PMP_CNT /\
+    if b then exists e, proc_pmp_get proc (num2pmpreg_t (w2n slot)) = Some e
     else proc_pmp_get proc (num2pmpreg_t (w2n slot)) = None).
 Proof.
   intros Hs. unfold Proc_pmp_is_set, Proc_pmp_cfg_shift. pid_index Hpid.
   rewrite shl_3 by (unfold PMP_CNT in *; lia). wp_run. idx_norm.
   rewrite pmp_abs_is_set by (unfold PMP_CNT in *; lia).
-  eexists. split; [eassumption|].
+  eexists. split_and!; [eassumption | by rewrite proc_abs_ppmp, pmp_abs_length |].
   unfold proc_pmp_get. rewrite proc_abs_ppmp, pmpreg_t2num_num2pmpreg_t by done.
   destruct (pmp_abs _ !! w2n slot ≫= pmpconf_view) eqn:E; cbn; [by eexists | done].
 Qed.
 
-(** Setting an entry to [c], given by the configuration byte [conf] and the
-address [addr]. *)
-Lemma Proc_pmp_set_spec slot conf addr c :
+(** Setting an entry to the configuration given by the configuration byte
+[conf] and the address [addr] ([pmpconf_of]). Stated on the arguments only, so
+that [wp_run] applies it to a call. *)
+Lemma Proc_pmp_set_spec slot conf addr :
   w2n slot < PMP_CNT ->
-  int64_to_byte conf = c.(wpmp_conf) -> addr = c.(wpmp_addr) ->
   wp (Proc_pmp_set kb pid slot conf addr) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
-    ptable_pmp_upd p (num2pmpreg_t (w2n slot)) (Some c) (array_abs proc_abs kb.(types_kstate_procs)) =
+    ptable_pmp_upd p (num2pmpreg_t (w2n slot)) (Some (pmpconf_of conf addr))
+      (array_abs proc_abs kb.(types_kstate_procs)) =
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hs Hb Ha. destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _ & Hlen).
+  intros Hs. set (c := pmpconf_of conf addr).
+  assert (Hb : int64_to_byte conf = c.(wpmp_conf)) by done.
+  assert (Ha : addr = c.(wpmp_addr)) by done. clearbody c.
+  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _ & Hlen).
   unfold Proc_pmp_set, Proc_pmp_cfg_shift. pid_index Hpid.
   rewrite shl_3 by (unfold PMP_CNT in *; lia). wp_run. idx_norm. simplify_eq.
   pose proof (pmpreg_t2num_num2pmpreg_t (w2n slot) Hs) as Hn.
