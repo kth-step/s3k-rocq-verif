@@ -20,20 +20,9 @@ depend on the implementation. *)
 (** ** Representation
 
 As [wkernel_repr_wf] of HOL4, with in addition what follows from representing
-an empty capability slot by its free extent ([cap_repr_wf]), and the
-identifiers stored in the processes, which the glue code reads. *)
-
-(** A PMP entry is empty, or in NAPOT mode with permissions only
-([wpmpconf_wf]). *)
-Definition pmpconf_repr_wf (conf : pmpconf_t) : Prop :=
-  conf = pmpconf_zero \/
-  conf.(wpmp_conf) = Byte.repr 24 |₈ (conf.(wpmp_conf) &₈ Byte.repr 7).
-
-(** Process [i] (zero-based): its PMP entries ([wproc_wf]), and its identifier
-(one-based), which the glue code passes to the kernel as [active_pid]. *)
-Definition proc_repr_wf (i : nat) (p : Types_proc_t) : Prop :=
-  Forall pmpconf_repr_wf (pmp_abs p.(types_proc_t_pmp)) /\
-  pid_abs p.(types_proc_t_pid) = Some i.
+an empty capability slot by its free extent ([cap_repr_wf]). Unlike HOL4, it
+says nothing about the configuration of PMP entries ([wproc_wf],
+[wpmpconf_wf]): no refinement proof needs it. *)
 
 (** A non-empty monitor capability controls a process ([wmon_cap_wf]); the
 abstraction cannot tell the identifiers [0] and [1] apart. *)
@@ -49,7 +38,6 @@ Definition mem_cap_repr_wf (b : Types_mem_t) : Prop :=
   Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx).
 
 Record repr_wf (kb : Types_kstate) : Prop := {
-  repr_wf_procs : forall i p, kb.(types_kstate_procs) !! i = Some p -> proc_repr_wf i p;
   repr_wf_tsl : cap_repr_wf kb.(types_kstate_tsl_table);
   repr_wf_mon : cap_repr_wf kb.(types_kstate_mon_table);
   repr_wf_mem : cap_repr_wf kb.(types_kstate_mem_table);
@@ -100,23 +88,17 @@ Lemma repr_wf_set_mem_table kb t :
   repr_wf kb -> repr_wf (kb <| types_kstate_mem_table := t |>).
 Proof. intros Ht Hc []. by split. Qed.
 
-(** Updating a process preserves it if its PMP entries remain valid and as
-many, its identifier unchanged, and it keeps its registers. *)
+(** Updating a process preserves it if it keeps as many PMP entries and
+registers. *)
 Lemma repr_wf_set_proc kb p pr pr' :
   kb.(types_kstate_procs) !! p = Some pr ->
-  Forall pmpconf_repr_wf (pmp_abs pr'.(types_proc_t_pmp)) ->
   length pr'.(types_proc_t_pmp).(types_pmp_t_addr) = length pr.(types_proc_t_pmp).(types_pmp_t_addr) ->
-  pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
   length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
   repr_wf kb ->
   repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
 Proof.
-  intros Hpr Hpmp Hplen Hpid Hlen [Hprocs Ht Hm He Hmc Hme Hn Hr Hrp].
+  intros Hpr Hplen Hlen [Ht Hm He Hmc Hme Hn Hr Hrp].
   split; barocq_simpl "records" goal; try done.
-  - intros i q. rewrite list_lookup_insert. case_decide as Hi.
-    + destruct Hi as [Hi _]. subst i. intros [= <-]. split; [done|].
-      rewrite Hpid. by apply (Hprocs p pr).
-    + apply Hprocs.
   - by rewrite length_insert.
   - intros i q. rewrite list_lookup_insert. case_decide as Hi.
     + destruct Hi as [Hi _]. subst i. intros [= <-]. rewrite Hlen. by apply (Hr p pr).
@@ -130,13 +112,11 @@ Qed.
 Lemma repr_wf_set_proc_same_pmp kb p pr pr' :
   kb.(types_kstate_procs) !! p = Some pr ->
   pr'.(types_proc_t_pmp) = pr.(types_proc_t_pmp) ->
-  pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
   length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
   repr_wf kb ->
   repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
 Proof.
-  intros Hpr Hpmp Hpid Hlen Hwf. apply (repr_wf_set_proc _ _ pr); [done | | by rewrite Hpmp | done | done | done].
-  rewrite Hpmp. by destruct (repr_wf_procs _ Hwf p pr Hpr).
+  intros Hpr Hpmp Hlen. apply (repr_wf_set_proc _ _ pr); [done | by rewrite Hpmp | done].
 Qed.
 
 (** ** The process table
@@ -146,56 +126,52 @@ The part of [repr_wf] about the process table alone: what the helpers of the
 Definition procs_wf (procs : list Types_proc_t) : Prop :=
   length procs = PROC_CNT /\
   forall i p, procs !! i = Some p ->
-    proc_repr_wf i p /\ length p.(types_proc_t_regs) = REG_CNT /\
+    length p.(types_proc_t_regs) = REG_CNT /\
     length p.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
 
 (** What a run learns about a process when it is looked up ([Barocq.lookup]
-below): its invariant and the lengths of its registers and PMP entries, and
-the length of the table. *)
+below): the lengths of its registers and PMP entries, and the length of the
+table. *)
 Lemma proc_lookup_wf procs p pr :
   procs !! p = Some pr -> procs_wf procs ->
-  proc_repr_wf p pr /\ length pr.(types_proc_t_regs) = REG_CNT /\
+  length pr.(types_proc_t_regs) = REG_CNT /\
   length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT /\ length procs = PROC_CNT.
-Proof. intros Hpr [Hn Hw]. destruct (Hw _ _ Hpr) as (? & ? & ?). done. Qed.
+Proof. intros Hpr [Hn Hw]. destruct (Hw _ _ Hpr) as (? & ?). done. Qed.
 
 Lemma repr_wf_procs_wf kb : repr_wf kb -> procs_wf kb.(types_kstate_procs).
 Proof.
   intros Hr. split; [apply Hr|]. intros i p Hp.
-  split_and!; [exact (repr_wf_procs _ Hr _ _ Hp) | exact (repr_wf_regs _ Hr _ _ Hp) | exact (repr_wf_pmp _ Hr _ _ Hp)].
+  split; [exact (repr_wf_regs _ Hr _ _ Hp) | exact (repr_wf_pmp _ Hr _ _ Hp)].
 Qed.
 
 Lemma repr_wf_set_procs kb procs :
   procs_wf procs -> repr_wf kb -> repr_wf (kb <| types_kstate_procs := procs |>).
 Proof.
-  intros [Hn Hp] [_ Ht Hm He Hmc Hme _ _ _]. split; barocq_simpl "records" goal; try done.
+  intros [Hn Hp] [Ht Hm He Hmc Hme _ _ _]. split; barocq_simpl "records" goal; try done.
   all: intros i q Hq; apply (Hp i q Hq).
 Qed.
 
 (** An update of a process that keeps it well-represented. *)
 Lemma procs_wf_insert procs p pr pr' :
   procs !! p = Some pr ->
-  Forall pmpconf_repr_wf (pmp_abs pr'.(types_proc_t_pmp)) ->
   length pr'.(types_proc_t_pmp).(types_pmp_t_addr) = length pr.(types_proc_t_pmp).(types_pmp_t_addr) ->
-  pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
   length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
   procs_wf procs -> procs_wf (<[p := pr']> procs).
 Proof.
-  intros Hpr Hpmp Hplen Hpid Hlen [Hn Hw]. split; [by rewrite length_insert|].
+  intros Hpr Hplen Hlen [Hn Hw]. split; [by rewrite length_insert|].
   intros i q. rewrite list_lookup_insert. case_decide as Hi.
   - destruct Hi as [Hi _]. subst i. intros [= <-].
-    destruct (Hw p pr Hpr) as ([_ Hid] & Hr & Hm). split_and!; [split; [done | by rewrite Hpid] | lia | lia].
+    destruct (Hw p pr Hpr) as (Hr & Hm). split; lia.
   - apply Hw.
 Qed.
 
 Lemma procs_wf_insert_same_pmp procs p pr pr' :
   procs !! p = Some pr ->
   pr'.(types_proc_t_pmp) = pr.(types_proc_t_pmp) ->
-  pr'.(types_proc_t_pid) = pr.(types_proc_t_pid) ->
   length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
   procs_wf procs -> procs_wf (<[p := pr']> procs).
 Proof.
-  intros Hpr Hpmp Hpid Hlen Hw. apply (procs_wf_insert _ _ pr); try done; rewrite ?Hpmp; try done.
-  destruct Hw as [_ Hw]. by destruct (Hw p pr Hpr) as ([? _] & _).
+  intros Hpr Hpmp Hlen. apply (procs_wf_insert _ _ pr); [done | by rewrite Hpmp | done].
 Qed.
 
 (** What the invariant says about a non-empty monitor capability. *)
@@ -241,7 +217,7 @@ Lemma procs_wf_proc procs p :
 Proof.
   intros [Hn Hw] Hp.
   destruct (lookup_lt_is_Some_2 procs p) as [pr Hpr]; [lia|].
-  exists pr. destruct (Hw p pr Hpr) as (_ & Hr & Hm). done.
+  exists pr. destruct (Hw p pr Hpr) as (Hr & Hm). done.
 Qed.
 
 Lemma kinv_proc kb p :
@@ -253,31 +229,15 @@ Proof. intros Hinv. apply procs_wf_proc, repr_wf_procs_wf, Hinv. Qed.
 
 (** ** PMP entries under updates *)
 
-(** The configuration of the syscall ABI is a valid PMP entry. *)
-Lemma pmpconf_unpack_repr_wf raw : pmpconf_repr_wf (pmpconf_unpack raw).
-Proof.
-  right. cbn. apply Byte.same_bits_eq; intros k Hk. change Byte.zwordsize with 8%Z in Hk.
-  rewrite !Byte.bits_or, !Byte.bits_and by (change Byte.zwordsize with 8%Z; lia).
-  rewrite Byte.bits_or, Byte.bits_and by (change Byte.zwordsize with 8%Z; lia).
-  destruct (Byte.testbit (Byte.repr 24) k), (Byte.testbit (Byte.repr 7) k),
-           (Byte.testbit (int64_to_byte _) k); done.
-Qed.
-
-Lemma pmpconf_zero_repr_wf : pmpconf_repr_wf pmpconf_zero.
-Proof. by left. Qed.
-
-(** Setting a PMP entry of a process to a valid one preserves the invariant. *)
+(** Setting a PMP entry of a process preserves the invariant. *)
 Lemma procs_wf_set_pmp procs p pr n c pmp' :
   procs !! p = Some pr ->
   pmp_abs pmp' = <[n := c]> (pmp_abs pr.(types_proc_t_pmp)) ->
-  pmpconf_repr_wf c ->
   procs_wf procs ->
   procs_wf (<[p := pr <| types_proc_t_pmp := pmp' |>]> procs).
 Proof.
-  intros Hpr Hpmp Hc Hwf. apply (procs_wf_insert _ _ pr); [done | | | done | done | done].
-  - barocq_simpl "records" goal. rewrite Hpmp.
-    apply Forall_insert; [|done]. destruct Hwf as [_ Hwf]. by destruct (Hwf p pr Hpr) as ([? _] & _).
-  - barocq_simpl "records" goal. rewrite <- !pmp_abs_length, Hpmp. apply length_insert.
+  intros Hpr Hpmp Hwf. apply (procs_wf_insert _ _ pr); [done | | done | done].
+  barocq_simpl "records" goal. rewrite <- !pmp_abs_length, Hpmp. apply length_insert.
 Qed.
 
 (** ** The monitor table
@@ -478,7 +438,7 @@ Proof.
 Qed.
 
 (** The facts of the elements of the process table and of the schedule, with
-their lookups ([Barocq.lookup]): the invariant of a process and the lengths of
-its registers and PMP entries, the length of a row. *)
+their lookups ([Barocq.lookup]): the lengths of the registers and PMP entries
+of a process, the length of a row. *)
 Elpi Barocq.lookup "proc_lookup_wf".
 Elpi Barocq.lookup "sched_lookup_shape".

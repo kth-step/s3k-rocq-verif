@@ -294,7 +294,7 @@ Proof.
     (* the update *)
     eapply wp_mono.
     { apply (Proc_pmp_set_spec kb ob oa Hprocs Hob Hoa _ _ _ (pmpconf_unpack raw) ltac:(by rewrite Hsub)
-               (pmpconf_byte_abs raw) (pmpconf_addr_abs raw) (pmpconf_unpack_repr_wf raw)). }
+               (pmpconf_byte_abs raw) (pmpconf_addr_abs raw)). }
     intros kb' (procs' & -> & Hupd & Hw'). rewrite Hsub in Hupd. abs_rw.
     ks_run. mem_step.
     split; [apply some_pair_eq; [kabs_eq | err_eq] |].

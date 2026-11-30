@@ -100,7 +100,7 @@ Proof.
   unfold Proc_set_reg. pid_index Hpid.
   assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
   rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm. simplify_eq.
-  eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | done | apply length_insert | done]].
+  eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | apply length_insert | done]].
   unfold ptable_reg_upd. erewrite ptable_get_abs by eassumption. cbn.
   rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
   by rewrite proc_abs_set_types_proc_t_regs.
@@ -128,7 +128,7 @@ Lemma Proc_set_reg_idx_spec reg v :
     procs_wf procs').
 Proof.
   intros Hreg. unfold Proc_set_reg_idx. pid_index Hpid. wp_run. idx_norm. simplify_eq.
-  eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | done | apply length_insert | done]].
+  eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | apply length_insert | done]].
   unfold ptable_reg_upd. erewrite ptable_get_abs by eassumption. cbn.
   rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
   by rewrite proc_abs_set_types_proc_t_regs.
@@ -227,14 +227,14 @@ Qed.
 address [addr]. *)
 Lemma Proc_pmp_set_spec slot conf addr c :
   w2n slot < PMP_CNT ->
-  int64_to_byte conf = c.(wpmp_conf) -> addr = c.(wpmp_addr) -> pmpconf_repr_wf c ->
+  int64_to_byte conf = c.(wpmp_conf) -> addr = c.(wpmp_addr) ->
   wp (Proc_pmp_set kb pid slot conf addr) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
     ptable_pmp_upd p (num2pmpreg_t (w2n slot)) (Some c) (array_abs proc_abs kb.(types_kstate_procs)) =
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hs Hb Ha Hc. destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _ & Hlen).
+  intros Hs Hb Ha. destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _ & Hlen).
   unfold Proc_pmp_set, Proc_pmp_cfg_shift. pid_index Hpid.
   rewrite shl_3 by (unfold PMP_CNT in *; lia). wp_run. idx_norm. simplify_eq.
   pose proof (pmpreg_t2num_num2pmpreg_t (w2n slot) Hs) as Hn.
@@ -246,7 +246,7 @@ Proof.
            (Int64.shl (Int64.and conf (Int64.repr 255)) (Int64.repr (8 * Z.of_nat (w2n slot)))) |>) =
     <[w2n slot := c]> (pmp_abs pr.(types_proc_t_pmp))).
   { intros a ->. rewrite pmp_abs_set by (unfold PMP_CNT in *; lia). rewrite Hb. by destruct c. }
-  eexists. split; [reflexivity|]. split; [| eapply procs_wf_set_pmp; [done | apply Hpmp; reflexivity | done | done]].
+  eexists. split; [reflexivity|]. split; [| eapply procs_wf_set_pmp; [done | apply Hpmp; reflexivity | done]].
   unfold ptable_pmp_upd. rewrite (ptable_get_abs _ _ _ Hpr). cbn.
   rewrite pmp_abs_length, Hn, decide_True by (unfold PMP_CNT in *; lia).
   unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
@@ -272,7 +272,7 @@ Proof.
                               (Int64.not (byte_mask (w2n slot))) |>) =
     <[w2n slot := pmpconf_zero]> (pmp_abs pr.(types_proc_t_pmp))).
   { apply pmp_abs_clear; unfold PMP_CNT in *; lia. }
-  eexists. split_and!; [reflexivity | | eapply procs_wf_set_pmp; [done | exact Hpmp | apply pmpconf_zero_repr_wf | done]].
+  eexists. split_and!; [reflexivity | | eapply procs_wf_set_pmp; [done | exact Hpmp | done]].
   unfold ptable_pmp_upd. rewrite (ptable_get_abs _ _ _ Hpr). cbn.
   rewrite pmp_abs_length, Hn, decide_True by (unfold PMP_CNT in *; lia).
   unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
