@@ -437,12 +437,26 @@ Elpi Accumulate lp:{{
     coq.ltac.open (g\ gl\ coq.ltac.call Tac [trm (global (const C))] g gl ok) G [G1], !,
     rewrite-all Tac Cs G1 GL.
 
-  % The same in one hypothesis [H].
-  pred rewrite-all-in i:string, i:list constant, i:term, i:sealed-goal, o:list sealed-goal.
+  % The same in the hypothesis named [N]. It is looked up by its name in each
+  % goal: a rewrite replaces the hypothesis, so that the term that stood for
+  % it in one goal is not in the context of the next.
+  pred hyp-named i:list prop, i:id, o:term.
+  hyp-named [decl X Na _ | _] N X :- coq.name->id Na N, !.
+  hyp-named [def X Na _ _ | _] N X :- coq.name->id Na N, !.
+  hyp-named [_ | Ds] N X :- hyp-named Ds N X.
+
+  pred rewrite-all-in i:string, i:list constant, i:id, i:sealed-goal, o:list sealed-goal.
   rewrite-all-in _ [] _ G [G].
-  rewrite-all-in Tac [C|Cs] H G GL :-
-    coq.ltac.open (g\ gl\ coq.ltac.call Tac [trm (global (const C)), trm H] g gl ok) G [G1], !,
-    rewrite-all-in Tac Cs H G1 GL.
+  rewrite-all-in Tac [C|Cs] N G GL :-
+    coq.ltac.open (g\ gl\ sigma Ctx X\ g = goal Ctx _ _ _ _, hyp-named Ctx N X,
+      coq.ltac.call Tac [trm (global (const C)), trm X] g gl ok) G [G1], !,
+    rewrite-all-in Tac Cs N G1 GL.
+
+  % The name of the hypothesis [H] of the context [Ctx].
+  pred hyp-name i:list prop, i:term, o:id.
+  hyp-name [decl X Na _ | _] H N :- X == H, !, coq.name->id Na N.
+  hyp-name [def X Na _ _ | _] H N :- X == H, !, coq.name->id Na N.
+  hyp-name [_ | Ds] H N :- hyp-name Ds H N.
 
   pred undup i:list constant, o:list constant.
   undup [] [].
@@ -565,10 +579,12 @@ Elpi Accumulate lp:{{
 
   solve (goal _ _ Ty _ [str Tag, str "goal"] as G) GL :- !,
     relevant Tag [Ty] Cs, rewrite-all "barocq_rw_goal" Cs (seal G) GL.
-  solve (goal _ _ _ _ [str Tag, str "hyp", trm H] as G) GL :- !,
-    coq.typecheck H HTy ok, relevant Tag [HTy] Cs, rewrite-all-in "barocq_rw_in" Cs H (seal G) GL.
-  solve (goal _ _ _ _ [str Tag, str "erewrite", str "hyp", trm H] as G) GL :- !,
-    coq.typecheck H HTy ok, relevant Tag [HTy] Cs, rewrite-all-in "barocq_erw_in" Cs H (seal G) GL.
+  solve (goal Ctx _ _ _ [str Tag, str "hyp", trm H] as G) GL :- !,
+    coq.typecheck H HTy ok, relevant Tag [HTy] Cs, hyp-name Ctx H N,
+    rewrite-all-in "barocq_rw_in" Cs N (seal G) GL.
+  solve (goal Ctx _ _ _ [str Tag, str "erewrite", str "hyp", trm H] as G) GL :- !,
+    coq.typecheck H HTy ok, relevant Tag [HTy] Cs, hyp-name Ctx H N,
+    rewrite-all-in "barocq_erw_in" Cs N (seal G) GL.
   solve (goal _ _ Ty _ [str Tag, str "erewrite"] as G) GL :- !,
     relevant Tag [Ty] Cs, rewrite-all "barocq_erw_goal" Cs (seal G) GL.
   solve (goal Ctx _ Ty _ [str Tag] as G) GL :- !,
