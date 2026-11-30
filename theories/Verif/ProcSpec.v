@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config proc kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Abs.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs.
 From S3K.Verif Require Import Bits ProcAbs KernelAbs KernelInv KernelTactics.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -65,6 +65,24 @@ End State.
 (** Used by [wp_run] on calls of [Proc_get_state] and [Proc_set_state]. *)
 Elpi Barocq.spec "Proc_get_state_spec".
 Elpi Barocq.spec "Proc_set_state_spec".
+
+(** Setting the PMP entry [j] of process [p] to [conf] (none for cleared), as
+the specification does ([ptable_pmp_upd]), is replacing its PMP entries with
+[pmp'] in the process table, when they are seen as the old ones with entry [j]
+set. *)
+Lemma ptable_pmp_upd_set procs p pr j conf pmp' :
+  procs !! p = Some pr ->
+  j < PMP_CNT -> length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT ->
+  pmp_abs pmp' = <[j := default pmpconf_zero conf]> (pmp_abs pr.(types_proc_t_pmp)) ->
+  ptable_pmp_upd p (num2pmpreg_t j) conf (array_abs proc_abs procs) =
+    Some (array_abs proc_abs (<[p := pr <| types_proc_t_pmp := pmp' |>]> procs)).
+Proof.
+  intros Hpr Hj Hlen Hpmp. unfold ptable_pmp_upd. rewrite (ptable_get_abs _ _ _ Hpr). cbn.
+  rewrite pmp_abs_length, pmpreg_t2num_num2pmpreg_t, decide_True by lia.
+  unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
+  rewrite proc_abs_set_types_proc_t_pmp. unfold proc_pmp_set.
+  rewrite pmpreg_t2num_num2pmpreg_t by done. cbn. rewrite Hpmp. by destruct conf.
+Qed.
 
 (** ** Specifications of the helpers *)
 
@@ -217,8 +235,8 @@ Lemma Proc_pmp_is_set_spec slot :
     else proc_pmp_get proc (num2pmpreg_t (w2n slot)) = None).
 Proof.
   intros Hs. unfold Proc_pmp_is_set, Proc_pmp_cfg_shift. pid_index Hpid.
-  rewrite shl_3 by (unfold PMP_CNT in *; lia). wp_run. idx_norm.
-  rewrite pmp_abs_is_set by (unfold PMP_CNT in *; lia).
+  rewrite shl_3 by word_lia. wp_run. idx_norm.
+  rewrite pmp_abs_is_set by word_lia.
   eexists. split_and!; [eassumption | by rewrite proc_abs_ppmp, pmp_abs_length |].
   unfold proc_pmp_get. rewrite proc_abs_ppmp, pmpreg_t2num_num2pmpreg_t by done.
   destruct (pmp_abs _ !! w2n slot ≫= pmpconf_view) eqn:E; cbn; [by eexists | done].
@@ -236,26 +254,11 @@ Lemma Proc_pmp_set_spec slot conf addr :
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hs. set (c := pmpconf_of conf addr).
-  assert (Hb : int64_to_byte conf = c.(wpmp_conf)) by done.
-  assert (Ha : addr = c.(wpmp_addr)) by done. clearbody c.
-  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _ & Hlen).
-  unfold Proc_pmp_set, Proc_pmp_cfg_shift. pid_index Hpid.
-  rewrite shl_3 by (unfold PMP_CNT in *; lia). wp_run. idx_norm. simplify_eq.
-  pose proof (pmpreg_t2num_num2pmpreg_t (w2n slot) Hs) as Hn.
-  change (Int64.shl (Int64.repr 255) (Int64.repr (8 * Z.of_nat (w2n slot)))) with (byte_mask (w2n slot)).
-  assert (Hpmp : forall a, a = wpmp_addr c -> pmp_abs (pr.(types_proc_t_pmp)
-      <| types_pmp_t_addr := <[w2n slot := a]> pr.(types_proc_t_pmp).(types_pmp_t_addr) |>
-      <| types_pmp_t_cfg := Int64.or (Int64.and pr.(types_proc_t_pmp).(types_pmp_t_cfg)
-                                       (Int64.not (byte_mask (w2n slot))))
-           (Int64.shl (Int64.and conf (Int64.repr 255)) (Int64.repr (8 * Z.of_nat (w2n slot)))) |>) =
-    <[w2n slot := c]> (pmp_abs pr.(types_proc_t_pmp))).
-  { intros a ->. rewrite pmp_abs_set by (unfold PMP_CNT in *; lia). rewrite Hb. by destruct c. }
-  eexists. split; [reflexivity|]. split; [| eapply procs_wf_set_pmp; [done | apply Hpmp; reflexivity | done]].
-  unfold ptable_pmp_upd. rewrite (ptable_get_abs _ _ _ Hpr). cbn.
-  rewrite pmp_abs_length, Hn, decide_True by (unfold PMP_CNT in *; lia).
-  unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
-  rewrite proc_abs_set_types_proc_t_pmp. unfold proc_pmp_set. rewrite Hn. cbn. by rewrite Hpmp.
+  intros Hs. unfold Proc_pmp_set, Proc_pmp_cfg_shift. pid_index Hpid.
+  rewrite shl_3 by word_lia. wp_run. idx_norm. simplify_eq.
+  (* the entries of the process, as the specification sets them ([pmp_abs_set]) *)
+  eexists; split_and!; [reflexivity | apply ptable_pmp_upd_set | eapply procs_wf_set_pmp];
+    try done; apply pmp_abs_set; word_lia.
 Qed.
 
 Lemma Proc_pmp_clear_spec slot :
@@ -266,22 +269,11 @@ Lemma Proc_pmp_clear_spec slot :
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hs. destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _ & Hlen).
-  unfold Proc_pmp_clear, Proc_pmp_cfg_shift. pid_index Hpid.
-  rewrite shl_3 by (unfold PMP_CNT in *; lia). wp_run. idx_norm. simplify_eq.
-  pose proof (pmpreg_t2num_num2pmpreg_t (w2n slot) Hs) as Hn.
-  change (Int64.shl (Int64.repr 255) (Int64.repr (8 * Z.of_nat (w2n slot)))) with (byte_mask (w2n slot)).
-  assert (Hpmp : pmp_abs (pr.(types_proc_t_pmp)
-      <| types_pmp_t_addr := <[w2n slot := Int64.repr 0]> pr.(types_proc_t_pmp).(types_pmp_t_addr) |>
-      <| types_pmp_t_cfg := Int64.and pr.(types_proc_t_pmp).(types_pmp_t_cfg)
-                              (Int64.not (byte_mask (w2n slot))) |>) =
-    <[w2n slot := pmpconf_zero]> (pmp_abs pr.(types_proc_t_pmp))).
-  { apply pmp_abs_clear; unfold PMP_CNT in *; lia. }
-  eexists. split_and!; [reflexivity | | eapply procs_wf_set_pmp; [done | exact Hpmp | done]].
-  unfold ptable_pmp_upd. rewrite (ptable_get_abs _ _ _ Hpr). cbn.
-  rewrite pmp_abs_length, Hn, decide_True by (unfold PMP_CNT in *; lia).
-  unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
-  rewrite proc_abs_set_types_proc_t_pmp. unfold proc_pmp_set. rewrite Hn. cbn. by rewrite Hpmp.
+  intros Hs. unfold Proc_pmp_clear, Proc_pmp_cfg_shift. pid_index Hpid.
+  rewrite shl_3 by word_lia. wp_run. idx_norm. simplify_eq.
+  (* the entries of the process, as the specification clears them ([pmp_abs_clear]) *)
+  eexists; split_and!; [reflexivity | apply ptable_pmp_upd_set | eapply procs_wf_set_pmp];
+    try done; apply pmp_abs_clear; word_lia.
 Qed.
 
 (** *** Virtual registers (extension)

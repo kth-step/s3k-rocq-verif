@@ -39,8 +39,8 @@ Lemma Mon_get_pid_spec ks ob o i :
 Proof.
   intros Hwf Hob.
   unfold Mon_get_pid, Mon_valid_access.
-  wp_apply (@cap_valid_access_spec _ _ mon_repr _ _ _ _ i Hwf Hob).
-  all: wp_run; abs_sync; eauto.
+  wp_apply (@cap_read_spec _ _ mon_repr _ _ _ _ i Hwf Hob).
+  all: wp_run; abs_sync; eauto using cap_abs_nonempty.
 Qed.
 
 (** ** Introspection *)
@@ -60,7 +60,7 @@ Lemma Mon_introspect_check_spec ks ob o i j :
 Proof.
   intros Hwf Hob. unfold Mon_introspect_check.
   apply (@cap_introspect_check_spec _ _ mon_repr Config_mon_table_size); [done|].
-  unfold Mon_valid_access. by apply (@cap_valid_access_spec _ _ mon_repr).
+  unfold Mon_valid_access. by apply (@cap_read_spec _ _ mon_repr).
 Qed.
 
 (** The packed entry [j], as [exec_mon_introspect] packs its abstraction (zero

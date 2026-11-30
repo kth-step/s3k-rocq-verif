@@ -113,18 +113,6 @@ Proof.
   by intros [= <-].
 Qed.
 
-(** A slot owned by a valid identifier is not empty, by the invariant. *)
-Lemma cap_abs_owned sz t i b o :
-  cap_wf sz t -> t !! i = Some b -> id_abs (cr_owner b) = Some o ->
-  exists c, cap_abs b = Some c /\ c.(cowner) = Some o.
-Proof.
-  intros Hwf Hb Ho. unfold cap_abs.
-  destruct (Int64.eq _ _) eqn:Hfree.
-  - rewrite eq_dec_bool in Hfree; apply bool_decide_eq_true_1 in Hfree.
-    rewrite (cap_wf_empty _ _ Hwf _ _ Hb Hfree), id_abs_zero in Ho. done.
-  - by eexists.
-Qed.
-
 (** ** Tables *)
 
 (** Authorization on the abstract table follows the usual concrete check:
@@ -149,14 +137,6 @@ Proof.
   - case_decide as Hown; case_bool_decide as Heq; try done.
     + exfalso. apply Heq. by apply (id_abs_inj _ _ _ Hob).
     + exfalso. apply Hown. by apply (id_abs_inj _ _ _ Hob).
-Qed.
-
-(** An authorized capability is owned by the process it was authorized for. *)
-Lemma cap_owner_get_owner (τ : cap_table_t A) o i c :
-  cap_owner_get τ o i = Some c -> c.(cowner) = Some o.
-Proof.
-  unfold cap_owner_get. destruct (cap_get τ i) as [[ci|]|]; try done.
-  case_decide; [|done]. by intros [= <-].
 Qed.
 
 (** Abstract lookups are abstractions of concrete lookups. *)

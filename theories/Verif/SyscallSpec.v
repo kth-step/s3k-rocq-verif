@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
 From S3K.Verif Require Import Bits CapAbs CapTactics ProcAbs MemAbs KernelAbs KernelInv
   KernelTactics CapSpec ProcSpec MonSpec TslSpec MemSpec.
 
@@ -236,15 +236,11 @@ Lemma sys_mem_set own ownb i reg conf :
          exec_syscall_finish p (exec_mem_pmp_set (kabs kb) own (w2n i) pmpreg (pmpconf_unpack conf))
      end).
 Proof.
-  intros Hown.
-  destruct (Int64.cmpu Integers.Cgt reg Config_max_pmp_slot) eqn:Hc;
-    rewrite cmpu_gt_nat in Hc; change (w2n Config_max_pmp_slot) with 8 in Hc.
-  - apply bool_decide_eq_true_1 in Hc.
-    rewrite word2pmpreg_opt_large by (unfold PMP_CNT; lia). exact (sys_err _).
-  - apply bool_decide_eq_false_1 in Hc.
-    assert (Hreg : w2n reg <= PMP_CNT) by (unfold PMP_CNT; lia).
-    rewrite word2pmpreg_opt_slot by done.
-    exact (sys_op_of_cap_op _ _ (mem_pmp_set_spec kb own ownb _ i reg conf Hinv Hown eq_refl Hreg)).
+  intros Hown. unfold sys_op_spec. wp_branch.
+  - rewrite word2pmpreg_opt_large by word_lia. exact (sys_err _).
+  - rewrite word2pmpreg_opt_slot by word_lia.
+    exact (sys_op_of_cap_op _ _ (mem_pmp_set_spec kb own ownb _ i reg conf Hinv Hown eq_refl
+             ltac:(word_lia))).
 Qed.
 
 Theorem syscall_mem_set_spec i reg conf :
@@ -274,13 +270,11 @@ Proof. reflexivity. Qed.
 Theorem syscall_mon_reg_set_spec i reg v :
   sys_op_spec ob p (Syscall_mon_reg_set kb ob i reg v) (exec_syscall_mon_reg_set (kabs kb) p i reg v).
 Proof.
-  unfold Syscall_mon_reg_set, exec_syscall_mon_reg_set. cbv zeta. rewrite cmpu_reg_cnt.
-  destruct (Int64.cmpu Integers.Cge reg Config_num_regs) eqn:Hc.
+  unfold Syscall_mon_reg_set, exec_syscall_mon_reg_set. cbv zeta.
+  (* the same test on both sides *)
+  rewrite cmpu_reg_cnt, cmpu_ge_nat. case_bool_decide.
   - exact (sys_err _).
-  - rewrite cmpu_ge_nat in Hc. apply bool_decide_eq_false_1 in Hc.
-    change (w2n Config_num_regs) with 32 in Hc.
-    assert (Hreg : w2n reg < REG_CNT) by (unfold REG_CNT; lia).
-    exact (sys_op_of_cap_op _ _ (mon_reg_set_spec kb p ob _ i reg v Hinv Hob eq_refl Hreg)).
+  - exact (sys_op_of_cap_op _ _ (mon_reg_set_spec kb p ob _ i reg v Hinv Hob eq_refl ltac:(word_lia))).
 Qed.
 
 (** *** Memory derive *)
@@ -289,20 +283,17 @@ Theorem syscall_mem_derive_spec i cs b s perm :
   sys_op_spec ob p (Syscall_mem_derive kb ob i cs b s perm)
     (exec_syscall_mem_derive (kabs kb) p i cs b s perm).
 Proof.
-  unfold Syscall_mem_derive, exec_syscall_mem_derive. cbv zeta.
-  destruct (Int64.cmpu Integers.Cne (Int64.and (Int64.and perm (Int64.repr 255)) (Int64.repr 7))
-              (Int64.and perm (Int64.repr 255))) eqn:Hc;
-    rewrite cmpu_ne_eq, eq_dec_bool in Hc.
-  - apply negb_true_iff, bool_decide_eq_false_1 in Hc.
-    rewrite decide_True; [exact (sys_err _)|].
-    intros E. apply Hc. by apply and_7_low_byte.
-  - apply negb_false_iff, bool_decide_eq_true_1 in Hc.
-    rewrite decide_False.
-    2: { intros []. apply (f_equal int64_to_byte) in Hc.
-         by rewrite int64_to_byte_and, int64_to_byte_and_255, int64_to_byte_repr in Hc by lia. }
+  unfold sys_op_spec, Syscall_mem_derive, exec_syscall_mem_derive. cbv zeta.
+  (* the permissions are three bits, tested on the word and on the byte *)
+  wp_branch.
+  - rewrite decide_True; [exact (sys_err _)|].
+    intros E. apply Hcond. by apply and_7_low_byte.
+  - rewrite decide_False.
+    2: { intros []. apply (f_equal int64_to_byte) in Hcond.
+         by rewrite int64_to_byte_and, int64_to_byte_and_255, int64_to_byte_repr in Hcond by lia. }
     rewrite <- (int64_to_byte_and_255 perm).
     exact (sys_op_of_cap_op _ _ (mem_derive_spec kb p ob _ i _ cs _ b _ s _ _
-             Hinv Hob eq_refl eq_refl eq_refl eq_refl Hc eq_refl)).
+             Hinv Hob eq_refl eq_refl eq_refl eq_refl Hcond eq_refl)).
 Qed.
 
 (** *** Arms writing result registers
