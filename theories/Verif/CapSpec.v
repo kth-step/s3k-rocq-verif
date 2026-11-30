@@ -42,32 +42,8 @@ Section CapSpec.
 Context {B A : Type} `{!CapRepr B A}.
 
 (** Authorization: capability [i] of table [t] (of size [sz]) is owned by
-[ob]. When it is, the concrete slot and its abstract capability are exposed to
-the caller. *)
-Lemma cap_valid_access_spec (sz : int64) (t : list B) ob o i :
-  cap_wf sz t ->
-  id_abs ob = Some o ->
-  wp (if Int64.ltu i sz then
-        let* b := t.[USIZE.of_u64 i] in ret (Int64.eq (cr_owner b) ob)
-      else ret false) (fun b =>
-    if b then
-      exists v c, t !! w2n i = Some v /\ cap_abs v = Some c /\
-                  cap_owner_get (cap_table_abs t) o (w2n i) = Some c
-    else cap_owner_get (cap_table_abs t) o (w2n i) = None).
-Proof.
-  intros Hwf Hob.
-  wp_run.
-  all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob).
-  - (* in range *)
-    rewrite Hv, eq_dec_bool.
-    destruct (bool_decide_reflect (cr_owner v = ob)) as [Howner|]; [|done]. subst ob.
-    destruct (cap_abs_owned _ _ _ _ _ Hwf Hv Hob) as (c & Hc & _).
-    by exists v, c.
-  - (* out of range *)
-    by rewrite lookup_ge_None_2 by wp_bound.
-Qed.
-
-(** Authorization, with what is known of the slot read ([cap_read_post]). *)
+[ob], with what is known of the slot read ([cap_read_post]). A slot owned by a
+process is not empty ([cap_wf_empty]). *)
 Lemma cap_read_spec (sz : int64) (t : list B) ob o i :
   cap_wf sz t ->
   id_abs ob = Some o ->
@@ -76,11 +52,15 @@ Lemma cap_read_spec (sz : int64) (t : list B) ob o i :
       else ret false) (cap_read_post t o i).
 Proof.
   intros Hwf Hob.
-  eapply wp_mono; [apply (cap_valid_access_spec sz t ob o i Hwf Hob)|].
-  intros [|] H; [|exact H]. destruct H as (v & c & Hv & Hc & Ho).
-  pose proof Hc as Hc'. apply cap_abs_Some in Hc' as [Hne ->].
-  exists v. split_and!; try done.
-  exact (cap_owner_get_owner _ _ _ _ Ho).
+  wp_run.
+  all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob).
+  - (* in range *)
+    rewrite Hv, eq_dec_bool. case_bool_decide as Ho; [subst ob | done].
+    assert (Hne : cr_free v <> Int64.zero).
+    { intros Hz. by rewrite (cap_wf_empty _ _ Hwf _ _ Hv Hz), id_abs_zero in Hob. }
+    exists v. by rewrite cap_abs_nonempty.
+  - (* out of range *)
+    by rewrite lookup_ge_None_2 by wp_bound.
 Qed.
 
 (** ** Introspection *)
@@ -89,11 +69,7 @@ Qed.
 its range. [va] is the authorization of [i] (the module's [valid_access]). *)
 Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) o i j :
   cap_wf sz t ->
-  wp va (fun b =>
-    if b then
-      exists v c, t !! w2n i = Some v /\ cap_abs v = Some c /\
-                  cap_owner_get (cap_table_abs t) o (w2n i) = Some c
-    else cap_owner_get (cap_table_abs t) o (w2n i) = None) ->
+  wp va (cap_read_post t o i) ->
   wp (let* b1 := va in
       if negb b1 then ret Error_invalid_access
       else
@@ -111,18 +87,11 @@ Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) o i
         end).
 Proof.
   intros Hwf Hva.
-  wp_apply Hva.
-  - (* authorized: [Hpost0], [Hpost1] and [Hpost] are the slot, its abstraction
-       and the authorization *)
-    rewrite Hpost.
-    destruct (cap_abs_Some _ _ Hpost1) as [Hne ->]. cbn [csize].
-    wp_run; idx_norm; rewrite Hpost0 in *; simplify_eq.
-    + (* out of range *)
-      rewrite decide_False; [done | lia].
-    + (* in range *)
-      rewrite decide_True by lia. split; [done | lia].
-  - (* not authorized *)
-    rewrite Hpost. wp_run. done.
+  (* the authorization decides the abstract side *)
+  wp_apply Hva; match goal with H : cap_owner_get _ _ _ = _ |- _ => rewrite H end.
+  all: wp_run; idx_norm; simplify_eq; cbn [csize]; abs_decide; try done.
+  (* in range *)
+  split; [done | lia].
 Qed.
 End CapSpec.
 

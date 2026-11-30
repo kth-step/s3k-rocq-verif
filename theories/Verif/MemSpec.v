@@ -90,7 +90,7 @@ Lemma Mem_introspect_check_spec ks ob o i j :
 Proof.
   intros Hwf Hob. unfold Mem_introspect_check.
   apply (@cap_introspect_check_spec _ _ mem_repr Config_mem_table_size); [done|].
-  unfold Mem_valid_access. by apply (@cap_valid_access_spec _ _ mem_repr).
+  unfold Mem_valid_access. by apply (@cap_read_spec _ _ mem_repr).
 Qed.
 
 (** The packed entry [j], as [exec_mem_introspect] packs its abstraction (zero
