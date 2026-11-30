@@ -81,7 +81,7 @@ Proof.
   destruct (decide (types_mon_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    f_equal; [exact (cap_header_abs v _ Hc)|]. f_equal. symmetry. by apply nat_to_int64_S_pred, Hpid.
+    barocq_simpl "pure" erewrite. f_equal. f_equal. symmetry. by apply nat_to_int64_S_pred, Hpid.
 Qed.
 
 (** The specifications above are used by [wp_run] on calls of the helpers. *)

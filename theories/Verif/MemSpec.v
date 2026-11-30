@@ -123,7 +123,7 @@ Proof.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    f_equal; [exact (cap_header_abs v _ Hc)|]. by rewrite perm_encode_abs.
+    barocq_simpl "pure" erewrite. f_equal. by rewrite perm_encode_abs.
 Qed.
 
 Lemma Mem_introspect_base_spec ks j v :
@@ -170,18 +170,6 @@ Local Ltac mem_facts Hinv :=
   kinv_facts Hinv; pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots;
   pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv;
   pose proof (ctable_inv_wf _ _ _ (kinv_mem_inv _ Hinv)) as ?Hmem_wf.
-
-(** The check of derive, as the condition of the specification
-([Mem_derivable_abs]), from the invariant of the parent. *)
-Local Ltac mem_derivable :=
-  repeat match goal with
-  | H : negb (Mem_derivable _ _ _ _ _) = true |- _ =>
-    rewrite Mem_derivable_abs in H by assumption;
-    apply negb_true_iff, bool_decide_eq_false_1 in H
-  | H : negb (Mem_derivable _ _ _ _ _) = false |- _ =>
-    rewrite Mem_derivable_abs in H by assumption;
-    apply negb_false_iff, bool_decide_eq_true_1 in H; destruct H as (? & ? & ? & ? & ? & ?)
-  end.
 
 (** The abstract side, with the PMP entries cleared as [Mem_clear_slot] did. *)
 Local Ltac mem_step :=
@@ -233,7 +221,7 @@ Theorem mem_derive_spec kb oa ob ia ib csa csb ba bb sa sb pa pb :
 Proof.
   intros Hinv Hob <- <- <- <- Hp <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_derive, exec_mem_derive.
-  ks_run. all: mem_derivable. all: ks_run.
+  ks_run.
   all: mem_step.
   (* the child is carved from the end of the parent's free extent *)
   all: rewrite <- ?Nat.add_sub_assoc by wp_bound; ks_finish.
@@ -301,12 +289,7 @@ Proof.
     { match goal with H : is_Some _ |- _ => destruct H as [e ->] end. ks_finish. }
     (* the configuration fits in the capability *)
     all: cbv iota; rewrite pmp_decode_unpack; cbv iota beta.
-    all: match goal with H : negb (Mem_valid_pmpconf _ _) = _ |- _ =>
-           rewrite (Mem_valid_pmpconf_abs _ _ ltac:(eassumption) ltac:(eassumption)) in H;
-           cbv zeta in H;
-           first [ apply negb_true_iff, bool_decide_eq_false_1 in H; rewrite decide_False by done
-                 | apply negb_false_iff, bool_decide_eq_true_1 in H; rewrite decide_True by done ]
-         end.
+    all: first [rewrite decide_False by done | rewrite decide_True by done].
     { ks_finish. }
     (* the update *)
     eapply wp_mono.

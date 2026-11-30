@@ -70,7 +70,8 @@ can put in normal form in advance.
 - Terms of an instance: a generic specification (e.g. [cap_read_post], over
   the fields of [CapRepr]) is stated with the projections of a class, which
   [wp_hyp_hook] reduces to the fields of the records of the instance.
-Normal form: comparisons as propositions on [w2n] values, [usize] indices as
+Normal form: comparisons as propositions on [w2n] values, the pure functions
+of the program as their meaning ([Barocq.pure], in [Gen]), [usize] indices as
 [w2n], [w2n] of sums and differences that do not wrap as sums and differences
 ([wp_norm]), and what the project's hook adds.
 
@@ -81,8 +82,8 @@ What it is not for:
   instance introduces.
 - Deriving facts. Bounds that invariants imply are added by [wp_bound_hook]
   where side conditions need them, not at entry.
-- Unfolding definitions or computing: it rewrites with [wp_norm] and the hook
-  only, towards the normal form above.
+- Unfolding definitions or computing: it rewrites with [wp_norm], the
+  recorded pure functions and the hook only, towards the normal form above.
 It runs on every fact a run introduces: what it does must stay cheap, and
 idempotent on facts already in normal form. *)
 
@@ -91,11 +92,20 @@ projections of a generic specification's class, reduced to the fields of the
 instance's records); extend with [::=]. *)
 Ltac wp_hyp_hook H := idtac.
 
+(** The meaning of the pure functions of the program (e.g. checks, as the
+propositions they decide), in a fact and in a side condition. Set by [Gen]
+([Barocq.pure]). *)
+Ltac wp_pure_hyp_hook H := idtac.
+Ltac wp_pure_goal_hook := idtac.
+
 Ltac wp_norm_hyp H :=
+  wp_pure_hyp_hook H;
   autorewrite with wp_norm in H;
   lazymatch type of H with
   | bool_decide _ = true => apply bool_decide_eq_true_1 in H
   | bool_decide _ = false => apply bool_decide_eq_false_1 in H
+  | negb (bool_decide _) = true => apply negb_true_iff, bool_decide_eq_false_1 in H
+  | negb (bool_decide _) = false => apply negb_false_iff, bool_decide_eq_true_1 in H
   | _ => idtac
   end;
   wp_hyp_hook H.
@@ -103,6 +113,7 @@ Ltac wp_norm_hyp H :=
 (** Prepare a bound: its goal only is normalized; the facts in the
 context are already (see above). *)
 Ltac wp_prepare :=
+  wp_pure_goal_hook;
   autorewrite with wp_norm;
   wp_unfold_decisions;
   wp_lookup_bounds;

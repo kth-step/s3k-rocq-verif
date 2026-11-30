@@ -44,5 +44,5 @@ Proof.
   rewrite <- !bool_decide_or. apply bool_decide_ext. lia.
 Qed.
 
-(** Side conditions read the check as its condition. *)
-#[export] Hint Rewrite Tsl_not_derivable_abs : wp_norm.
+(** Runs read the check as its condition. *)
+Elpi Barocq.pure Tsl_not_derivable_abs.

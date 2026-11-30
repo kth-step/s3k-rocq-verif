@@ -329,23 +329,15 @@ Qed.
 
 (** ** Header of a capability *)
 
-Section CapHeader.
+(** The packed header of the fields of a capability, as the specification packs
+their abstraction (that of a non-empty capability, [cap_abs_nonempty]). *)
+Lemma cap_header_abs owner free size :
+  Types_cap_header_pack owner free size =
+  cap_header_pack (match id_abs owner with None => Int64.zero | Some v => nat_to_int64 (S v) end)
+                  (nat_to_int64 (w2n free)) (nat_to_int64 (w2n size)).
+Proof. rewrite id_abs_word, !nat_to_int64_w2n. reflexivity. Qed.
 
-Context {B A : Type} `{!CapRepr B A}.
-
-(** The packed header of a non-empty capability, as the specification packs
-its abstraction. *)
-Lemma cap_header_abs b c :
-  cap_abs b = Some c ->
-  Types_cap_header_pack (cr_owner b) (cr_free b) (cr_size b) =
-  cap_header_pack (match c.(cowner) with None => Int64.zero | Some v => nat_to_int64 (S v) end)
-                  (nat_to_int64 c.(cfree)) (nat_to_int64 c.(csize)).
-Proof.
-  intros Hc. destruct (cap_abs_Some _ _ Hc) as [_ ->]. cbn.
-  rewrite id_abs_word, !nat_to_int64_w2n. reflexivity.
-Qed.
-
-End CapHeader.
+Elpi Barocq.pure cap_header_abs.
 
 (** ** Table equations
 
