@@ -74,11 +74,11 @@ Qed.
 sees a configuration there ([proc_pmp_get]). *)
 Lemma pmp_abs_is_set p j :
   j < length p.(types_pmp_t_addr) -> length p.(types_pmp_t_addr) <= 8 ->
-  negb (bool_decide (Int64.and (Int64.shru p.(types_pmp_t_cfg) (Int64.repr (8 * Z.of_nat j)))
-                               (Int64.repr 255) = Int64.repr 0)) =
+  bool_decide (Int64.and (Int64.shru p.(types_pmp_t_cfg) (Int64.repr (8 * Z.of_nat j)))
+                         (Int64.repr 255) <> Int64.repr 0) =
   bool_decide (is_Some (pmp_abs p !! j ≫= pmpconf_view)).
 Proof.
-  intros Hj Hlen. rewrite pmp_abs_lookup.
+  intros Hj Hlen. rewrite bool_decide_not, pmp_abs_lookup.
   destruct (lookup_lt_is_Some_2 _ _ Hj) as [a ->]. cbn. unfold pmpconf_view. cbn.
   change (Int64.repr 0) with Int64.zero.
   pose proof (byte_at_eq_zero p.(types_pmp_t_cfg) j) as Hz.
@@ -193,6 +193,22 @@ Definition proc_abs (p : Types_proc_t) : proc_t := {|
 (** Projections of [proc_abs], e.g. [proc_abs_pregs], and its updates, e.g.
 [proc_abs_set_types_proc_t_trap : proc_abs (p <| types_proc_t_trap := v |>) = proc_abs p]. *)
 Elpi Barocq.abs "proc_abs".
+
+(** The configuration of a PMP entry given by the configuration byte [conf]
+and the address [addr] that [Proc_pmp_set] stores. *)
+Definition pmpconf_of (conf addr : int64) : pmpconf_t :=
+  {| wpmp_conf := int64_to_byte conf; wpmp_addr := addr |}.
+
+(** A configuration given by its own fields, with the byte as a word. *)
+Lemma pmpconf_of_eta c : pmpconf_of (byte_to_int64 c.(wpmp_conf)) c.(wpmp_addr) = c.
+Proof.
+  unfold pmpconf_of, int64_to_byte, byte_to_int64. destruct c as [b a]. cbn. f_equal.
+  pose proof (Byte.unsigned_range b).
+  rewrite Int64.unsigned_repr
+    by (change Byte.modulus with 256%Z in *; change Int64.max_unsigned with 18446744073709551615%Z; lia).
+  apply Byte.repr_unsigned.
+Qed.
+Elpi Barocq.rewrite "values" pmpconf_of_eta.
 
 (** ** The process table
 

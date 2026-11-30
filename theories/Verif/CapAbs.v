@@ -1,7 +1,7 @@
 From stdpp Require Import prelude propset.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
-From S3K.ExecSem Require Import util cap exec.
+From S3K.ExecSem Require Import util config cap exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs Gen.
 
@@ -58,6 +58,8 @@ Record cap_wf (sz : int64) (t : list B) : Prop := {
   cap_wf_len : length t = w2n sz;
   cap_wf_empty : forall i b, t !! i = Some b ->
     cr_free b = Int64.zero -> cr_owner b = Int64.zero;
+  (* The owner of a slot, if any, is a process. *)
+  cap_wf_owner : forall i b p, t !! i = Some b -> id_abs (cr_owner b) = Some p -> p < PROC_CNT;
   (* The following follow from HOL's [ctable_wf] ([cap_get_bound] and nesting). *)
   cap_wf_free_le : forall i b, t !! i = Some b -> w2n (cr_free b) <= w2n (cr_size b);
   (* Every slot, empty or not, is within the table: the fields of a capability
@@ -173,7 +175,7 @@ Proof. apply array_abs_insert. Qed.
 Lemma cap_wf_of_ctable_wf sz t :
   ctable_wf (cap_table_abs t) (w2n sz) -> cap_repr_wf t -> cap_wf sz t.
 Proof.
-  intros (Hfree & _ & Hsize & Hidx & Hcov & Hsub & Hdisj) Hrepr.
+  intros (Hfree & Hown & Hsize & Hidx & Hcov & Hsub & Hdisj) Hrepr.
   (* a non-empty slot, its range of indices *)
   assert (Hget : forall i b, t !! i = Some b -> cr_free b <> Int64.zero ->
     cap_get (cap_table_abs t) i = Some (Some {| cowner := id_abs (cr_owner b);
@@ -186,6 +188,10 @@ Proof.
   split.
   - done.
   - intros i b Hb Hz. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz). apply cr_zero_owner.
+  - (* an empty slot has no owner *)
+    intros i b p Hb Hp. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
+    + rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz), cr_zero_owner in Hp. done.
+    + by apply (Hown i p _ (conj (Hget _ _ Hb Hnz) Hp)).
   - intros i b Hb. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
     + rewrite Hz. unfold w2n. rewrite Int64.unsigned_zero. cbn. lia.
     + specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree. lia.
@@ -276,6 +282,12 @@ Proof.
     | exact (cap_wf_len _ _ Hwf)].
 Qed.
 
+(** The owner of a slot, if it is the process [p] (e.g. the caller, whose
+authorization established it): [p] is a process. *)
+Lemma cap_lookup_owner sz t i b p :
+  t !! i = Some b -> cap_wf sz t -> id_abs (cr_owner b) = Some p -> p < PROC_CNT.
+Proof. intros Hb Hwf. exact (cap_wf_owner _ _ Hwf _ _ _ Hb). Qed.
+
 Lemma cap_lookup_slot sz P t i b :
   t !! i = Some b -> ctable_inv sz P t -> cr_free b <> Int64.zero -> P b.
 Proof. intros Hb Hi Hne. exact (ctable_inv_slot _ _ _ Hi _ _ Hb Hne). Qed.
@@ -289,6 +301,7 @@ Proof. intros _ Hne. exact (cap_abs_nonempty _ Hne). Qed.
 End CapAbs.
 
 Elpi Barocq.lookup "cap_lookup_wf".
+Elpi Barocq.lookup "cap_lookup_owner".
 Elpi Barocq.lookup "cap_lookup_slot".
 Elpi Barocq.lookup "cap_lookup_abs".
 

@@ -56,6 +56,14 @@ Ltac wp_bound_hook ::=
   cap_table_facts; proc_table_facts; sched_table_facts; cr_unfold_goal; barocq_simpl "records" goal;
   change int64_to_nat with w2n.
 
+(** Preconditions that are not bounds: a process identifier given by a word
+not known to be zero, e.g. the owner of a capability passed on to a helper of
+[Proc] ([id_abs_nonzero]), the process being the word minus one. *)
+Ltac wp_pre_hook ::=
+  lazymatch goal with
+  | |- id_abs _ = Some _ => eapply id_abs_nonzero; wp_bound
+  end.
+
 (** Facts entering the context: their header projections and [int64_to_nat].
 Not the configuration parameters: specifications state their preconditions with
 them, which side conditions only read as the implementation's constants. *)

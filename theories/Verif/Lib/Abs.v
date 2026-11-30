@@ -43,6 +43,10 @@ Proof.
   intros _. by apply Int64.same_if_eq.
 Qed.
 
+(** A non-zero word is the identifier before it. *)
+Lemma id_abs_nonzero w : w <> Int64.zero -> id_abs w = Some (w2n w - 1).
+Proof. intros Hw. unfold id_abs. rewrite eq_dec_bool, bool_decide_eq_false_2 by done. done. Qed.
+
 (** A present identifier is not stored as zero. *)
 Lemma id_abs_Some_nonzero w p : id_abs w = Some p -> w <> Int64.zero.
 Proof. intros Hw ->. by rewrite id_abs_zero in Hw. Qed.

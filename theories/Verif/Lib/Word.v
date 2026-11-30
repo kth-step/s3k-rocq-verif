@@ -144,8 +144,38 @@ Qed.
 Lemma U64_of_i64_id (x : int64) : U64.of_i64 x = x.
 Proof. apply Int64.repr_signed. Qed.
 
+(** ** 32-bit words
+
+Comparisons as decisions, as for 64-bit words. Their values are
+[Z.to_nat (Int.unsigned s)]; a 32-bit word converted to 64 bits keeps it. *)
+
+#[export] Instance int_eq_dec : EqDecision int := Int.eq_dec.
+
+Lemma int_eq_dec_bool (a b : int) :
+  Int.eq a b = bool_decide (a = b).
+Proof.
+  destruct (Int.eq a b) eqn:E; symmetry.
+  - apply bool_decide_eq_true. by apply Int.same_if_eq.
+  - apply bool_decide_eq_false. intros ->. by rewrite Int.eq_true in E.
+Qed.
+
+Lemma int_cmpu_ne_eq (a b : int) :
+  Int.cmpu Integers.Cne a b = negb (Int.eq a b).
+Proof. done. Qed.
+
+Lemma w2n_of_u32 (x : int) : w2n (U64.of_u32 x) = Z.to_nat (Int.unsigned x).
+Proof.
+  unfold w2n, U64.of_u32. pose proof (Int.unsigned_range x).
+  rewrite Int64.unsigned_repr; [done|].
+  change Int.modulus with 4294967296%Z in *. change Int64.max_unsigned with 18446744073709551615%Z. lia.
+Qed.
+
 (** The values of the small constants of the code. *)
 Lemma w2n_repr_0 : w2n (Int64.repr 0) = 0%nat.
 Proof. done. Qed.
 Lemma w2n_repr_1 : w2n (Int64.repr 1) = 1%nat.
+Proof. done. Qed.
+Lemma int_unsigned_repr_0 : Z.to_nat (Int.unsigned (Int.repr 0)) = 0%nat.
+Proof. done. Qed.
+Lemma int_unsigned_repr_1 : Z.to_nat (Int.unsigned (Int.repr 1)) = 1%nat.
 Proof. done. Qed.

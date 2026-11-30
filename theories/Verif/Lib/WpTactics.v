@@ -30,8 +30,9 @@ that facts and goals match syntactically (e.g. the conditions of a
 specification). *)
 Create Rewrite HintDb wp_norm.
 #[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat cmpu_le_nat cmpu_ge_nat cmpu_gt_nat cmpu_ne_eq eq_dec_bool
-  @length_insert I64_of_u64_id w2n_repr_0 w2n_repr_1 : wp_norm.
-#[export] Hint Rewrite <- @bool_decide_or @bool_decide_and : wp_norm.
+  int_cmpu_ne_eq int_eq_dec_bool w2n_of_u32
+  @length_insert I64_of_u64_id w2n_repr_0 w2n_repr_1 int_unsigned_repr_0 int_unsigned_repr_1 : wp_norm.
+#[export] Hint Rewrite <- @bool_decide_not @bool_decide_or @bool_decide_and : wp_norm.
 
 (** Turn [bool_decide] equations in the context into the propositions they decide. *)
 Ltac wp_unfold_decisions :=
@@ -101,11 +102,12 @@ Ltac wp_pure_goal_hook := idtac.
 Ltac wp_norm_hyp H :=
   wp_pure_hyp_hook H;
   autorewrite with wp_norm in H;
+  (* [wp_norm] has turned [negb (bool_decide P)] into [bool_decide (¬ P)]
+     ([bool_decide_not]); a false negation is [P], decidable *)
   lazymatch type of H with
   | bool_decide _ = true => apply bool_decide_eq_true_1 in H
+  | bool_decide (¬ _) = false => apply bool_decide_eq_false_1, dec_stable in H
   | bool_decide _ = false => apply bool_decide_eq_false_1 in H
-  | negb (bool_decide _) = true => apply negb_true_iff, bool_decide_eq_false_1 in H
-  | negb (bool_decide _) = false => apply negb_false_iff, bool_decide_eq_true_1 in H
   | _ => idtac
   end;
   wp_hyp_hook H.
@@ -233,7 +235,7 @@ where it cannot wrap ([w2n_add], [w2n_sub] in [wp_norm], with their premises
 proved by [wp_bound]). [autorewrite] tries the first occurrence of each lemma
 only: where its premise is not proved, it leaves that occurrence and the later
 ones as they are. *)
-#[export] Hint Rewrite w2n_add w2n_sub using wp_bound : wp_norm.
+#[export] Hint Rewrite w2n_add w2n_sub int_unsigned_sub_nat using wp_bound : wp_norm.
 
 Ltac idx_norm := autorewrite with wp_norm in *.
 
