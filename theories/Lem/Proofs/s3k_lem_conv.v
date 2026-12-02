@@ -199,8 +199,8 @@ Lemma lem_bind_mbind {A B} (o : option A) (f : A → option B) :
 Proof. by destruct o. Qed.
 
 (** Rewrites that bring Lem library functions into stdpp form. *)
-Create Rewrite HintDb lem.
-#[global] Hint Rewrite @index_lookup @update_insert nat_eqb_decide nat_ltb_decide
+#[global, warnings="-implicit-create-rewrite-hint-db"]
+Hint Rewrite @index_lookup @update_insert nat_eqb_decide nat_ltb_decide
   nat_lteb_decide nat_gteb_decide maybe_eqb_decide w64_eq_decide w8_eq_decide
   @option_map_fmap @lem_bind_mbind : lem.
 
@@ -529,8 +529,8 @@ Lemma kernel_L_kptable ks t :
 Proof. done. Qed.
 
 (** Rewrites from Lem.Semantics operations on converted values to ExecSem ones. *)
-Create Rewrite HintDb lemL.
-#[global] Hint Rewrite ptable_get_L ptable_set_L proc_reg_get_L proc_get_args_L
+#[global, warnings="-implicit-create-rewrite-hint-db"]
+Hint Rewrite ptable_get_L ptable_set_L proc_reg_get_L proc_get_args_L
   proc_pmp_get_L pmpconf_view_L proc_busy_set_L proc_suspend_set_L proc_reg_set_L
   ptable_pmp_try_clear_L rwx_decode_L rwx_encode_L pmpconf_unpack_L pmp_decode_L
   word2pmpreg_L word2pmpreg_opt_L @cap_get_L @cap_owner_get_L @ctable_size_L
