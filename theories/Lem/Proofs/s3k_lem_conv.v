@@ -21,8 +21,8 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 From S3K.Lem.Lib Require coqharness lem_bool lem_maybe lem_list.
-From S3K.Lem.Semantics Require s3k_word_target s3k_config s3k_proc s3k_cap
-  s3k_sched s3k_kernel s3k_exec.
+From S3K.Lem.Semantics Require s3k_word_target s3k_config s3k_proc s3k_cap.
+From S3K.Lem.Semantics Require s3k_sched s3k_kernel s3k_exec.
 
 Import s3k_word_target.
 
