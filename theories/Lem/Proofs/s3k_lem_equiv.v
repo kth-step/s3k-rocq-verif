@@ -170,7 +170,7 @@ Lemma exec_syscall_finish_L p r :
   s3k_exec.exec_syscall_finish p (kres_L <$> r) = sres_L <$> exec_syscall_finish p r.
 Proof.
   unfold s3k_exec.exec_syscall_finish, exec_syscall_finish.
-  destruct r as [[ks e]|]; simpl; [|done]. apply exec_syscall_ret1_L.
+  destruct r as [[ks e]|]; simpl; [|done]. by apply exec_syscall_ret1_L.
 Qed.
 
 #[global] Hint Rewrite exec_syscall_finish_L : lemL.
@@ -186,11 +186,11 @@ Qed.
 
 Lemma exec_syscall_sync_L ks p :
   s3k_exec.exec_syscall_sync (kernel_L ks) p = sres_L <$> exec_syscall_sync ks p.
-Proof. apply exec_syscall_ret1_L. Qed.
+Proof. by apply exec_syscall_ret1_L. Qed.
 
 Lemma exec_syscall_invalid_L ks p :
   s3k_exec.exec_syscall_invalid (kernel_L ks) p = sres_L <$> exec_syscall_invalid ks p.
-Proof. apply exec_syscall_ret1_L. Qed.
+Proof. by apply exec_syscall_ret1_L. Qed.
 
 Lemma exec_syscall_yield_L ks p :
   s3k_exec.exec_syscall_yield (kernel_L ks) p = sres_L <$> exec_syscall_yield ks p.
@@ -328,31 +328,31 @@ Proof.
   rewrite proc_get_args_L. destruct (proc_get_args x) as [args|]; simpl; [|done].
   rewrite exec_syscall_decode_L.
   destruct (exec_syscall_decode (args_a7 args)); simpl.
-  - apply exec_syscall_pid_get_L.
-  - apply exec_syscall_yield_L.
-  - apply exec_syscall_sync_L.
-  - apply exec_syscall_mem_introspect_L.
-  - apply exec_syscall_mem_derive_L.
-  - apply exec_syscall_mem_revoke_L.
-  - apply exec_syscall_mem_delete_L.
-  - apply exec_syscall_mem_grant_L.
-  - apply exec_syscall_tsl_introspect_L.
-  - apply exec_syscall_tsl_derive_L.
-  - apply exec_syscall_tsl_revoke_L.
-  - apply exec_syscall_tsl_delete_L.
-  - apply exec_syscall_tsl_grant_L.
-  - apply exec_syscall_mon_introspect_L.
-  - apply exec_syscall_mon_derive_L.
-  - apply exec_syscall_mon_revoke_L.
-  - apply exec_syscall_mon_delete_L.
-  - apply exec_syscall_mon_grant_L.
-  - apply exec_syscall_mem_set_L.
-  - apply exec_syscall_mon_suspend_L.
-  - apply exec_syscall_mon_yield_L.
-  - apply exec_syscall_mon_reg_get_L.
-  - apply exec_syscall_mon_reg_set_L.
-  - apply exec_syscall_mon_mem_set_L.
-  - apply exec_syscall_invalid_L.
+  - by apply exec_syscall_pid_get_L.
+  - by apply exec_syscall_yield_L.
+  - by apply exec_syscall_sync_L.
+  - by apply exec_syscall_mem_introspect_L.
+  - by apply exec_syscall_mem_derive_L.
+  - by apply exec_syscall_mem_revoke_L.
+  - by apply exec_syscall_mem_delete_L.
+  - by apply exec_syscall_mem_grant_L.
+  - by apply exec_syscall_tsl_introspect_L.
+  - by apply exec_syscall_tsl_derive_L.
+  - by apply exec_syscall_tsl_revoke_L.
+  - by apply exec_syscall_tsl_delete_L.
+  - by apply exec_syscall_tsl_grant_L.
+  - by apply exec_syscall_mon_introspect_L.
+  - by apply exec_syscall_mon_derive_L.
+  - by apply exec_syscall_mon_revoke_L.
+  - by apply exec_syscall_mon_delete_L.
+  - by apply exec_syscall_mon_grant_L.
+  - by apply exec_syscall_mem_set_L.
+  - by apply exec_syscall_mon_suspend_L.
+  - by apply exec_syscall_mon_yield_L.
+  - by apply exec_syscall_mon_reg_get_L.
+  - by apply exec_syscall_mon_reg_set_L.
+  - by apply exec_syscall_mon_mem_set_L.
+  - by apply exec_syscall_invalid_L.
 Qed.
 
 Theorem exec_sched_L ks h t :
@@ -361,7 +361,7 @@ Proof. unfold s3k_exec.exec_sched, exec_sched. lsolve. Qed.
 
 Theorem exec_sched_yield_L ks p :
   s3k_exec.exec_sched_yield (kernel_L ks) p = kernel_L <$> exec_sched_yield ks p.
-Proof. apply exec_release_L. Qed.
+Proof. by apply exec_release_L. Qed.
 
 (** ** The conversion is a bijection *)
 
@@ -484,5 +484,4 @@ Proof.
 Qed.
 
 Theorem kernel_L_surj : Surj (=) kernel_L.
-Proof. intros k. exists (kernel_M k). apply kernel_L_M. Qed.
-
+Proof. intros k. exists (kernel_M k). by apply kernel_L_M. Qed.

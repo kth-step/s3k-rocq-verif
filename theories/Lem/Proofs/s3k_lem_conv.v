@@ -154,7 +154,7 @@ Proof.
 Qed.
 
 Lemma nat_gteb_decide m n : coqharness.nat_gteb m n = bool_decide (n ≤ m).
-Proof. apply nat_lteb_decide. Qed.
+Proof. by apply nat_lteb_decide. Qed.
 
 Lemma maybe_eqb_decide (a b : option nat) :
   lem_maybe.maybeEqualBy Nat.eqb a b = bool_decide (a = b).
@@ -304,7 +304,7 @@ Lemma ptable_set_L p x (t : list proc_t) :
   s3k_proc.ptable_set p (proc_L x) (proc_L <$> t) = proc_L <$> ptable_set p x t.
 Proof.
   unfold s3k_proc.ptable_set, ptable_set. rewrite update_insert.
-  symmetry. apply list_fmap_insert.
+  symmetry. by apply list_fmap_insert.
 Qed.
 
 Lemma ptable_upd_L p f f' (t : list proc_t) :
@@ -336,7 +336,7 @@ Proof.
   rewrite lem_bind_mbind, index_lookup, pmpreg_to_num_L. simpl.
   rewrite list_lookup_fmap.
   destruct (lookup (M:=list pmpconf_t) (pmpreg_t2num r) (ppmp p)); simpl; [|done].
-  apply pmpconf_view_L.
+  by apply pmpconf_view_L.
 Qed.
 
 Lemma proc_state_get_L p :
@@ -399,8 +399,8 @@ Lemma ptable_upd_ops_L p b reg v r c (t : list proc_t) :
     fmap (M:=list) proc_L <$> ptable_pmp_upd p r c t.
 Proof.
   split_and!.
-  - apply ptable_upd_L. intros. apply proc_busy_set_L.
-  - apply ptable_upd_L. intros. apply proc_suspend_set_L.
+  - apply ptable_upd_L. intros. by apply proc_busy_set_L.
+  - apply ptable_upd_L. intros. by apply proc_suspend_set_L.
   - unfold s3k_proc.ptable_reg_upd, ptable_reg_upd. rewrite ptable_get_L.
     destruct (ptable_get p t) as [x|]; simpl; [|done].
     rewrite nat_ltb_decide, if_bool_decide. simpl. destruct (decide _); [|done].
@@ -418,7 +418,7 @@ Lemma ptable_pmp_try_clear_L po ro (t : list proc_t) :
 Proof.
   unfold s3k_proc.ptable_pmp_try_clear, ptable_pmp_try_clear.
   destruct po, ro; simpl; try done.
-  apply (ptable_upd_ops_L _ false 0 Int64.zero _ None).
+  by apply (ptable_upd_ops_L _ false 0 Int64.zero _ None).
 Qed.
 
 Lemma rwx_decode_L w : s3k_proc.rwx_decode w = perms_L (rwx_decode w).
@@ -481,7 +481,7 @@ Qed.
 
 Lemma ctable_size_L {A B} (f : A → B) (t : list (option (cap_t A))) :
   s3k_cap.ctable_size (ctbl_L f t) = ctable_size t.
-Proof. unfold s3k_cap.ctable_size, ctable_size, ctbl_L. apply length_fmap. Qed.
+Proof. unfold s3k_cap.ctable_size, ctable_size, ctbl_L. by apply length_fmap. Qed.
 
 Lemma mon_get_L t i : s3k_cap.mon_get (ctbl_L mon_L t) i = mon_get t i.
 Proof.
@@ -562,23 +562,23 @@ Proof. by destruct (ptable_upd_ops_L p false 0 Int64.zero r c t) as (?&?&?&?). Q
 Lemma ptable_pmp_upd_None_L p r t :
   s3k_proc.ptable_pmp_upd p (pmpreg_L r) None (proc_L <$> t) =
   fmap (M:=list) proc_L <$> ptable_pmp_upd p r None t.
-Proof. apply (ptable_pmp_upd_L p r None). Qed.
+Proof. by apply (ptable_pmp_upd_L p r None). Qed.
 Lemma ptable_pmp_upd_Some_L p r c t :
   s3k_proc.ptable_pmp_upd p (pmpreg_L r) (Some (pmpconf_L c)) (proc_L <$> t) =
   fmap (M:=list) proc_L <$> ptable_pmp_upd p r (Some c) t.
-Proof. apply (ptable_pmp_upd_L p r (Some c)). Qed.
+Proof. by apply (ptable_pmp_upd_L p r (Some c)). Qed.
 
 #[global] Hint Rewrite ptable_busy_get_L ptable_suspend_get_L ptable_busy_upd_L
   ptable_suspend_upd_L ptable_reg_upd_L ptable_pmp_upd_None_L ptable_pmp_upd_Some_L
   : lemL.
 
 Lemma proc_busy_get_L p : s3k_proc.proc_busy_get (proc_L p) = proc_busy_get p.
-Proof. apply proc_state_get_L. Qed.
+Proof. by apply proc_state_get_L. Qed.
 Lemma proc_suspend_get_L p : s3k_proc.proc_suspend_get (proc_L p) = proc_suspend_get p.
-Proof. apply proc_state_get_L. Qed.
+Proof. by apply proc_state_get_L. Qed.
 Lemma perm_subset_rw s t :
   s3k_proc.perm_subset (perms_L s) (perms_L t) = bool_decide (s ⊆ t).
-Proof. apply perm_subset_L. Qed.
+Proof. by apply perm_subset_L. Qed.
 Lemma perm_mem_rw s :
   (s3k_proc.perm_mem s3k_proc.PERM_READ (perms_L s) = bool_decide (PERM_READ ∈ s)) ∧
   (s3k_proc.perm_mem s3k_proc.PERM_WRITE (perms_L s) = bool_decide (PERM_WRITE ∈ s)) ∧
@@ -602,7 +602,7 @@ Proof. done. Qed.
 Lemma w8_zero_L : w8_of_nat 0 = Byte.zero.
 Proof. done. Qed.
 Lemma length_fmap_L {A B} (f : A → B) (l : list A) : List.length (f <$> l) = List.length l.
-Proof. apply length_fmap. Qed.
+Proof. by apply length_fmap. Qed.
 
 Lemma w64_to_nat_L w : w64_to_nat w = int64_to_nat w.
 Proof. done. Qed.
@@ -680,4 +680,3 @@ Ltac lfinish :=
   repeat f_equal; try done; try lia.
 
 Ltac lsolve := lnorm; repeat (lsplit; lnorm); lfinish.
-
