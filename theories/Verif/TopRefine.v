@@ -17,7 +17,7 @@ Local Open Scope nat_scope.
 (** * Top-level refinement theorems
 
 The Barocq syscall handler implements [exec_syscall_handler], and the Barocq
-scheduler implements [exec_sched]. See PLAN.md, § Top-level theorems. *)
+scheduler implements [exec_sched]. See VERIFICATION.md, § What is proved. *)
 
 (** ** Scheduler *)
 
@@ -60,7 +60,7 @@ Qed.
 (** ** Syscalls
 
 The glue code [trap.S] releases the caller after the handler, when the next
-process differs from the caller (PLAN.md, decision 2). *)
+process differs from the caller (VERIFICATION.md, § Trusted base). *)
 
 Definition proc_release (kb : Types_kstate) (pid : int64) : option Types_kstate :=
   let* st := Proc_get_state kb pid in

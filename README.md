@@ -73,8 +73,8 @@ The top-level theorems in `TopRefine.v` state that the Barocq system call handle
 refines `exec_syscall_handler` (`syscall_refine`) and that the Barocq scheduler
 refines `exec_sched` (`sched_refine`), and that both preserve the invariant
 (`syscall_step_kinv`, `sched_kinv`). The system call theorem excludes the
-virtual register extensions (system call numbers 24 to 27). The design and the
-decisions behind it are in [`PLAN.md`](PLAN.md).
+virtual register extensions (system call numbers 24 to 27). The proof strategy and
+the automation are described in [`VERIFICATION.md`](VERIFICATION.md).
 
 ## Build
 
@@ -94,7 +94,7 @@ The project is split into three opam packages: `rocq-s3k-exec-sem` (`theories/Ex
 
 To build the project manually when all dependencies are installed:
 ```shell
-make
+dune build
 ```
 
 The [opam](https://opam.ocaml.org) package manager can also be used to install the project and all dependencies,
