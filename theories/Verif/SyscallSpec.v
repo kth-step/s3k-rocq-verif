@@ -25,7 +25,7 @@ relate it to the concrete epilogue, once. *)
 
 When the arm selected another process ([active_pid] differs from the caller's
 [ob]), the caller is released: by the specification inside the handler, by
-[trap.S] after it (see PLAN.md, decision 2). *)
+[trap.S] after it (see VERIFICATION.md, § Trusted base). *)
 Definition sys_finish (ob : int64) (p : nat) (kb' : Types_kstate)
   : option (kernel_t * option nat * bool) :=
   match (if Int64.eq kb'.(types_kstate_active_pid) ob then Some (kabs kb')
