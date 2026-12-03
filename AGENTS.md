@@ -39,18 +39,14 @@ The opam packages encode which project parts may depend on which. Keep it that w
 
 | Build | Command | Purpose |
 |---|---|---|
-| Dune | `dune build` | Batch builds. Hash-based caching, better job scheduling. Local use only. |
-| Root make | `make`, or `make theories/<Dir>/<File>.vo` | Local development, file list from `_RocqProject`. Required for interactive checkers (Rocq MCP server, coq-lsp). |
+| Dune | `dune build` | Local development. Hash-based caching, better job scheduling. Local use only. |
 | Per-package make | `make -C theories/<ExecSem\|Barocq\|Verif>` | What the opam packages (and CI) use, file list from each directory's `Make`. |
 
 Notes:
 
-- Use `dune build` for the edit-check loop unless the user prefers or has set up an interactive checker (e.g. a Rocq MCP server or coq-lsp). In that case use root make, see below.
-- Interactive checkers resolve `S3K` through `_RocqProject` (`-Q theories S3K`), so they need the `.vo` files next to the sources. Dune puts them in `_build/` instead, where the checkers do not find them. Build with root make before starting an interactive session; to build one file and its dependencies, use `make theories/<Dir>/<File>.vo`.
-- Dune and root make cannot share a working tree: while root make's outputs are in `theories/`, `dune build` fails with `Multiple rules generated ... file present in source tree`. Run `make clean` before switching back to dune.
-- With the Rocq MCP server, set `ROCQ_DUNE_BUILD=0` in its environment so that `rocq_compile_file` compiles in place, like root make, instead of calling `dune build`.
-- Dune and root make build everything as a single theory `S3K`, so they do **not** enforce the dependency rules above. CI enforces them through the per-package builds, so there is no need to run `make -C theories/...` locally. Instead, do the static checks below before opening a pull request.
-- File lists are maintained by hand in two places: `_RocqProject` and each subdirectory's `Make`. When adding, removing or renaming a `.v` file, update both.
+- Use `dune build` for the edit-check loop unless the user prefers or has set up an interactive checker (e.g. a Rocq MCP server or coq-lsp).
+- Dune builds everything as a single theory `S3K`, so it does **not** enforce the dependency rules above. CI enforces them through the per-package builds, so there is no need to run `make -C theories/...` locally. Instead, do the static checks below before opening a pull request.
+- The per-package file lists are maintained by hand in each subdirectory's `Make`. When adding, removing or renaming a `.v` file, update it.
 - Dune builds every `.v` file under `theories/`. To leave a file out of the Dune build, add an explicit exclusion in `theories/dune`.
 - When adding a dependency, update the relevant `*.opam` file(s) and the `(theories ...)` field in `theories/dune`.
 
@@ -65,11 +61,10 @@ grep -nE 'S3K\.(Verif|Barocq)' theories/ExecSem/*.v
 grep -nE 'S3K\.(Verif|ExecSem)' theories/Barocq/*.v
 grep -nE 'S3K\.(ExecSem|Barocq)|S3K\.Verif Require' theories/Verif/Lib/*.v
 
-# File lists: each Make and _RocqProject must match the .v files on disk
+# File lists: each Make must match the .v files on disk
 for d in ExecSem Barocq Verif; do
   diff <(cd theories/$d && find . -name '*.v' | sed 's|^\./||' | sort) <(grep '\.v$' theories/$d/Make | sort)
 done
-diff <(find theories -name '*.v' | sort) <(grep '\.v$' _RocqProject | sort)
 ```
 
 Also check that any new external library (a new `From <lib> Require`) is listed in the `depends` of the `*.opam` file for the package that uses it.
