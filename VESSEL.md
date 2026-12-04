@@ -176,10 +176,7 @@ order unless noted; a chunk only depends on earlier ones.
 
 ### Steps 2-4
 
-- [ ] **C10 Tactic design.** Survey the plain proofs of C1-C8 for recurring
-  steps; design the tactic (stepping the abstract program and the
-  specification together, finding facts by shape) and its databases. Write
-  the design here before implementing.
+- [x] **C10 Tactic design.** See "Design of the functional-step tactic" below.
 - [ ] **C11 Tactic implementation** (generic part in `Lib/`, S3K hooks in
   `Vessel/`), tried on `FMon.v`.
 - [ ] **C12 Automate** the remaining `F*.v` files, keeping the plain ones for
@@ -187,6 +184,126 @@ order unless noted; a chunk only depends on earlier ones.
   kept in a tag).
 - [ ] **C13 Measure and compare**: plain vs automated (step 3), automated vs
   the existing approach including machinery (step 4). Write the report.
+
+## Design of the functional-step tactic (C10)
+
+### Survey of the plain proofs
+
+The functional step has 1514 proof lines (`F*.v`, `Dabs`, `Top`). Counting
+occurrences of the recurring steps in `FMon`, `FTsl`, `FMem`, `FSched`,
+`FSyscall`, `Top` (in that order):
+
+| Step | Occurrences |
+|---|---|
+| `cbn [...]` with explicit lists (reduce binds, `ops_A` projections, record updates) | 38 40 56 8 40 10 |
+| rewrite a known lookup (`Ha`, `Hb`), lookups in inserted lists, `aset_A_lookup` | 23 20 24 1 3 1 |
+| access lemma (`*_access`, `*_check_A`), and the denied branch (`op_A_err`) | 20 13 18 0 0 0 |
+| decisions: `destruct (decide ...)`, `case_bool_decide`, `bool_decide_eq_*`, `rewrite decide_*` | 10 29 28 4 13 8 |
+| arithmetic: `add_n_small`, `sub_n_small` with bounds (`dwf_*`, `*_small`) | 15 14 20 0 3 0 |
+| helper lemmas (`Proc_*_A`, `Sched_set_A`, `Mem_clear_slot_A`, ...) with `proc_exists` | 5 6 7 3 21 8 |
+| destruct slot records, guarded `cbn` | 3 13 17 0 0 0 |
+| finish: `eexists; split_and!`, `dabs_set_*`, `dtable_insert`, `dcap_abs_*`, `repr_A_set_*` | 28 37 33 9 15 9 |
+
+Every operation proof is the same walk: open the vessel and the
+specification, case on the specification's access check with the access
+lemma, then step the vessel (binds, projections, lookups, arithmetic, helper
+calls) while splitting on the specification's decisions, then close with the
+same finish. Nothing in the walk needs the specification to be run as a
+program: both sides are pure terms, compared by equality. This is the
+difference from `ks_run`, which runs Barocq code under `wp` and has to
+normalize words and synchronize the abstraction (`abs_sync`, `field_norm`)
+at every step; here the data step has already done that.
+
+### The tactic `fs_run`
+
+One loop over the goal `R (vessel at ops_A) (specification)`, where `R` is
+`op_A k`, `sys_op_A ob p`, or an equation; each iteration applies the first
+step that makes progress, in this order:
+
+1. **Reduce.** `cbn` on the goal only, with a blacklist instead of a
+   whitelist: the vessels and specification helpers that have their own
+   lemma, the abstraction functions (`dabs`, `dtable_abs`, `id_of`, ...),
+   `aset_A` and large constants (`MEM_ADDR_LIMIT`). Never on the context
+   (it unfolds the invariant). This replaces the explicit `cbn [...]` lists
+   and the destruct-then-`cbn` of slot records.
+2. **Record updates.** Rewrite projections of updates (`ka_mem (k <|
+   ka_procs := t |>) = ka_mem k`, `ea_cfree (a <| ea_owner := v |>) = ea_cfree
+   a`) with a database of projection-update lemmas, one per pair of fields.
+   They are mechanical (generated, see "To ponder"); they keep slot records
+   abstract instead of destructing them.
+3. **Lookups.** Rewrite `t !! i` with a hypothesis `t !! i = Some a`;
+   `<[j := x]> t !! i` with `list_lookup_insert_ne/eq` (index side condition
+   by the solver); `aset_A t i v` with `aset_A_lookup`.
+4. **Calls.** A helper call `F args` in the vessel with a lemma in the call
+   database: an equation (`Proc_get_reg_A`, `Mon_get_pid_A`,
+   `Mem_introspect_raw_A`, ...) is rewritten; an existential lemma
+   (`Proc_set_reg_A`, `Sched_set_A`, `Mem_clear_slot_A`, ...) is
+   instantiated at the arguments found in the goal, its preconditions are
+   discharged by the solver, its equation rewritten, and its abstract facts
+   (`ptable_reg_upd ... = Some T'`, `sched_abs_A s' = ...`) kept for the
+   finish. This generalizes `set_regs` (`FSyscall.v`).
+5. **Cases.** A `match s with ...` in the specification whose scrutinee has
+   a case lemma: a lemma of the shape `match s with None => P | Some x => Q x
+   end`. All access and check lemmas already have this shape (`mon_access`,
+   `Mon_introspect_check_A`, `Mon_reg_get_check_A`, ...). Destruct `s`
+   with the lemma, open the facts (`exists a, t !! i = Some a /\ ...`) and
+   substitute the capability.
+6. **Decisions.** Case on the first `decide P` of the specification; then
+   rewrite every `bool_decide Q` of the vessel that the case decides
+   (`bool_decide_eq_true_2/false_2` by the solver). A `bool_decide` of the
+   vessel that no decision of the specification decides (guards against
+   wrap-around, range checks) is cased on directly; the solver closes the
+   impossible branches.
+7. **Arithmetic.** Rewrite `add_n`/`sub_n`/`mod_n` to exact arithmetic when
+   the solver proves the bounds.
+
+The **solver** `fs_solve` is `done`, `eassumption`, and `lia` after
+`modulus64`/`MEM_ADDR_LIMIT_Z`, on a context enriched by a **facts hook**:
+when a lookup hypothesis enters the context, add what the invariant says
+about the element (for tables: `dwf_*`, `*_small`, `mem_repr_A`, `tsl_slot_A`;
+for processes: the lengths of `procs_wf`), once. This replaces the
+explicit `pose proof (mon_small ...)` and `destruct (mem_slot ...)`.
+
+The **finish** `fs_finish`, when the vessel side is `Some _` or `ret _`:
+for `op_A`, `eexists; split_and!`, the state by `reflexivity`, the
+abstraction by rewriting with the abstraction database (`dabs_set_*`,
+`dtable_insert`, `dcap_abs_nonempty/empty` with the solver for the free
+field, the facts kept from calls) then `reflexivity`, or `f_equal` and the
+solver for index arithmetic left over (`i + af - cs` against `i + (af -
+cs)`); the representation by `repr_A_set_*`, `dtable_repr_insert`,
+`Forall_insert` and the solver; the control fields by `done`. For `sys_op_A`,
+the same plus the unwinding of register writes into the epilogue
+(`sys_ret_A`). For equations, `f_equal` and the solver.
+
+### Generic and S3K-specific parts
+
+- `Lib/FsTactics.v` (generic, no S3K import): the loop, reduction with a
+  blacklist hook, lookups and `aset`-style writes, the decision
+  synchronization, the arithmetic of `Lib/WordRel.v`, the solver with its
+  facts hook, the case and call mechanisms, and the finish skeleton with hooks
+  for the result relation.
+- `Vessel/FsS3K.v`: the blacklist, the databases (call lemmas, case lemmas,
+  abstraction and representation lemmas, projection-update lemmas), the facts
+  hook, and the finish for `op_A`/`sys_op_A`.
+- Databases: rewrite-only ones as `Hint Rewrite` databases (`autorewrite ...
+  using fs_solve`, which handles side conditions); the call and case
+  databases, which match on the head constant of a subterm and instantiate
+  a lemma at its arguments, as Ltac hooks first (a `lazymatch` per entry,
+  as `arm` in `Top.v`), and as an Elpi database keyed by head constant if
+  the lists grow beyond ~20 entries (the call database will have about 20).
+
+### Expectations and how to measure
+
+- Statements stay as they are (856 spec lines). The target is the 1514 proof
+  lines: most operation proofs should become `fs_run` with a hint or two
+  (e.g., which record to keep abstract, a lemma that is not in a database).
+  The arms in `FSyscall.v` are already short; `Top.v`'s epilogue lemmas are
+  list reasoning outside the tactic's scope and stay plain.
+- C11 tries it on `FMon.v` first (all four patterns occur: access, helper
+  calls, two slots with arithmetic, decisions on both sides) and records
+  proof LOC and time against the plain version before going on.
+- The machinery (`FsTactics.v`, `FsS3K.v`, generated lemmas) counts for step
+  4, against the 962 lines of the existing automation.
 
 ## Observations so far
 
