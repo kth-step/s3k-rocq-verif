@@ -61,26 +61,99 @@ Code lives in `theories/Verif/Vessel/` (S3K-specific) and `theories/Verif/Lib/`
   Emptiness of slots, identifiers as `option nat`, PMP unpacking, overflow and
   the specification's control flow are handled here.
 
-## Progress
+## Chunks
 
-- [x] Baseline measurements
-- [x] `Lib/Param.v`, `Lib/WordRel.v`
-- [x] `Vessel/Ops.v` (116 operations), `Vessel/Vessel.v` (87 vessels with
-  parametricity), `Vessel/Conc.v` (`ops_C`, 87 conversion checks)
-- [x] Abstract instance (`Vessel/Abs.v`) and data step (`Vessel/Data.v`):
-  `ops_R` relates all 116 operations; `syscall_step_data`, `Sched_sched_data`
-  relate the entry points by parametricity
-- [x] `Vessel/Dabs.v`: `dabs`, `kabs_dabs`, `repr_A`, `kinv_dec`; decoded
-  capability tables generically (`DCap`, `dtable_wf_of`)
-- [x] `Vessel/FProc.v`: process helpers (state, flags, acquire, suspend, release,
-  registers, PMP entries)
-- [x] `Vessel/FCap.v`: `op_A`, access check generically (`vaccess_spec`), updates
-- [ ] Functional step: capability kinds. Done: monitor delete, transfer,
-  derive, revoke (`Vessel/FMon.v`). Next: monitor suspend, reg_set, get_pid,
-  introspection; then `Tsl`, `Mem` the same way
-- [ ] Functional step: processes, scheduler
-- [ ] Functional step: syscall arms, dispatch, top level
-- [ ] Steps 2-4
+Step 1 and steps 2-4 are split into chunks, each sized for one session. A
+chunk lists its files, what to prove, where the existing proof is (to mirror
+statements and reasoning, not tactics), and when it is done. Chunks are done in
+order unless noted; a chunk only depends on earlier ones.
+
+### Starting a chunk
+
+- Read this file, then the headers of the `Vessel/F*.v` files the chunk builds on.
+- Build a file with `dune build ./theories/Verif/Vessel/X.vo`; the full build
+  with `dune build`. For a goal in the middle of a proof, copy the prefix of
+  the file to the scratchpad, end it with `Show. Admitted.`, and compile it
+  inside `_build/default` with `rocq c -Q theories S3K`.
+- Add each new file to `theories/Verif/Make` (under the `Vessel/` block) and
+  run the static checks of `AGENTS.md` before committing.
+- At the end: tick the chunk below, add any observation, commit.
+
+### Conventions of the functional step
+
+- State results with `op_A` (`FCap.v`) for capability operations; with
+  explicit equations (`F_G ops_A k ... = Some ...`) for helpers, as in `FProc.v`.
+- Hypotheses: `kinv_A k` and `id_of ob = Some oa` for the caller; arguments
+  that come from registers are numbers below `Int64.modulus`.
+- Proof pattern (see `FMon.v`): `unfold` the vessel and the specification,
+  `change (kmon_tbl (dabs k)) with (dtable_abs k.(ka_mon))`, the access lemma
+  (`mon_access`), `destruct` the slot record, then `cbn [ops_A ...]` with an
+  explicit list of projections, `aset_A_lookup`, `add_n_small`/`sub_n_small`
+  with the bounds of `dtable_wf`, `dabs_set_*`, `dtable_insert`,
+  `dcap_abs_nonempty`/`dcap_abs_empty`, `repr_A_set_*`.
+
+### Step 1: plain proofs
+
+- [x] **C0 Infrastructure.** Baseline; `Lib/Param.v`, `Lib/WordRel.v`;
+  `Vessel/Ops.v` (116 operations), `Vessel.v` (87 vessels), `Conc.v`
+  (`ops_C`, 87 conversion checks), `Abs.v`, `Data.v` (`ops_R`,
+  `syscall_step_data`, `Sched_sched_data`), `Dabs.v` (`dabs`, `kabs_dabs`,
+  `repr_A`, `kinv_dec`, `DCap`, `dtable_wf_of`), `FProc.v` (all process
+  helpers), `FCap.v` (`op_A`, `vaccess_spec`, updates).
+- [ ] **C1 Monitor, rest** (`FMon.v`). Done: delete, transfer, derive, revoke.
+  To do: `Mon_get_pid_G`, `Mon_introspect_check_G`, `Mon_introspect_raw_G`,
+  `Mon_reg_get_check_G`, `mon_suspend_A`, `mon_reg_set_A`. Existing:
+  `MonSpec.v`. Done when the statements of all `MonSpec` lemmas have
+  decoded counterparts (except the vreg ones: arms 24-27 are excluded).
+- [ ] **C2 Time slices** (new `FTsl.v`, with `Sched_set_G` first). Valid
+  access, delete, derive, transfer, revoke, introspect check, raw0, raw1.
+  Existing: `TslSpec.v`, `SchedSpec.v` (`Sched_set`), `TslAbs.v`. The
+  schedule facts of `tsl_table_wf`/`sched_wf` are needed on decoded data
+  (cf. `KernelInv.tsl_slot`, `sched_shape`); derive them in `FTsl.v` or `FCap.v`.
+- [ ] **C3 Memory, part 1** (new `FMem.v`). Valid access, `Mem_clear_slot_G`,
+  delete, transfer, revoke. Existing: `MemSpec.v`, `MemAbs.v`. Uses
+  `Proc_pmp_clear_A`.
+- [ ] **C4 Memory, part 2** (`FMem.v` or new `FMemPmp.v`). Derive
+  (`Mem_derivable_G`), PMP set (`Mem_valid_pmpconf_G`, NAPOT decoding, the
+  guarded wrap-around of `Mem_valid_pmpconf_abs`), introspect check, raw,
+  base, size. Existing: `MemSpec.v`, `MemAbs.v`.
+- [ ] **C5 Scheduler** (new `FSched.v`). `Sched_sched_G` at `ops_A` against
+  `exec_sched`, with the timeout as `add_n`. Existing: `TopRefine.sched_refine`,
+  `SchedAbs.v`, `KernelInv.kinv_hsched`, `kinv_sched_proc`. Independent of
+  C2-C4: can be done any time after C0.
+- [ ] **C6 Syscall arms, part 1** (new `FSyscall.v`). Decoded `sys_finish` and
+  `sys_op_A` (as `SyscallSpec.sys_op_spec`), `sys_op_of_op_A`, `sys_err`;
+  arms pid_get, sync, yield, invalid; the arms that are one capability
+  operation (deletes, derives, revokes, suspend); the grant arms through
+  `Mon_get_pid_G` (`sys_mon_target`). Needs C1-C4.
+- [ ] **C7 Syscall arms, part 2** (`FSyscall.v`). Arms that write result
+  registers (`retl_reg_upd`, `regs_eq` reasoning): the three introspections,
+  mon_reg_get; and mon_reg_set, mon_yield (caller busy, so not the target),
+  mem_set, mon_mem_set, mem_derive (permission bits). Existing:
+  `SyscallSpec.v`, `KernelAbs.retl_*`.
+- [ ] **C8 Top level** (new `Top.v`). Dispatch (decoding of the syscall
+  number, exclusion of 24-27), the handler epilogue (pc + 4, a0, release), and
+  `syscall_refine'`, `sched_refine'`, `syscall_step_kinv'`, `sched_kinv'`
+  composed from `syscall_step_data`/`Sched_sched_data`, `kinv_dec`,
+  `kabs_dabs`. Done when each has the type of its `TopRefine` counterpart
+  (check with `type of`) and the same `Print Assumptions`.
+- [ ] **C9 Measure step 1.** `coqwc` and `bench/time_files.sh` (3 runs) on
+  `Lib/Param.v`, `Lib/WordRel.v`, `Vessel/*.v`; table in this file, split into
+  vessels/instances (mechanical), data step, functional step.
+
+### Steps 2-4
+
+- [ ] **C10 Tactic design.** Survey the plain proofs of C1-C8 for recurring
+  steps; design the tactic (stepping the abstract program and the
+  specification together, finding facts by shape) and its databases. Write
+  the design here before implementing.
+- [ ] **C11 Tactic implementation** (generic part in `Lib/`, S3K hooks in
+  `Vessel/`), tried on `FMon.v`.
+- [ ] **C12 Automate** the remaining `F*.v` files, keeping the plain ones for
+  the comparison (e.g. as `F*Plain.v`, excluded from the default build or
+  kept in a tag).
+- [ ] **C13 Measure and compare**: plain vs automated (step 3), automated vs
+  the existing approach including machinery (step 4). Write the report.
 
 ## Observations so far
 
