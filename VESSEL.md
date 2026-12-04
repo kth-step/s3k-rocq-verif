@@ -129,12 +129,15 @@ order unless noted; a chunk only depends on earlier ones.
   (`pmp_slot_abs_slot_of`), invalid; for a caller `pr` at `p`: the three
   introspections and mon_reg_get (`set_reg_A`, `retl_reg_upd_A` and the
   tactics `set_regs`, `sys_ret_A`), mon_yield (caller busy).
-- [ ] **C8 Top level** (new `Top.v`). Dispatch (decoding of the syscall
-  number, exclusion of 24-27), the handler epilogue (pc + 4, a0, release), and
-  `syscall_refine'`, `sched_refine'`, `syscall_step_kinv'`, `sched_kinv'`
-  composed from `syscall_step_data`/`Sched_sched_data`, `kinv_dec`,
-  `kabs_dabs`. Done when each has the type of its `TopRefine` counterpart
-  (check with `type of`) and the same `Print Assumptions`.
+- [x] **C8 Top level** (`Top.v`). `dispatch_A` (decoding of the syscall
+  number with `TopRefine.decode_spec`/`decode_large`, exclusion of 24-27, one
+  arm per constructor), the epilogue on the abstract process table
+  (`epi_same`, `epi_release`: the handler writes then releases, the
+  specification releases then writes), `syscall_step_A`; `syscall_refine'`,
+  `sched_refine'`, `syscall_step_kinv'`, `sched_kinv'` from the data step
+  (`data_Some`), `kinv_dec`, `kabs_dabs`. Each has the type of its `TopRefine`
+  counterpart (checked with `constr_eq` on `type of`) and the same `Print
+  Assumptions`.
 - [ ] **C9 Measure step 1.** `coqwc` and `bench/time_files.sh` (3 runs) on
   `Lib/Param.v`, `Lib/WordRel.v`, `Vessel/*.v`; table in this file, split into
   vessels/instances (mechanical), data step, functional step.
@@ -194,6 +197,14 @@ order unless noted; a chunk only depends on earlier ones.
   unwind the writes into the update of the epilogue). These are plain Ltac
   over the definitions and lemmas, but they are the first automation in the
   plain proofs; C10 should take them as a starting point.
+- Same assumptions needs care: `config.proc_cnt_le_65535` (used once, for
+  `FProc.pid_small`) depends on the axiom `config.kernel_config`, which the
+  existing proofs avoid; the bound from `PROC_CNT_def` (a word value, known to
+  `lia` through `Config.v`) gives the same fact with the assumptions of
+  `TopRefine`.
+- The top level reuses from `TopRefine.v` only the definition `syscall_step`
+  and the decoding facts of syscall numbers; the composition with the data
+  step is a few lines per theorem (`option_R` of `R_K` at `Some k'`).
 
 ## To ponder: generating the boilerplate with Elpi
 

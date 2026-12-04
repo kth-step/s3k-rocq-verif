@@ -22,7 +22,7 @@ number, one-based. *)
 (** A process identifier below [PROC_CNT] is far below [2^64]. *)
 Lemma pid_small pid p : id_of pid = Some p -> p < PROC_CNT -> (Z.of_nat pid < Int64.modulus)%Z.
 Proof.
-  unfold id_of. case_decide; [done|]. intros [= <-] Hp. pose proof proc_cnt_le_65535.
+  unfold id_of. case_decide; [done|]. intros [= <-] Hp.
   rewrite modulus64. lia.
 Qed.
 
