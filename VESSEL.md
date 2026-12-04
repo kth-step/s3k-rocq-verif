@@ -141,18 +141,38 @@ order unless noted; a chunk only depends on earlier ones.
 - [x] **C9 Measure step 1.** Data in `bench/vessel/` (`step1_times.csv`,
   `step1_summary.txt`, `step1_coqwc.txt`). CPU time is user + sys, best of 3.
 
+  The baseline (all of `Verif`) splits into a layer that both approaches use,
+  and the existing approach's own files. The plain approach imports the
+  shared layer and is all new; its files are measured against the Dune-built
+  dependencies, so the shared layer is not in its numbers.
+
   | Part | Files | spec | proof | CPU s |
   |---|---|---:|---:|---:|
-  | Mechanical | `Ops`, `Vessel`, `Conc`, `Abs` | 1548 | 87 | 12.0 |
-  | Data step | `Lib/Param`, `Lib/WordRel`, `Data` | 228 | 126 | 3.0 |
-  | Functional step | `Dabs`, `FCap`, `FProc`, `FMon`, `FTsl`, `FMem`, `FSched`, `FSyscall`, `Top` | 856 | 1514 | 17.3 |
-  | **Total** | | **2632** | **1727** | **32.4** |
-  | Baseline (all of `Verif`, incl. automation) | | 2423 | 1597 | 114.4 |
+  | **Shared** (definitions, abstractions, invariant) | `Lib/Word`, `Lib/Abs`, `Lib/WordZify`, `Bits`, `Config`, `CapAbs`, `MonAbs`, `TslAbs`, `MemAbs`, `ProcAbs`, `SchedAbs`, `KernelAbs`, `KernelInv` | 912 | 770 | 21.4 |
+  | **Existing approach** | | **1511** | **827** | **93.1** |
+  | – automation | `Lib/Gen`, `Lib/Wp`, `Lib/WpTactics`, `Lib/AbsTactics`, `CapTactics`, `KernelTactics`, `S3KGen` | 760 | 202 | 7.5 |
+  | – specs and proofs | `CapSpec`, `ProcSpec`, `MonSpec`, `TslSpec`, `MemSpec`, `SchedSpec`, `SyscallSpec`, `TopRefine` | 751 | 625 | 85.6 |
+  | **Plain approach** | | **2632** | **1727** | **32.4** |
+  | – mechanical | `Ops`, `Vessel`, `Conc`, `Abs` | 1548 | 87 | 12.0 |
+  | – data step | `Lib/Param`, `Lib/WordRel`, `Data` | 228 | 126 | 3.0 |
+  | – functional step | `Dabs`, `FCap`, `FProc`, `FMon`, `FTsl`, `FMem`, `FSched`, `FSyscall`, `Top` | 856 | 1514 | 17.3 |
 
-  The plain approach has about the same LOC as the existing approach, with no
-  automation machinery, and checks in 28% of the time. Most proof lines are
-  the functional step; the costliest single file is `Ops.v` (`derive.param2`
-  on the record and its 116 projections).
+  - LOC: the plain approach has 4359 lines against 2338 for the existing
+    approach (of which 962 are its automation). Without the mechanical part,
+    which could be generated (see "To ponder" below), the hand-written plain
+    proofs are 2720 lines, against 1376 for the existing specs and proofs.
+    Most plain proof lines are the functional step.
+  - Time: the plain approach checks in 35% of the CPU time of the existing
+    one (32.4 s against 93.1 s); the hand-written part alone in 20.3 s against
+    85.6 s. The costliest plain file is `Ops.v` (`derive.param2` on the record
+    and its 116 projections); the costliest existing ones are `MemSpec.v` and
+    `TslSpec.v`.
+  - Caveats: the shared layer is not automation-free (several of its files
+    import `Wp` or `Gen` and register lemmas for the existing tactics); the
+    split above puts each file on one side. `Conc.v` and `Top.v` import
+    `TopRefine` (for the definition `syscall_step` and the decoding facts of
+    syscall numbers), so building the plain approach currently builds the
+    existing one too; moving those to a shared file would cut the dependency.
 
 ### Steps 2-4
 
