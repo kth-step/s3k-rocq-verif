@@ -124,11 +124,11 @@ order unless noted; a chunk only depends on earlier ones.
   arms); pid_get, sync, yield; mon/tsl/mem delete and revoke, mon/tsl
   derive, suspend; `sys_mon_target_A` and the three grants. Arms take the
   register words `i` and call the vessel at `w2n i`, as the dispatch does.
-- [ ] **C7 Syscall arms, part 2** (`FSyscall.v`). Arms that write result
-  registers (`retl_reg_upd`, `regs_eq` reasoning): the three introspections,
-  mon_reg_get; and mon_reg_set, mon_yield (caller busy, so not the target),
-  mem_set, mon_mem_set, mem_derive (permission bits). Existing:
-  `SyscallSpec.v`, `KernelAbs.retl_*`.
+- [x] **C7 Syscall arms, part 2** (`FSyscall.v`). mem_derive (permission
+  bits), mon_reg_set, `sys_mem_set_A` with mem_set and mon_mem_set
+  (`pmp_slot_abs_slot_of`), invalid; for a caller `pr` at `p`: the three
+  introspections and mon_reg_get (`set_reg_A`, `retl_reg_upd_A` and the
+  tactics `set_regs`, `sys_ret_A`), mon_yield (caller busy).
 - [ ] **C8 Top level** (new `Top.v`). Dispatch (decoding of the syscall
   number, exclusion of 24-27), the handler epilogue (pc + 4, a0, release), and
   `syscall_refine'`, `sched_refine'`, `syscall_step_kinv'`, `sched_kinv'`
@@ -189,6 +189,11 @@ order unless noted; a chunk only depends on earlier ones.
   lemmas of `MemAbs.v` apply unchanged (`change`, then `perm_subset_abs`);
   only the range checks, which mix numbers and words, are reproved on `nat`
   (`add_n_wrap` for the wrap-around of `base + size`).
+- The arms writing result registers needed two small local tactics
+  (`set_regs`: one `Proc_set_reg_A` per write, found by shape; `sys_ret_A`:
+  unwind the writes into the update of the epilogue). These are plain Ltac
+  over the definitions and lemmas, but they are the first automation in the
+  plain proofs; C10 should take them as a starting point.
 
 ## To ponder: generating the boilerplate with Elpi
 
