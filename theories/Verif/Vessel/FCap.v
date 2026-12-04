@@ -45,6 +45,7 @@ Qed.
 Lemma ka_err_set_err k e : ka_err (k <| ka_err := e |>) = e. Proof. by destruct k. Qed.
 Lemma ka_active_set_err k e : ka_active (k <| ka_err := e |>) = ka_active k. Proof. by destruct k. Qed.
 Lemma ka_reload_set_err k e : ka_reload (k <| ka_err := e |>) = ka_reload k. Proof. by destruct k. Qed.
+Lemma ka_mem_set_procs k t : ka_mem (k <| ka_procs := t |>) = ka_mem k. Proof. by destruct k. Qed.
 
 Lemma dabs_set_mon k t : dabs (k <| ka_mon := t |>) = dabs k <| kmon_tbl := dtable_abs t |>.
 Proof. by destruct k. Qed.

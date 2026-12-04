@@ -108,9 +108,9 @@ order unless noted; a chunk only depends on earlier ones.
   `Sched_set_A` (as `sched_set` on `sched_abs_A`), `tsl_slot_A` (extents of a
   non-empty slot, from `tsl_table_wf`); access, delete, transfer, derive,
   revoke, introspect check, raw0, raw1.
-- [ ] **C3 Memory, part 1** (new `FMem.v`). Valid access, `Mem_clear_slot_G`,
-  delete, transfer, revoke. Existing: `MemSpec.v`, `MemAbs.v`. Uses
-  `Proc_pmp_clear_A`.
+- [x] **C3 Memory, part 1** (`FMem.v`). `Mem_clear_slot_A` (as
+  `ptable_pmp_try_clear`), access, `mem_slot` (slot and owner facts of a
+  slot), delete, transfer, revoke.
 - [ ] **C4 Memory, part 2** (`FMem.v` or new `FMemPmp.v`). Derive
   (`Mem_derivable_G`), PMP set (`Mem_valid_pmpconf_G`, NAPOT decoding, the
   guarded wrap-around of `Mem_valid_pmpconf_abs`), introspect check, raw,
@@ -176,6 +176,13 @@ order unless noted; a chunk only depends on earlier ones.
   this is shorter than the explicit `cbn [...]` lists of `FMon.v`. A
   `destruct (decide P)` also rewrites the specification's own `decide P`, so no
   `rewrite decide_True` is needed for it afterwards.
+- Since the `Settable` instances are derived by RecordUpdate, `cbn [proj]`
+  no longer reduces a projection of an update (`ka_mem (k <| ka_procs := t
+  |>)`, `ea_cfree (a <| ea_owner := 0 |>)`): use projection lemmas
+  (`ka_mem_set_procs`) or the guarded full `cbn` on the goal.
+- Guarded `cbn` must exclude `MEM_ADDR_LIMIT` (`2 ^ 56` in `nat`), and must
+  not run on the context, where it unfolds `kinv_A` and `mem_repr_A`:
+  either one makes the proof hang.
 
 ## To ponder: generating the boilerplate with Elpi
 
