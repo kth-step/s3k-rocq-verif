@@ -176,3 +176,94 @@ order unless noted; a chunk only depends on earlier ones.
   this is shorter than the explicit `cbn [...]` lists of `FMon.v`. A
   `destruct (decide P)` also rewrites the specification's own `decide P`, so no
   `rewrite decide_True` is needed for it afterwards.
+
+## To ponder: generating the boilerplate with Elpi
+
+Much of `Vessel/` is mechanical. Which parts could an Elpi command generate,
+and from what? Split by whether the generator is *Barocq-general* (works for
+any Barocq program, given its generated code and a small annotation) or the
+content is *S3K-specific* (tied to the specification `ExecSem`, or to the
+capability-kernel domain). Line counts are `coqwc` spec + proof at chunk C2.
+
+### Barocq-general
+
+The input is the generated code plus a **role map**: which `u64` (and `u32`)
+fields, parameters and results are numbers (`N`: indices, extents,
+identifiers, lengths) and which are bit-level words (`W`). The Barocq types do
+not carry it: `S3K_ShallowR.v` uses `u64` for both (279 occurrences, no
+`usize`). Options: annotate by hand (per record field, per function
+parameter); infer it from use, as in type inference (an index of `.[ ]` or an
+operand of `<`/`+` on extents is `N`; an operand of `&`/`|`/`<<` is `W`), with
+the explicit `w2N`/`n2w` conversions of the vessels as the points where the
+two meet; or have Barocq distinguish them in the source (e.g., a `usize`-like
+type for numbers).
+
+Given the role map, these are mechanical:
+
+- `Ops.v` (246): one field per primitive the program uses: getter and setter
+  of each record field, `aget`/`aset`, the arithmetic, comparisons, literals
+  and conversions at each role. One type parameter per record type and per
+  role. The `derive.param2` calls (already Elpi).
+- `Vessel.v` (938): each generated function with its primitives replaced by
+  the projections of `o`; enum conversions (`Types_reg_t_to_Z`, ...) kept and
+  parametricity derived. The conversions that the role map requires (`w2N o
+  r`) are inserted where a `W` flows into an `N` position.
+- `Conc.v` (301): `ops_C` is the primitives themselves; the `F_C : F_G ops_C =
+  F` lemmas are each `reflexivity`.
+- `Abs.v` (150): one decoded record per Barocq record (`N` fields become
+  `nat`, `W` fields stay, nested records and lists follow); `ops_A`:
+  projections and updates mechanical, the numeric operations from a fixed
+  generic library per role (`Lib/WordRel.v`: `add_n`, `cmp_n`, ...), `aset_A`.
+- `Data.v` (163): the decoders `*_dec` (`w2n` on `N` fields, identity on `W`,
+  `fmap` on lists, recursion on nested records), the relations `R_*` as their
+  graphs, the relatedness lemma of each field getter and setter (by
+  `reflexivity` after `destruct`), `ops_R` from them and the fixed library
+  lemmas (replacing the `op_R` dispatch tactic by named lemmas), and the data
+  theorems of the entry points (`syscall_step_data`, `Sched_sched_data`) from
+  the `_R` lemma of the vessel and `ops_R`.
+- From `FCap.v`: the commutation lemmas of an abstraction that is defined
+  field-wise (`dabs_set_*`: an update of field `f` is an update of the
+  abstract field built from `f`, or invisible if no abstract field uses `f`),
+  of a representation invariant that is a record of per-field predicates
+  (`repr_A_set_*`), and the projection-after-update lemmas (`ka_err_set_err`,
+  ...). Generic as "frame lemmas" of record-to-record maps; not tied to
+  Barocq at all, so they could live in a generic `Lib` command.
+- Settable instances: now derived by RecordUpdate itself.
+
+Together this is about 1800 of the 3135 lines of `Vessel/` and `Lib/Param.v`,
+`Lib/WordRel.v` (the library files are written once).
+
+### S3K-specific
+
+- `Dabs.v` (224): the abstraction to the specification (`dabs`, the one-based
+  identifiers `id_of`, `slot_of`, `perm_abs`), the representation invariant
+  `repr_A`, `kinv_A`, and `kabs_dabs`/`kinv_dec` linking them to the existing
+  `kabs`/`kinv`. One idea in between: *derive* `dabs` from the existing `kabs`
+  by rewriting `w2n (field x)` to the decoded field, which gives `kabs = dabs ∘
+  ks_dec` by construction. This works whenever `kabs` reads `N` fields only
+  through `w2n`, which the role map predicts; the generator would be
+  Barocq-general, its input (`kabs`) S3K-specific.
+- `DCap`, `dtable_*`, `dtable_wf_of`, `vaccess_spec`: generic for capability
+  tables (owner, free, size, data) but not for Barocq programs: a library for
+  the capability-kernel domain.
+- The functional step (`FProc.v`, `FMon.v`, `FTsl.v`, ...): S3K-specific
+  statements; the proofs are what the tactic of C10-C11 is meant to automate,
+  and that tactic is Barocq-general (it steps pure programs over the decoded
+  instance).
+
+### Questions
+
+- How much of the role map can be inferred, and is a mismatch (a field used
+  as both `N` and `W`) a design smell in the Barocq source or a legitimate
+  conversion?
+- Should the generator be one command (`Barocq.vessel` over a list of
+  functions and a role map, emitting all of the above) or a set of small
+  derivations in the style of `derive` (`derive.decoded_record`,
+  `derive.ops`, `derive.vessel`, ...)? The `derive` style composes with
+  `param2` and keeps each piece checkable on its own.
+- Could the Barocq compiler emit the vessels and `Ops` directly, since it
+  knows the primitives, instead of recovering them from the shallow
+  embedding?
+- What would generation change in the comparison of step 4: the generated
+  files would count as machinery (the generator) rather than per-program
+  lines.
