@@ -67,7 +67,9 @@ Code lives in `theories/Verif/Vessel/` (S3K-specific) and `theories/Verif/Lib/`
 - [x] `Lib/Param.v`, `Lib/WordRel.v`
 - [x] `Vessel/Ops.v` (116 operations), `Vessel/Vessel.v` (87 vessels with
   parametricity), `Vessel/Conc.v` (`ops_C`, 87 conversion checks)
-- [ ] Abstract instance and data step
+- [x] Abstract instance (`Vessel/Abs.v`) and data step (`Vessel/Data.v`):
+  `ops_R` relates all 116 operations; `syscall_step_data`, `Sched_sched_data`
+  relate the entry points by parametricity
 - [ ] Functional step: capability kinds
 - [ ] Functional step: processes, scheduler
 - [ ] Functional step: syscall arms, dispatch, top level
