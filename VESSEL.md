@@ -115,10 +115,10 @@ order unless noted; a chunk only depends on earlier ones.
   `Mem_valid_pmpconf_A` (the guarded wrap-around, on decoded slots); derive,
   PMP set (with `slot_of reg` for the slot argument), introspect check, raw,
   base, size.
-- [ ] **C5 Scheduler** (new `FSched.v`). `Sched_sched_G` at `ops_A` against
-  `exec_sched`, with the timeout as `add_n`. Existing: `TopRefine.sched_refine`,
-  `SchedAbs.v`, `KernelInv.kinv_hsched`, `kinv_sched_proc`. Independent of
-  C2-C4: can be done any time after C0.
+- [x] **C5 Scheduler** (`FSched.v`). `kinv_sched_proc_A`, `sched_A`:
+  `Sched_sched_G` against `exec_sched`, with the active process as `id_of
+  ka_active` and the timeout as `mod64 fin` (the original has `nat_to_int64
+  fin`).
 - [ ] **C6 Syscall arms, part 1** (new `FSyscall.v`). Decoded `sys_finish` and
   `sys_op_A` (as `SyscallSpec.sys_op_spec`), `sys_op_of_op_A`, `sys_err`;
   arms pid_get, sync, yield, invalid; the arms that are one capability
