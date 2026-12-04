@@ -111,10 +111,10 @@ order unless noted; a chunk only depends on earlier ones.
 - [x] **C3 Memory, part 1** (`FMem.v`). `Mem_clear_slot_A` (as
   `ptable_pmp_try_clear`), access, `mem_slot` (slot and owner facts of a
   slot), delete, transfer, revoke.
-- [ ] **C4 Memory, part 2** (`FMem.v` or new `FMemPmp.v`). Derive
-  (`Mem_derivable_G`), PMP set (`Mem_valid_pmpconf_G`, NAPOT decoding, the
-  guarded wrap-around of `Mem_valid_pmpconf_abs`), introspect check, raw,
-  base, size. Existing: `MemSpec.v`, `MemAbs.v`.
+- [x] **C4 Memory, part 2** (`FMem.v`). `add_n_wrap`, `Mem_derivable_A`,
+  `Mem_valid_pmpconf_A` (the guarded wrap-around, on decoded slots); derive,
+  PMP set (with `slot_of reg` for the slot argument), introspect check, raw,
+  base, size.
 - [ ] **C5 Scheduler** (new `FSched.v`). `Sched_sched_G` at `ops_A` against
   `exec_sched`, with the timeout as `add_n`. Existing: `TopRefine.sched_refine`,
   `SchedAbs.v`, `KernelInv.kinv_hsched`, `kinv_sched_proc`. Independent of
@@ -183,6 +183,12 @@ order unless noted; a chunk only depends on earlier ones.
 - Guarded `cbn` must exclude `MEM_ADDR_LIMIT` (`2 ^ 56` in `nat`), and must
   not run on the context, where it unfolds `kinv_A` and `mem_repr_A`:
   either one makes the proof hang.
+- Word-level helpers (`Mem_pmpconf_byte_G`, `Mem_napot_decode_*_G`,
+  `Mem_perm_subset_G`, `Mem_perm_valid_G`) are convertible at `ops_A` to the
+  generated ones, because bit-level words are not decoded. So the permission
+  lemmas of `MemAbs.v` apply unchanged (`change`, then `perm_subset_abs`);
+  only the range checks, which mix numbers and words, are reproved on `nat`
+  (`add_n_wrap` for the wrap-around of `base + size`).
 
 ## To ponder: generating the boilerplate with Elpi
 
