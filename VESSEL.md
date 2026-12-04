@@ -100,11 +100,10 @@ order unless noted; a chunk only depends on earlier ones.
   `syscall_step_data`, `Sched_sched_data`), `Dabs.v` (`dabs`, `kabs_dabs`,
   `repr_A`, `kinv_dec`, `DCap`, `dtable_wf_of`), `FProc.v` (all process
   helpers), `FCap.v` (`op_A`, `vaccess_spec`, updates).
-- [ ] **C1 Monitor, rest** (`FMon.v`). Done: delete, transfer, derive, revoke.
-  To do: `Mon_get_pid_G`, `Mon_introspect_check_G`, `Mon_introspect_raw_G`,
-  `Mon_reg_get_check_G`, `mon_suspend_A`, `mon_reg_set_A`. Existing:
-  `MonSpec.v`. Done when the statements of all `MonSpec` lemmas have
-  decoded counterparts (except the vreg ones: arms 24-27 are excluded).
+- [x] **C1 Monitor** (`FMon.v`). Access, `Mon_get_pid_A`,
+  `Mon_introspect_check_A`, `Mon_introspect_raw_A`, `Mon_reg_get_check_A`,
+  delete, transfer, derive, revoke, suspend, reg set. The vreg operations are
+  left out (arms 24-27 are excluded); `Mon_yield_G` goes with its arm (C7).
 - [ ] **C2 Time slices** (new `FTsl.v`, with `Sched_set_G` first). Valid
   access, delete, derive, transfer, revoke, introspect check, raw0, raw1.
   Existing: `TslSpec.v`, `SchedSpec.v` (`Sched_set`), `TslAbs.v`. The
@@ -164,3 +163,11 @@ order unless noted; a chunk only depends on earlier ones.
   (`<| ... |>` reduces only on constructors: destruct the slot, or use
   projection lemmas such as `ka_err_set_err`), and with `cbn` reducing
   `decide` on both sides at once (`rewrite ?decide_True`).
+- Helpers that return a value (not a state) are stated as one equation whose
+  right-hand side is a `match` on the specification's access check (e.g.,
+  `Mon_get_pid_A` returns `S mpid`, i.e., the one-based identifier), or as a
+  `match` of equations when the success case carries a fact (introspect
+  check: `j < 32`; reg get check: the process record).
+- Operations that touch a controlled process compose with the `FProc.v`
+  lemmas through one bridge lemma (`mon_proc`: the process of a non-empty slot
+  exists, with its identifier); the rest is the same pattern as delete.
