@@ -1,8 +1,9 @@
 (** * Conversions between ExecSem and the Lem-generated semantics
 
     The Lem specification of the S3K executable semantics (s3k-verif,
-    [lem/*.lem]) is exported to Coq as [S3K.Lem.Semantics]. This file proves it
-    equivalent to the hand-written port [S3K.ExecSem].
+    [lem/*.lem]) is exported to Coq as [S3K.Lem.Semantics]. This file proves
+    conversion lemmas between many Lem-exported functions and the
+    correponding functions in [S3K.ExecSem].
 
     The two have separate but structurally identical datatypes. The functions
     [*_L] convert ExecSem values to Lem.Semantics values and are bijections
