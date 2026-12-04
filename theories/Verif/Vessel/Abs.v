@@ -44,15 +44,6 @@ Record kstate_A := mk_kstate_A {
   ka_err : int64;
 }.
 
-#[export] Instance frame_A_settable : Settable _ := settable! mk_frame_A <fa_pid; fa_length>.
-#[export] Instance tsl_A_settable : Settable _ :=
-  settable! mk_tsl_A <ta_owner; ta_cfree; ta_csize; ta_hart; ta_base; ta_size; ta_free>.
-#[export] Instance mon_A_settable : Settable _ := settable! mk_mon_A <ma_owner; ma_cfree; ma_csize; ma_pid>.
-#[export] Instance mem_A_settable : Settable _ :=
-  settable! mk_mem_A <ea_owner; ea_cfree; ea_csize; ea_slot; ea_rwx; ea_base; ea_size>.
-#[export] Instance kstate_A_settable : Settable _ :=
-  settable! mk_kstate_A <ka_procs; ka_sched; ka_tsl; ka_mon; ka_mem; ka_timeout; ka_active; ka_reload; ka_err>.
-
 (** Arrays: a write out of bounds fails, as in Barocq. *)
 Definition aset_A {A} (t : list A) (n : nat) (v : A) : option (list A) :=
   if decide (n < length t) then Some (<[ n := v ]> t) else None.
