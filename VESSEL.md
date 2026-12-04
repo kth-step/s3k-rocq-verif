@@ -195,9 +195,36 @@ order unless noted; a chunk only depends on earlier ones.
   the projection rule tries a `change` per projection name). Hooks cover the
   monitor table only so far; C12 adds the tsl and mem access cases, the
   schedule, `Mem_clear_slot`, and the finish for `sys_op_A`.
-- [ ] **C12 Automate** the remaining `F*.v` files, keeping the plain ones for
-  the comparison (e.g. as `F*Plain.v`, excluded from the default build or
-  kept in a tag).
+- [x] **C12 Automate.** All 15 capability operations (`op_A` results) are
+  proved by `unfold ...; fs_run`, with the statements of the plain files:
+  `FMonFs.v` (6), `FTslFs.v` (4), `FMemFs.v` (5, including PMP set). The
+  plain files stay as they are and are still built (the automated files use
+  their helper lemmas: access, `Sched_set_A`, `Mem_clear_slot_A`, the checks
+  of derive and PMP set).
+
+  | | plain proof lines | automated | plain CPU s (whole file) | automated CPU s |
+  |---|---:|---:|---:|---:|
+  | monitor (6 ops) | 128 | 6 | 1.78 | 5.78 |
+  | time slices (4 ops) | 134 | 4 | 2.45 | 10.22 |
+  | memory (5 ops) | 208 | 5 | 3.08 | 20.69 |
+  | **total** | **470** | **15** | 7.31 | 36.69 |
+  | machinery: `FsTactics.v` + `FsS3K.v` | | 73 + 300 | | 0.80 + 1.20 |
+
+  Not automated, and why:
+  - helper lemmas stated as equations or as `match`es (`*_access`,
+    `*_introspect_*_A`, `Mon_get_pid_A`, `Mon_reg_get_check_A`,
+    `Sched_set_A`, `Mem_clear_slot_A`, the checks): they are what the tactic
+    uses, and their statements need a finish for equations (not written);
+  - `FProc.v`: bit-level reasoning on process words, not the tactic's domain;
+  - `FSched.v`: one theorem with an existential result shape (`sched_A`);
+  - `FSyscall.v`: the arms are already one line each from the `op_A` lemmas,
+    except the register-writing ones, which have their own two tactics;
+  - `Top.v`: list reasoning on the process table and composition.
+
+  For the CPU time: checking with `fs_run` is about 5x slower than the plain
+  proofs (36.7 s against 7.3 s for the three files), but still faster than
+  the existing approach for the same operations (`MonSpec` 11.3 s, `TslSpec`
+  21.8 s, `MemSpec` 36.3 s, which also contain helpers).
 - [ ] **C13 Measure and compare**: plain vs automated (step 3), automated vs
   the existing approach including machinery (step 4). Write the report.
 
@@ -342,6 +369,28 @@ the same plus the unwinding of register writes into the epilogue
   case split besides `decide`/`bool_decide`.
 - The finish normalizes index arithmetic (`Nat.add_sub_assoc`,
   `Nat.sub_add_distr`) so that both sides meet without `f_equal`.
+
+### Lessons from automating the rest (C12)
+
+- **Facts produced by calls must be normalized like the goal** (projections,
+  known `Some` values, owners), or the specification term they should rewrite
+  has moved on (`id_of ob` against `Some oa`): `fs_norm_fact`.
+- **Generic case splits on `match` of the specification must come last**:
+  splitting on `ptable_pmp_try_clear ...` or `ptable_get ...` before the
+  call that produces its value loses the connection. They stay last in
+  `fs_step`, and the call rules must not be blocked by a missing bound: the
+  solver instantiates universally quantified facts (`p < PROC_CNT` from the
+  owner bound of a slot).
+- **Abstraction lemmas must be applied in a loop**, not as one ordered
+  `rewrite ?a, ?b, ...`: nested updates come in any order.
+- **Never a full `cbn`** in a hook: `mem_repr_A` contains `MEM_ADDR_LIMIT`
+  (the hang of C3 again). Only explicit lists.
+- Specification records updated on literals (`ci <| cowner := None |>`)
+  need `set` in the `cbn` list; it only fires on constructors, so the
+  decoded state on variables is unaffected.
+- Adding a file's operations took 5 to 10 new hook rules each (time slices:
+  schedule; memory: clear slot, derive check, PMP calls, `slot_of`, option
+  splits), none specific to one operation.
 
 ## Observations so far
 

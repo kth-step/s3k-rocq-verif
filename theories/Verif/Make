@@ -49,3 +49,5 @@ Vessel/FSyscall.v
 Vessel/Top.v
 Vessel/FsS3K.v
 Vessel/FMonFs.v
+Vessel/FTslFs.v
+Vessel/FMemFs.v

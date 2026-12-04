@@ -58,6 +58,7 @@ Ltac fs_proj := fs_proj_hook.
 Ltac fs_lit :=
   match goal with
   | |- context [lit_n ?z] => let v := eval vm_compute in (lit_n z) in change (lit_n z) with v
+  | |- context [lit_n32 ?z] => let v := eval vm_compute in (lit_n32 z) in change (lit_n32 z) with v
   end.
 
 (** Lookups: known ones, in updated lists, and new ones of an index in range. *)
@@ -105,6 +106,9 @@ Ltac fs_split :=
   | |- context [@decide ?P ?d] => let H := fresh "Hd" in destruct (@decide P d) as [H|H]; fs_kill
   | |- context [@bool_decide ?P ?d] =>
       let H := fresh "Hd" in destruct (@bool_decide_reflect P d) as [H|H]; fs_kill
+  | |- context [match ?o with Some _ => _ | None => _ end] =>
+      lazymatch o with Some _ => fail | None => fail | _ => idtac end;
+      let H := fresh "Ho" in destruct o eqn:H; fs_kill
   | |- context [if ?b then _ else _] =>
       lazymatch b with true => fail | false => fail | _ => idtac end;
       let H := fresh "Hb" in destruct b eqn:H; fs_kill
