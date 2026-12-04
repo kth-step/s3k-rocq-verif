@@ -176,3 +176,14 @@ Proof.
   unfold R_n64, R_n32, w2n32, mod32. intros <-. unfold U32.of_u64.
   rewrite Int.unsigned_repr_eq, w2n_unsigned. reflexivity.
 Qed.
+
+(** ** Constants *)
+
+Lemma modulus64 : Int64.modulus = 18446744073709551616%Z.
+Proof. reflexivity. Qed.
+
+Lemma w2n_n2w_n n : (Z.of_nat n < Int64.modulus)%Z -> w2n (n2w_n n) = n.
+Proof.
+  intros H. unfold w2n, n2w_n. rewrite Int64.unsigned_repr; [lia|].
+  unfold Int64.max_unsigned. lia.
+Qed.
