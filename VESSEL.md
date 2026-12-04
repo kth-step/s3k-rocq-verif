@@ -225,8 +225,100 @@ order unless noted; a chunk only depends on earlier ones.
   proofs (36.7 s against 7.3 s for the three files), but still faster than
   the existing approach for the same operations (`MonSpec` 11.3 s, `TslSpec`
   21.8 s, `MemSpec` 36.3 s, which also contain helpers).
-- [ ] **C13 Measure and compare**: plain vs automated (step 3), automated vs
-  the existing approach including machinery (step 4). Write the report.
+- [x] **C13 Measure and compare.** See "Report" below.
+
+## Report (C13)
+
+All numbers are `coqwc` spec + proof lines and proof-check CPU time (user +
+sys, best of 3, against Dune-built dependencies), from `bench/baseline/` and
+`bench/vessel/`. The shared layer (definitions, abstractions, invariant:
+1682 lines, 21.4 s; see C9) is used by both approaches and left out below.
+"Automated" is the plain development with the 15 capability-operation proofs
+replaced by their `fs_run` versions and the tactic added; its time is given
+as a range, because the plain files are still built in full (the automated
+files use their helper lemmas).
+
+### What was built
+
+- **Same results.** `syscall_refine'`, `sched_refine'`, `syscall_step_kinv'`,
+  `sched_kinv'` have the types of the `TopRefine` theorems (syntactically,
+  `constr_eq`) and the same `Print Assumptions`.
+- **Clean separation.** The data step (Barocq words and records to decoded
+  numbers and records) is one theorem `Ops_R ops_C ops_A` plus parametricity
+  (`derive.param2`) for all 87 vessels: no per-function proof. The functional
+  step (decoded program against the specification) is pure: two terms
+  compared by equality, no `wp`.
+
+### Step 3: plain against automated
+
+| | spec | proof | total | CPU s |
+|---|---:|---:|---:|---:|
+| Plain | 2632 | 1727 | 4359 | 32.4 |
+| Automated | 2982 | 1295 | 4277 | 64–71 |
+| – of which the 15 operations | (statements unchanged) | 15 (was 470) | | 36.7 (was ≤ 7.3) |
+| – of which the tactic (`FsTactics.v`, `FsS3K.v`) | 350 | 23 | 373 | 2.0 |
+
+- The tactic removes 455 proof lines for 373 lines of machinery; a net gain
+  of about 80 lines on these 15 proofs, and every new operation of the same
+  shape is now one line.
+- Checking is slower: about 5x on the operations (the loop tries its rules
+  in order at every step; the projection rule tries each named projection).
+  No tuning was attempted.
+- Not automated: helper lemmas (equation- or `match`-shaped), process
+  helpers (bit-level), the scheduler (one theorem), the register-writing
+  syscall arms (two local tactics), the top level (list reasoning). See C12.
+
+### Step 4: automated against the existing approach
+
+| | spec | proof | total | CPU s |
+|---|---:|---:|---:|---:|
+| Existing approach | 1511 | 827 | 2338 | 93.1 |
+| – automation (`Gen`, `Wp`, `WpTactics`, `AbsTactics`, `CapTactics`, `KernelTactics`, `S3KGen`) | 760 | 202 | 962 | 7.5 |
+| – specs and proofs (`*Spec`, `TopRefine`) | 751 | 625 | 1376 | 85.6 |
+| Vessel approach, automated | 2982 | 1295 | 4277 | 64–71 |
+| – mechanical (`Ops`, `Vessel`, `Conc`, `Abs`) | 1548 | 87 | 1635 | 12.0 |
+| – data step (`Lib/Param`, `Lib/WordRel`, `Data`) | 228 | 126 | 354 | 3.0 |
+| – functional step (statements, helpers, top level, 15 one-line operations) | 856 | 1059 | 1915 | ≤ 54 |
+| – tactic (`FsTactics.v`, `FsS3K.v`) | 350 | 23 | 373 | 2.0 |
+
+- **Size.** The vessel approach is 1.8 times the size of the existing one
+  (4277 against 2338). The difference is the mechanical part (1635 lines):
+  without it, 2642 against 2338. With the mechanical part generated (see
+  "To ponder": all of it is derivable from the generated code and a role
+  map), the hand-written part would be 13% larger than the existing approach.
+- **Machinery.** 373 lines for `fs_run` (of which 73 generic) plus the
+  generic data-step library (`Param`, `WordRel`: 191 lines), against 962
+  lines of existing automation (of which 715 generic: `Gen`, `Wp`,
+  `WpTactics`, `AbsTactics`). The vessel approach needs no Elpi databases of
+  generated lemmas and no word normalization in its tactic: the data step
+  has done that once.
+- **Time.** 64–71 s against 93.1 s: the automated vessel approach checks in
+  70–76% of the time of the existing approach; the plain one in 35%. The
+  existing approach spends its time in `MemSpec` (36.3 s), `TslSpec` (21.8 s)
+  and `MonSpec` (11.3 s), where `ks_run` runs Barocq code under `wp`; the
+  vessel approach spends it in `FMemFs` (20.7 s), `FTslFs` (10.2 s) and
+  `Ops.v` (6.8 s, parametricity of the record).
+- **Proof scripts.** Both approaches prove an operation in one to three
+  lines (`ks_run. all: abs_step; ks_finish.` against `fs_run.`); the
+  existing approach also automates its helpers, which the vessel approach
+  proves plainly.
+
+### Assessment
+
+- The separation works and is cheap where it was expected to be expensive:
+  the data step costs no per-function proof, and the functional step needs
+  no knowledge of words or Barocq records. Its plain proofs were
+  straightforward to write chunk by chunk.
+- The price is the mechanical layer (vessels, operation record, instances),
+  1635 lines, all of it derivable: the main lever for size is generating it
+  (an Elpi command over the generated code and a role map), not more tactics.
+- `fs_run` is small and generic in its loop; its S3K hooks grew by 5–10 rules
+  per kind of capability. It is slower than the plain proofs; ordering the
+  rules by head symbol (or an Elpi dispatch) is the obvious next step.
+- Open items: cut the dependency of `Conc.v`/`Top.v` on `TopRefine` (move
+  `syscall_step` and the decoding facts to a shared file); a finish for
+  equation-shaped helpers, to automate them as well; tune `fs_run`; generate
+  the mechanical layer and the name lists.
 
 ## Design of the functional-step tactic (C10)
 
