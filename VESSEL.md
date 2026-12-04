@@ -119,11 +119,11 @@ order unless noted; a chunk only depends on earlier ones.
   `Sched_sched_G` against `exec_sched`, with the active process as `id_of
   ka_active` and the timeout as `mod64 fin` (the original has `nat_to_int64
   fin`).
-- [ ] **C6 Syscall arms, part 1** (new `FSyscall.v`). Decoded `sys_finish` and
-  `sys_op_A` (as `SyscallSpec.sys_op_spec`), `sys_op_of_op_A`, `sys_err`;
-  arms pid_get, sync, yield, invalid; the arms that are one capability
-  operation (deletes, derives, revokes, suspend); the grant arms through
-  `Mon_get_pid_G` (`sys_mon_target`). Needs C1-C4.
+- [x] **C6 Syscall arms, part 1** (`FSyscall.v`). `sys_finish_A`, `sys_op_A`,
+  `sys_finish_same_A`, `sys_op_of_op_A`, `sys_err_A` (also the invalid
+  arms); pid_get, sync, yield; mon/tsl/mem delete and revoke, mon/tsl
+  derive, suspend; `sys_mon_target_A` and the three grants. Arms take the
+  register words `i` and call the vessel at `w2n i`, as the dispatch does.
 - [ ] **C7 Syscall arms, part 2** (`FSyscall.v`). Arms that write result
   registers (`retl_reg_upd`, `regs_eq` reasoning): the three introspections,
   mon_reg_get; and mon_reg_set, mon_yield (caller busy, so not the target),
