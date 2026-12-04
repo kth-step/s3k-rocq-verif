@@ -7,6 +7,8 @@ Lib/WpTactics.v
 Lib/Gen.v
 Lib/Abs.v
 Lib/AbsTactics.v
+Lib/Param.v
+Lib/WordRel.v
 
 Bits.v
 S3KGen.v
@@ -29,3 +31,7 @@ TslSpec.v
 MemSpec.v
 SyscallSpec.v
 TopRefine.v
+
+Vessel/Ops.v
+Vessel/Vessel.v
+Vessel/Conc.v
