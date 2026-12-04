@@ -7,14 +7,16 @@ Rocq specification and verification of the S3K separation kernel. See `README.md
 - `theories/ExecSem/` — specification: executable semantics of S3K (package `rocq-s3k-exec-sem`, logical path `S3K.ExecSem`).
 - `theories/Barocq/` — shallow embedding in Rocq of the Barocq implementation (package `rocq-s3k-barocq`, logical path `S3K.Barocq`).
 - `theories/Verif/` — refinement proofs of the shallow embedding against the specification (package `rocq-s3k-verif`, logical path `S3K.Verif`).
+- `theories/Lem/` — Rocq export of the Lem specification of the executable semantics in s3k-verif, and its equivalence proof against `S3K.ExecSem` (package `rocq-s3k-lem`, logical path `S3K.Lem`). Subdirectories `Lib` (Lem's Coq library, patched), `Semantics` (generated in s3k-verif, except `s3k_word_target.v`; do not edit by hand) and `Proofs`, with one `Make` file in `theories/Lem`.
 - `src/` — Barocq sources (`.brc`) of the implementation.
 
 ## Dependency rules
 
 The opam packages encode which project parts may depend on which. Keep it that way:
 
-- `ExecSem` and `Barocq` must not depend on each other or on `Verif`.
+- `ExecSem` and `Barocq` must not depend on each other, on `Verif` or on `Lem`.
 - `Verif` may depend on both `ExecSem` and `Barocq`.
+- `Lem` may depend on `ExecSem` only.
 
 `theories/Barocq/S3K_ShallowR.v` is generated from `src/` by the Barocq compiler. Do not edit it by hand.
 
@@ -39,13 +41,13 @@ The opam packages encode which project parts may depend on which. Keep it that w
 |---|---|---|
 | Dune | `dune build` | Recommended for agents. Hash-based caching, better job scheduling. Local use only. |
 | Root make | `make` | Local development, file list from `_RocqProject`. |
-| Per-package make | `make -C theories/<ExecSem\|Barocq\|Verif>` | What the opam packages (and CI) use, file list from each directory's `Make`. |
+| Per-package make | `make -C theories/<ExecSem\|Barocq\|Verif\|Lem>` | What the opam packages (and CI) use, file list from each directory's `Make`. `Lem` uses the installed `rocq-s3k-exec-sem`. |
 
 Notes:
 
 - `dune build` is the recommended default for the edit-check loop. Use a different workflow (e.g. a Rocq MCP server or an IDE-style checker) when the user prefers or has set one up.
 - Dune and root make build everything as a single theory `S3K`, so they do **not** enforce the dependency rules above. CI enforces them through the per-package builds, so there is no need to run `make -C theories/...` locally. Instead, do the static checks below before opening a pull request.
-- File lists are maintained by hand in two places: `_RocqProject` and each subdirectory's `Make`. When adding, removing or renaming a `.v` file, update both.
+- File lists are maintained by hand in two places: `_RocqProject` and each package's `Make` (`theories/<ExecSem|Barocq|Verif|Lem>/Make`). When adding, removing or renaming a `.v` file, update both.
 - Dune builds every `.v` file under `theories/`. To leave a file out of the Dune build, add an explicit exclusion in `theories/dune`.
 - When adding a dependency, update the relevant `*.opam` file(s) and the `(theories ...)` field in `theories/dune`.
 
@@ -54,15 +56,18 @@ Notes:
 Run these static checks so that CI doesn't fail on something cheap to catch. Each one should print nothing.
 
 ```sh
-# Dependency rules: ExecSem and Barocq must not import other project parts
-grep -nE 'S3K\.(Verif|Barocq)' theories/ExecSem/*.v
-grep -nE 'S3K\.(Verif|ExecSem)' theories/Barocq/*.v
+# Dependency rules: ExecSem and Barocq must not import other project parts,
+# Lem only ExecSem
+grep -nE 'S3K\.(Verif|Barocq|Lem)' theories/ExecSem/*.v
+grep -nE 'S3K\.(Verif|ExecSem|Lem)' theories/Barocq/*.v
+grep -nE 'S3K\.(Verif|Barocq)' theories/Lem/*/*.v
 
 # File lists: each Make and _RocqProject must match the .v files on disk
 for d in ExecSem Barocq Verif; do
   diff <(cd theories/$d && ls *.v | sort) <(grep '\.v$' theories/$d/Make | sort)
 done
-diff <(ls theories/*/*.v | sort) <(grep '\.v$' _RocqProject | sort)
+diff <(cd theories/Lem && ls */*.v | sort) <(grep '\.v$' theories/Lem/Make | sort)
+diff <(ls theories/*/*.v theories/Lem/*/*.v | sort) <(grep '\.v$' _RocqProject | sort)
 ```
 
 Also check that any new external library (a new `From <lib> Require`) is listed in the `depends` of the `*.opam` file for the package that uses it.

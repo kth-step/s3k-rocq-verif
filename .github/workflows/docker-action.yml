@@ -43,6 +43,15 @@ jobs:
               opam install -y -v -j $(nproc) rocq-s3k-exec-sem
               opam list
             endGroup
+            startGroup "Build rocq-s3k-lem dependencies"
+              opam pin add -n -y -k path rocq-s3k-lem .
+              opam update -y
+              opam install -y -j $(nproc) rocq-s3k-lem --deps-only
+            endGroup
+            startGroup "Build rocq-s3k-lem"
+              opam install -y -v -j $(nproc) rocq-s3k-lem
+              opam list
+            endGroup
             # startGroup "Build rocq-s3k-verif dependencies"
             #   opam pin add -n -y -k path rocq-s3k-verif .
             #   opam update -y
@@ -54,6 +63,7 @@ jobs:
             # endGroup
             startGroup "Uninstallation test"
               # opam remove -y rocq-s3k-verif
+              opam remove -y rocq-s3k-lem
               opam remove -y rocq-s3k-exec-sem
               opam remove -y rocq-s3k-barocq
             endGroup

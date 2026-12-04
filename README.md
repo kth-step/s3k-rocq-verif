@@ -17,6 +17,32 @@ in HOL4, targeting mainly the definitions found in [`src/semantics/execScript.sm
 We keep the translation as close as possible and depend mainly on the [Std++ library](https://gitlab.mpi-sws.org/iris/stdpp)
 (with some machine integer definitions from CompCert and Barocq's Rocq library).
 
+### Lem reference specification (`theories/Lem`)
+
+The s3k-verif repository also has a specification of the executable semantics
+in [Lem](https://github.com/rems-project/lem) (`lem/` there), exported to both
+HOL4 and Rocq. It serves as a common reference point: s3k-verif proves the
+HOL4 export equivalent to the HOL4 semantics, and `theories/Lem/Proofs` proves
+the Rocq export equivalent to `theories/ExecSem`. The layout mirrors the HOL4
+side (`src/lem/{lib,semantics,proofs}` in s3k-verif). One `Make` file in
+`theories/Lem` builds all three directories.
+
+- `theories/Lem/Lib` (`S3K.Lem.Lib`): the subset of Lem's Coq library that
+  the export uses, patched for Rocq 9 (see `lem/lib/README.md` in
+  s3k-verif). This includes a fix to Lem's `nat_lteb`, which upstream
+  computes `m + 1 < n`. The `lem_*.v` files are generated with
+  `make lemlib` in s3k-verif and copied from its `coq/Lem/Lib/`.
+- `theories/Lem/Semantics` (`S3K.Lem.Semantics`): the generated Coq files,
+  and the hand-written binding of the abstract word operations to CompCert's
+  `Integers` (`s3k_word_target.v`). Do not edit the generated files;
+  regenerate them with `make coq` in s3k-verif and copy them from its
+  `coq/Lem/Semantics/`.
+- `theories/Lem/Proofs` (`S3K.Lem.Proofs`): conversions from ExecSem values
+  to Lem.Semantics values,
+  which are bijections (`kernel_L_inj`, `kernel_L_surj`), and the proof that
+  every executable operation commutes with them. The main result is
+  `exec_syscall_handler_L`; `exec_sched_L` covers the scheduler.
+
 ### Implementation (`src/` and `theories/Barocq`)
 
 The implementation of the S3K kernel in Barocq is found in `src/`. We use Barocq as the
@@ -62,8 +88,9 @@ Requirements:
 - [Barocq's Rocq Library](https://github.com/cchavano/barocq/tree/v0.7.1), tag `v0.7.1`, package `rocq-barocq-lib`
 
 The `.opam` files in the repository root are the authoritative specification of dependencies and versions.
-The project is split into three opam packages: `rocq-s3k-exec-sem` (`theories/ExecSem`),
-`rocq-s3k-barocq` (`theories/Barocq`) and `rocq-s3k-verif` (`theories/Verif`).
+The project is split into four opam packages: `rocq-s3k-exec-sem` (`theories/ExecSem`),
+`rocq-s3k-barocq` (`theories/Barocq`), `rocq-s3k-verif` (`theories/Verif`), and
+`rocq-s3k-lem` (`theories/Lem`), which depends on `rocq-s3k-exec-sem`.
 
 To build the project manually when all dependencies are installed:
 ```shell
@@ -76,7 +103,7 @@ assuming the Rocq opam repository has been added:
 opam repo add rocq-released https://rocq-prover.org/opam/released
 ```
 
-To build and install all three packages and their dependencies via opam,
+To build and install all four packages and their dependencies via opam,
 run the following command in the root of the repository:
 ```shell
 opam pin add -y -k path .
