@@ -104,11 +104,10 @@ order unless noted; a chunk only depends on earlier ones.
   `Mon_introspect_check_A`, `Mon_introspect_raw_A`, `Mon_reg_get_check_A`,
   delete, transfer, derive, revoke, suspend, reg set. The vreg operations are
   left out (arms 24-27 are excluded); `Mon_yield_G` goes with its arm (C7).
-- [ ] **C2 Time slices** (new `FTsl.v`, with `Sched_set_G` first). Valid
-  access, delete, derive, transfer, revoke, introspect check, raw0, raw1.
-  Existing: `TslSpec.v`, `SchedSpec.v` (`Sched_set`), `TslAbs.v`. The
-  schedule facts of `tsl_table_wf`/`sched_wf` are needed on decoded data
-  (cf. `KernelInv.tsl_slot`, `sched_shape`); derive them in `FTsl.v` or `FCap.v`.
+- [x] **C2 Time slices** (`FTsl.v`). `dsched_shape`, `kinv_dsched_shape`,
+  `Sched_set_A` (as `sched_set` on `sched_abs_A`), `tsl_slot_A` (extents of a
+  non-empty slot, from `tsl_table_wf`); access, delete, transfer, derive,
+  revoke, introspect check, raw0, raw1.
 - [ ] **C3 Memory, part 1** (new `FMem.v`). Valid access, `Mem_clear_slot_G`,
   delete, transfer, revoke. Existing: `MemSpec.v`, `MemAbs.v`. Uses
   `Proc_pmp_clear_A`.
@@ -171,3 +170,9 @@ order unless noted; a chunk only depends on earlier ones.
 - Operations that touch a controlled process compose with the `FProc.v`
   lemmas through one bridge lemma (`mon_proc`: the process of a non-empty slot
   exists, with its identifier); the rest is the same pattern as delete.
+- For slots with many fields (time slices), destructing the slot record and
+  then one guarded `cbn -[Sched_set_G dabs id_of sched_set cap_set dtable_abs
+  aset_A]` reduces all record updates and projections on both sides at once;
+  this is shorter than the explicit `cbn [...]` lists of `FMon.v`. A
+  `destruct (decide P)` also rewrites the specification's own `decide P`, so no
+  `rewrite decide_True` is needed for it afterwards.
