@@ -72,7 +72,22 @@ Code lives in `theories/Verif/Vessel/` (S3K-specific) and `theories/Verif/Lib/`
   relate the entry points by parametricity
 - [x] `Vessel/Dabs.v`: `dabs`, `kabs_dabs`, `repr_A`, `kinv_dec`; decoded
   capability tables generically (`DCap`, `dtable_wf_of`)
-- [ ] Functional step: capability kinds
+- [x] `Vessel/FProc.v`: process helpers (state, flags, acquire, suspend, release,
+  registers, PMP entries)
+- [x] `Vessel/FCap.v`: `op_A`, access check generically (`vaccess_spec`), updates
+- [ ] Functional step: capability kinds. Done: monitor delete, transfer,
+  derive, revoke (`Vessel/FMon.v`). Next: monitor suspend, reg_set, get_pid,
+  introspection; then `Tsl`, `Mem` the same way
 - [ ] Functional step: processes, scheduler
 - [ ] Functional step: syscall arms, dispatch, top level
 - [ ] Steps 2-4
+
+## Observations so far
+
+- The data step costs no per-function proof: 116 one-line relatedness goals
+  closed by one tactic (`Data.op_R`), and parametricity for all 87 vessels.
+- Vessels convert to the generated code by `reflexivity` without exception.
+- Plain functional proofs need care with record updates of section variables
+  (`<| ... |>` reduces only on constructors: destruct the slot, or use
+  projection lemmas such as `ka_err_set_err`), and with `cbn` reducing
+  `decide` on both sides at once (`rewrite ?decide_True`).

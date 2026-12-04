@@ -42,6 +42,10 @@ Qed.
 
 (** ** The decoded state under updates *)
 
+Lemma ka_err_set_err k e : ka_err (k <| ka_err := e |>) = e. Proof. by destruct k. Qed.
+Lemma ka_active_set_err k e : ka_active (k <| ka_err := e |>) = ka_active k. Proof. by destruct k. Qed.
+Lemma ka_reload_set_err k e : ka_reload (k <| ka_err := e |>) = ka_reload k. Proof. by destruct k. Qed.
+
 Lemma dabs_set_mon k t : dabs (k <| ka_mon := t |>) = dabs k <| kmon_tbl := dtable_abs t |>.
 Proof. by destruct k. Qed.
 Lemma dabs_set_tsl k t : dabs (k <| ka_tsl := t |>) = dabs k <| ktsl_tbl := dtable_abs t |>.
