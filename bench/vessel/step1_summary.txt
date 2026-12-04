@@ -1,0 +1,17 @@
+TOTAL (best of 3)             32.37
+Verif/Lib/Param.v              0.76
+Verif/Lib/WordRel.v            0.95
+Verif/Vessel/Abs.v             1.09
+Verif/Vessel/Conc.v            1.41
+Verif/Vessel/Dabs.v            1.51
+Verif/Vessel/Data.v            1.29
+Verif/Vessel/FCap.v            1.36
+Verif/Vessel/FMem.v            3.05
+Verif/Vessel/FMon.v            1.79
+Verif/Vessel/FProc.v           1.41
+Verif/Vessel/FSched.v          1.26
+Verif/Vessel/FSyscall.v        2.67
+Verif/Vessel/FTsl.v            2.44
+Verif/Vessel/Ops.v             6.82
+Verif/Vessel/Top.v             1.84
+Verif/Vessel/Vessel.v          2.72

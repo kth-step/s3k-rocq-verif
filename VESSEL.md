@@ -138,9 +138,21 @@ order unless noted; a chunk only depends on earlier ones.
   (`data_Some`), `kinv_dec`, `kabs_dabs`. Each has the type of its `TopRefine`
   counterpart (checked with `constr_eq` on `type of`) and the same `Print
   Assumptions`.
-- [ ] **C9 Measure step 1.** `coqwc` and `bench/time_files.sh` (3 runs) on
-  `Lib/Param.v`, `Lib/WordRel.v`, `Vessel/*.v`; table in this file, split into
-  vessels/instances (mechanical), data step, functional step.
+- [x] **C9 Measure step 1.** Data in `bench/vessel/` (`step1_times.csv`,
+  `step1_summary.txt`, `step1_coqwc.txt`). CPU time is user + sys, best of 3.
+
+  | Part | Files | spec | proof | CPU s |
+  |---|---|---:|---:|---:|
+  | Mechanical | `Ops`, `Vessel`, `Conc`, `Abs` | 1548 | 87 | 12.0 |
+  | Data step | `Lib/Param`, `Lib/WordRel`, `Data` | 228 | 126 | 3.0 |
+  | Functional step | `Dabs`, `FCap`, `FProc`, `FMon`, `FTsl`, `FMem`, `FSched`, `FSyscall`, `Top` | 856 | 1514 | 17.3 |
+  | **Total** | | **2632** | **1727** | **32.4** |
+  | Baseline (all of `Verif`, incl. automation) | | 2423 | 1597 | 114.4 |
+
+  The plain approach has about the same LOC as the existing approach, with no
+  automation machinery, and checks in 28% of the time. Most proof lines are
+  the functional step; the costliest single file is `Ops.v` (`derive.param2`
+  on the record and its 116 projections).
 
 ### Steps 2-4
 

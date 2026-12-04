@@ -1,0 +1,18 @@
+     spec    proof comments
+       41       23       12 Verif/Lib/Param.v
+       64       63       20 Verif/Lib/WordRel.v
+      150        0        9 Verif/Vessel/Abs.v
+      214       87        5 Verif/Vessel/Conc.v
+       99      125       24 Verif/Vessel/Dabs.v
+      123       40       15 Verif/Vessel/Data.v
+       70       74       14 Verif/Vessel/FCap.v
+      118      340       38 Verif/Vessel/FMem.v
+       83      192       18 Verif/Vessel/FMon.v
+       95      112       14 Verif/Vessel/FProc.v
+       19       62       10 Verif/Vessel/FSched.v
+      166      243       39 Verif/Vessel/FSyscall.v
+       88      210       18 Verif/Vessel/FTsl.v
+      246        0       27 Verif/Vessel/Ops.v
+      118      156       23 Verif/Vessel/Top.v
+      938        0       18 Verif/Vessel/Vessel.v
+     2632     1727      304 total
