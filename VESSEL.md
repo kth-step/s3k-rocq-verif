@@ -177,8 +177,24 @@ order unless noted; a chunk only depends on earlier ones.
 ### Steps 2-4
 
 - [x] **C10 Tactic design.** See "Design of the functional-step tactic" below.
-- [ ] **C11 Tactic implementation** (generic part in `Lib/`, S3K hooks in
-  `Vessel/`), tried on `FMon.v`.
+- [x] **C11 Tactic implementation.** `Lib/FsTactics.v` (generic loop, hooks,
+  lookups, decisions, arithmetic) and `Vessel/FsS3K.v` (hooks for S3K:
+  `ops_A` reduction, projections, tables, facts, process calls, the monitor
+  access case, the finish for `op_A`). Tried in `Vessel/FMonFs.v`: the six
+  monitor operations (delete, transfer, derive, revoke, suspend, reg_set),
+  same statements as `FMon.v`, each proved by `unfold ...; fs_run`.
+
+  | | proof lines (6 ops) | CPU s |
+  |---|---:|---:|
+  | plain (`FMon.v`, whole file incl. helpers) | 128 | 1.79 |
+  | `fs_run` (`FMonFs.v`, the 6 ops) | 6 | 5.42 |
+  | machinery: `FsTactics.v` / `FsS3K.v` (coqwc spec+proof) | 69 / 181 | 0.79 / 1.17 |
+
+  The proof scripts shrink to one line each; checking is about 3x slower
+  than the plain proofs (the loop tries its rules in order at every step, and
+  the projection rule tries a `change` per projection name). Hooks cover the
+  monitor table only so far; C12 adds the tsl and mem access cases, the
+  schedule, `Mem_clear_slot`, and the finish for `sys_op_A`.
 - [ ] **C12 Automate** the remaining `F*.v` files, keeping the plain ones for
   the comparison (e.g. as `F*Plain.v`, excluded from the default build or
   kept in a tag).
@@ -304,6 +320,28 @@ the same plus the unwinding of register writes into the epilogue
   proof LOC and time against the plain version before going on.
 - The machinery (`FsTactics.v`, `FsS3K.v`, generated lemmas) counts for step
   4, against the 962 lines of the existing automation.
+
+### Lessons from the implementation (C11)
+
+- **Primitive projections** of the decoded records are not matched by an
+  Ltac pattern `?pr (set ...)`; a pattern matches them only when the
+  projection is named. So the projection rule is a hook over the 29 named
+  projections (`fs_proj_at` for each), and `cbn` needs the 116 names of the
+  `Ops` projections. Both lists are mechanical (generatable).
+- **`set` reduces only on a constructor**, and a `set` term rebuilt with
+  `constr:` resolves its `Setter` instance anew, so it does not match the
+  goal syntactically: `fs_proj_at` captures the instance from the goal.
+- **Rules must make progress** (`progress change`), or the loop spins on a
+  rule that succeeds without changing the goal.
+- **Elaboration order** of `ltac:(...)` arguments: indices must be passed
+  explicitly before a side condition that mentions them.
+- **One lookup per element**: a second lookup hypothesis for the same index
+  gives two names for one record, and the two sides no longer meet; the
+  process rule reuses an existing lookup.
+- Branches on plain booleans of the specification (`proc_busy_get`) need a
+  case split besides `decide`/`bool_decide`.
+- The finish normalizes index arithmetic (`Nat.add_sub_assoc`,
+  `Nat.sub_add_distr`) so that both sides meet without `f_equal`.
 
 ## Observations so far
 

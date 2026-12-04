@@ -9,6 +9,7 @@ Lib/Abs.v
 Lib/AbsTactics.v
 Lib/Param.v
 Lib/WordRel.v
+Lib/FsTactics.v
 
 Bits.v
 S3KGen.v
@@ -46,3 +47,5 @@ Vessel/FMem.v
 Vessel/FSched.v
 Vessel/FSyscall.v
 Vessel/Top.v
+Vessel/FsS3K.v
+Vessel/FMonFs.v
