@@ -4,9 +4,10 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Abs WordRel.
+From S3K.Verif.Lib Require Import Word Abs.
+From S3K.Vessel.Lib Require Import WordRel.
 From S3K.Verif Require Import ProcAbs KernelInv Config.
-From S3K.Verif.Vessel Require Import Ops Vessel Abs Dabs.
+From S3K.Vessel.Proofs Require Import Ops Vessel Abs KernelAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.

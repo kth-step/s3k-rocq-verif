@@ -1,7 +1,7 @@
 From stdpp Require Import prelude.
 From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option.
-From S3K.Verif.Lib Require Import WordRel.
+From S3K.Vessel.Lib Require Import WordRel.
 
 (** * A tactic for the functional step
 

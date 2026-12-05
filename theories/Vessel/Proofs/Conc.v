@@ -3,8 +3,8 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require TopRefine.
-From S3K.Verif.Vessel Require Import Ops Vessel.
+From S3K.Verif Require Handler.
+From S3K.Vessel.Proofs Require Import Ops Vessel.
 
 Import BarrayNotations.
 
@@ -390,8 +390,8 @@ Proof. reflexivity. Qed.
 Lemma Syscall_handler_C : Syscall_handler_G ops_C = Syscall_handler.
 Proof. reflexivity. Qed.
 
-Lemma proc_release_C : proc_release_G ops_C = TopRefine.proc_release.
+Lemma proc_release_C : proc_release_G ops_C = Handler.proc_release.
 Proof. reflexivity. Qed.
 
-Lemma syscall_step_C : syscall_step_G ops_C = TopRefine.syscall_step.
+Lemma syscall_step_C : syscall_step_G ops_C = Handler.syscall_step.
 Proof. reflexivity. Qed.

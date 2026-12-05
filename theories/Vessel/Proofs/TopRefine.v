@@ -6,9 +6,10 @@ From BarocqComp Require Import Option Barray Intop.
 Import IntopNotations.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec preservation.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp Abs Param WordRel.
-From S3K.Verif Require Import ProcAbs KernelAbs KernelInv Config TopRefine.
-From S3K.Verif.Vessel Require Import Ops Vessel Abs Data Dabs FProc FCap FSched FSyscall.
+From S3K.Verif.Lib Require Import Word Wp Abs.
+From S3K.Vessel.Lib Require Import Param WordRel.
+From S3K.Verif Require Import ProcAbs KernelAbs KernelInv Config Handler.
+From S3K.Vessel.Proofs Require Import Ops Vessel Abs Data KernelAbs ProcSpec CapSpec SchedSpec SyscallSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.

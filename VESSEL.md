@@ -3,7 +3,34 @@
 Experiment on branch `ai-refinement+coqeal`: redo the refinement proofs of
 `theories/Verif` with a CoqEAL-style separation of data refinement and
 functional refinement, then automate it and compare with the existing approach.
-See `spike/` for the two spikes that motivated it.
+Two spikes (monitor delete and revoke as vessels with `derive.param2`)
+motivated it; they were removed once the full development replaced them (in
+git history before the move to `theories/Vessel`).
+
+## Layout
+
+The development lives in `theories/Vessel` (package `rocq-s3k-vessel`,
+logical path `S3K.Vessel`), apart from the existing approach in
+`theories/Verif`, which it imports for the shared definitions, abstractions,
+the invariant, and `Verif/Handler.v` (the glue-code model and syscall-number
+decoding, shared with `Verif/TopRefine.v`).
+
+- `Vessel/Lib/`: `Param.v`, `WordRel.v` (data step), `FsTactics.v` (`fs_run`).
+- `Vessel/Proofs/`: `Ops.v`, `Vessel.v`, `Conc.v`, `Abs.v` (the vessels and
+  their two instances), `Data.v` (the data step), `KernelAbs.v`,
+  `ProcSpec.v`, `CapSpec.v`, `FsS3K.v` (the S3K hooks of `fs_run`),
+  `MonSpec.v`, `SchedSpec.v`, `TslSpec.v`, `MemSpec.v`, `SyscallSpec.v`,
+  `TopRefine.v`. Each `MonSpec`/`TslSpec`/`MemSpec` holds the helper lemmas,
+  the hooks of its kind for `fs_run`, and the operations proved by `fs_run`.
+
+The chunk records and measurements below were written before the move and
+use the old names: `Verif/Vessel/X.v` is now `Vessel/Proofs/X.v`, and
+`Dabs` → `KernelAbs`, `FProc` → `ProcSpec`, `FCap` → `CapSpec`, `FMon` →
+`MonSpec`, `FTsl` → `TslSpec`, `FMem` → `MemSpec`, `FSched` → `SchedSpec`
+(which now also holds `Sched_set_A` and the schedule shape), `FSyscall` →
+`SyscallSpec`, `Top` → `TopRefine`; `FMonFs`/`FTslFs`/`FMemFs` were merged
+into the `*Spec` files, replacing the plain proofs of the 15 operations
+(which remain in git history and in the C9/C12 measurements).
 
 ## Plan
 
@@ -38,8 +65,9 @@ See `spike/` for the two spikes that motivated it.
 
 ## Design
 
-Code lives in `theories/Verif/Vessel/` (S3K-specific) and `theories/Verif/Lib/`
-(generic: `Param.v`, `WordRel.v`).
+Code lives in `theories/Vessel/Proofs/` (S3K-specific) and
+`theories/Vessel/Lib/` (generic: `Param.v`, `WordRel.v`, `FsTactics.v`); see
+"Layout".
 
 - **One record of operations** `Ops` with type parameters for every kind of
   data. Vessels take `o : Ops ...` and call each other, so parametricity
@@ -71,11 +99,11 @@ order unless noted; a chunk only depends on earlier ones.
 ### Starting a chunk
 
 - Read this file, then the headers of the `Vessel/F*.v` files the chunk builds on.
-- Build a file with `dune build ./theories/Verif/Vessel/X.vo`; the full build
+- Build a file with `dune build ./theories/Vessel/Proofs/X.vo`; the full build
   with `dune build`. For a goal in the middle of a proof, copy the prefix of
   the file to the scratchpad, end it with `Show. Admitted.`, and compile it
   inside `_build/default` with `rocq c -Q theories S3K`.
-- Add each new file to `theories/Verif/Make` (under the `Vessel/` block) and
+- Add each new file to `theories/Vessel/Make` and
   run the static checks of `AGENTS.md` before committing.
 - At the end: tick the chunk below, add any observation, commit.
 

@@ -3,9 +3,10 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Abs WordRel.
+From S3K.Verif.Lib Require Import Word Abs.
+From S3K.Vessel.Lib Require Import WordRel.
 From S3K.Verif Require Import CapAbs MonAbs TslAbs MemAbs ProcAbs SchedAbs KernelAbs KernelInv.
-From S3K.Verif.Vessel Require Import Abs Data.
+From S3K.Vessel.Proofs Require Import Abs Data.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.

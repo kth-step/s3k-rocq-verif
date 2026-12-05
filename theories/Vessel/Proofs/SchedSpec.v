@@ -4,9 +4,10 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Abs WordRel.
+From S3K.Verif.Lib Require Import Word Abs.
+From S3K.Vessel.Lib Require Import WordRel.
 From S3K.Verif Require Import ProcAbs KernelInv Config.
-From S3K.Verif.Vessel Require Import Ops Vessel Abs Dabs FProc FCap FTsl.
+From S3K.Vessel.Proofs Require Import Ops Vessel Abs KernelAbs ProcSpec CapSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -16,6 +17,47 @@ Local Open Scope nat_scope.
 [Sched_sched_G] at the decoded instance against [exec_sched], as
 [TopRefine.sched_refine]. The timeout is a number modulo [2^64]: the
 specification's [fin] reduced, as [nat_to_int64 fin] is in the original. *)
+
+(** ** The schedule *)
+
+(** The shape of the decoded schedule (as [KernelInv.sched_shape]). *)
+Definition dsched_shape (s : list (list frame_A)) : Prop :=
+  length s = HART_CNT /\ Forall (fun hs => length hs = TSLOT_CNT) s.
+
+Lemma kinv_dsched_shape k : kinv_A k -> dsched_shape k.(ka_sched).
+Proof.
+  intros [_ (_ & _ & _ & _ & _ & Hlen & Hwf)].
+  change (ksched (dabs k)) with (sched_abs_A k.(ka_sched)) in Hlen, Hwf.
+  unfold sched_abs_A in Hlen, Hwf. rewrite length_fmap in Hlen. split; [done|].
+  apply Forall_lookup_2. intros h hs Hhs.
+  assert (Hq : (hsched_abs_A <$> k.(ka_sched)) !! h = Some (hsched_abs_A hs))
+    by (rewrite list_lookup_fmap, Hhs; done).
+  destruct (Hwf _ _ Hq) as [Hsz _]. unfold hsched_abs_A, hsched_size in Hsz.
+  by rewrite length_fmap in Hsz.
+Qed.
+
+(** As [SchedSpec.Sched_set_spec]: at a hart and slot in range, [Sched_set]
+is [sched_set] on the abstraction, and keeps the shape. *)
+Lemma Sched_set_A s h b pid len :
+  dsched_shape s -> h < HART_CNT -> b < TSLOT_CNT ->
+  exists s', Sched_set_G ops_A s h b pid len = Some s' /\
+    sched_abs_A s' = sched_set (sched_abs_A s) (h, b, id_of pid, len) /\ dsched_shape s'.
+Proof.
+  intros [Hlen Hrows] Hh Hb.
+  destruct (lookup_lt_is_Some_2 s h ltac:(lia)) as [hs Hhs].
+  pose proof (Forall_lookup_1 _ _ _ _ Hrows Hhs) as Hhl. cbn beta in Hhl.
+  destruct (lookup_lt_is_Some_2 hs b ltac:(lia)) as [f Hf].
+  unfold Sched_set_G. cbn [ops_A aget aset fr_set_pid fr_set_length Option.bind Option.ret].
+  rewrite Hhs. cbn [Option.bind Option.ret]. rewrite Hf. cbn [Option.bind Option.ret].
+  unfold aset_A. rewrite decide_True by lia. cbn [Option.bind Option.ret].
+  rewrite decide_True by lia.
+  eexists. split; [reflexivity|]. split.
+  - unfold sched_abs_A, sched_set. rewrite list_lookup_fmap, Hhs. cbn [fmap option_fmap option_map].
+    rewrite list_fmap_insert. f_equal. unfold hsched_abs_A, hsched_set.
+    rewrite list_fmap_insert. reflexivity.
+  - split; [by rewrite length_insert|]. apply Forall_insert; [done|]. cbn beta.
+    by rewrite length_insert.
+Qed.
 
 (** A process in the schedule exists (as [KernelInv.kinv_sched_proc]): an entry
 of non-zero length is justified by a time slice capability, whose owner is a

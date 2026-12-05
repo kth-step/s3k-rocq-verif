@@ -3,8 +3,8 @@ From Stdlib Require Import ZArith.
 From compcert Require Import Integers.
 From BarocqComp Require Import Option.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Param WordRel.
-From S3K.Verif.Vessel Require Import Ops.
+From S3K.Vessel.Lib Require Import Param WordRel.
+From S3K.Vessel.Proofs Require Import Ops.
 
 Local Open Scope option_monad_scope.
 Local Open Scope Z_scope.

@@ -3,8 +3,9 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word WordRel.
-From S3K.Verif.Vessel Require Import Ops.
+From S3K.Verif.Lib Require Import Word.
+From S3K.Vessel.Lib Require Import WordRel.
+From S3K.Vessel.Proofs Require Import Ops.
 
 (* [S3K_ShallowR] opens [Z_scope]. *)
 Local Open Scope nat_scope.

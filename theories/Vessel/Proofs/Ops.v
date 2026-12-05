@@ -2,7 +2,7 @@ From elpi.apps Require Import derive.param2.
 From Stdlib Require Import ZArith.
 From compcert Require Import Integers.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Param WordRel.
+From S3K.Vessel.Lib Require Import Param WordRel.
 
 (** * The operations of the vessels
 

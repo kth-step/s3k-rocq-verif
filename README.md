@@ -62,6 +62,7 @@ The verification work is structured as follows:
  ├── TslSpec.v           # Specifications of the time slice helpers and operations
  ├── MemSpec.v           # Specifications of the memory helpers and operations
  ├── SyscallSpec.v       # Specifications of the syscall wrappers (sys_op_spec)
+ ├── Handler.v           # Model of the glue code (syscall_step), decoding of syscall numbers
  └── TopRefine.v         # Top-level refinement theorems (syscall handler, scheduler)
 ```
 
@@ -76,6 +77,17 @@ refines `exec_sched` (`sched_refine`), and that both preserve the invariant
 virtual register extensions (system call numbers 24 to 27). The proof strategy and
 the automation are described in [`VERIFICATION.md`](VERIFICATION.md).
 
+### Vessel-based verification (`theories/Vessel`)
+
+An experimental second proof of the same top-level theorems (same statements,
+same assumptions), which separates data refinement from functional refinement:
+generic versions of the Barocq functions ("vessels") are related by
+parametricity at the Barocq types and at decoded types, and the decoded program
+is then proved against the specification. `Vessel/Lib` holds the generic part,
+`Vessel/Proofs` the S3K-specific proofs, with file names following
+`theories/Verif`. See [`VESSEL.md`](VESSEL.md) for the plan, design and
+measurements.
+
 ## Build
 
 Requirements:
@@ -89,8 +101,9 @@ Requirements:
 - [Barocq's Rocq Library](https://github.com/cchavano/barocq/tree/v0.7.0), tag `v0.7.0`, package `rocq-barocq-lib`
 
 The `.opam` files in the repository root are the authoritative specification of dependencies and versions.
-The project is split into three opam packages: `rocq-s3k-exec-sem` (`theories/ExecSem`),
-`rocq-s3k-barocq` (`theories/Barocq`) and `rocq-s3k-verif` (`theories/Verif`).
+The project is split into four opam packages: `rocq-s3k-exec-sem` (`theories/ExecSem`),
+`rocq-s3k-barocq` (`theories/Barocq`), `rocq-s3k-verif` (`theories/Verif`) and
+`rocq-s3k-vessel` (`theories/Vessel`).
 
 To build the project manually when all dependencies are installed:
 ```shell
@@ -103,7 +116,7 @@ assuming the Rocq opam repository has been added:
 opam repo add rocq-released https://rocq-prover.org/opam/released
 ```
 
-To build and install all three packages and their dependencies via opam,
+To build and install all four packages and their dependencies via opam,
 run the following command in the root of the repository:
 ```shell
 opam pin add -y -k path .

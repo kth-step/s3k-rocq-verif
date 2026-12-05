@@ -8,6 +8,9 @@ Rocq specification and verification of the S3K separation kernel. See `README.md
 - `theories/Barocq/` — shallow embedding in Rocq of the Barocq implementation (package `rocq-s3k-barocq`, logical path `S3K.Barocq`).
 - `theories/Verif/` — refinement proofs of the shallow embedding against the specification (package `rocq-s3k-verif`, logical path `S3K.Verif`).
   - `theories/Verif/Lib/` — the generic part: weakest preconditions, symbolic execution, generators and data-refinement combinators for any Barocq program (logical path `S3K.Verif.Lib`).
+- `theories/Vessel/` — the same refinement, by data refinement (generic vessels and parametricity) and functional refinement, an experiment described in `VESSEL.md` (package `rocq-s3k-vessel`, logical path `S3K.Vessel`).
+  - `theories/Vessel/Lib/` — the generic part: parametricity relations, numbers modulo 2^64, the functional-step tactic `fs_run` (logical path `S3K.Vessel.Lib`).
+  - `theories/Vessel/Proofs/` — the S3K-specific part; file names follow `theories/Verif` where a file has a counterpart there (logical path `S3K.Vessel.Proofs`).
 - `src/` — Barocq sources (`.brc`) of the implementation.
 
 ## Dependency rules
@@ -17,6 +20,8 @@ The opam packages encode which project parts may depend on which. Keep it that w
 - `ExecSem` and `Barocq` must not depend on each other or on `Verif`.
 - `Verif` may depend on both `ExecSem` and `Barocq`.
 - `Verif/Lib` must not depend on `ExecSem`, `Barocq`, or the rest of `Verif`. A file that mentions S3K (its specification or its implementation) belongs outside `Lib`.
+- `Vessel` may depend on `ExecSem`, `Barocq` and `Verif`; nothing else may depend on `Vessel`.
+- `Vessel/Lib` may depend only on `Verif/Lib` and the rest of `Vessel/Lib`, under the same rule as `Verif/Lib`.
 
 `theories/Barocq/S3K_ShallowR.v` is generated from `src/` by the Barocq compiler. Do not edit it by hand.
 
@@ -56,13 +61,16 @@ Run these static checks so that CI doesn't fail on something cheap to catch. Eac
 
 ```sh
 # Dependency rules: ExecSem and Barocq must not import other project parts,
-# and Verif/Lib imports only Verif/Lib
-grep -nE 'S3K\.(Verif|Barocq)' theories/ExecSem/*.v
-grep -nE 'S3K\.(Verif|ExecSem)' theories/Barocq/*.v
-grep -nE 'S3K\.(ExecSem|Barocq)|S3K\.Verif Require' theories/Verif/Lib/*.v
+# Verif/Lib imports only Verif/Lib, nothing imports Vessel, and Vessel/Lib
+# imports only Vessel/Lib and Verif/Lib
+grep -nE 'S3K\.(Verif|Barocq|Vessel)' theories/ExecSem/*.v
+grep -nE 'S3K\.(Verif|ExecSem|Vessel)' theories/Barocq/*.v
+grep -nE 'S3K\.(ExecSem|Barocq|Vessel)|S3K\.Verif Require' theories/Verif/Lib/*.v
+grep -rnE 'S3K\.Vessel' theories/Verif
+grep -nE 'S3K\.(ExecSem|Barocq|Vessel\.Proofs)|S3K\.Verif Require|S3K\.Vessel Require' theories/Vessel/Lib/*.v
 
 # File lists: each Make must match the .v files on disk
-for d in ExecSem Barocq Verif; do
+for d in ExecSem Barocq Verif Vessel; do
   diff <(cd theories/$d && find . -name '*.v' | sed 's|^\./||' | sort) <(grep '\.v$' theories/$d/Make | sort)
 done
 ```

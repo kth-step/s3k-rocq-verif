@@ -3,7 +3,8 @@ From stdpp Require Import prelude.
 From compcert Require Coqlib.
 From compcert Require Import Integers.
 From BarocqComp Require Import Intop.
-From S3K.Verif.Lib Require Import Word Param.
+From S3K.Verif.Lib Require Import Word.
+From S3K.Vessel.Lib Require Import Param.
 
 (** * Machine numbers as natural numbers, related exactly
 

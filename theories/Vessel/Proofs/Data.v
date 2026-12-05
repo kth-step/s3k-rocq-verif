@@ -4,9 +4,10 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require TopRefine.
-From S3K.Verif.Lib Require Import Word Wp Param WordRel.
-From S3K.Verif.Vessel Require Import Ops Vessel Conc Abs.
+From S3K.Verif Require Handler.
+From S3K.Verif.Lib Require Import Word Wp.
+From S3K.Vessel.Lib Require Import Param WordRel.
+From S3K.Vessel.Proofs Require Import Ops Vessel Conc Abs.
 
 Import BarrayNotations.
 
@@ -188,7 +189,7 @@ Proof. constructor; op_R. Qed.
 (** ** The data refinement of the entry points *)
 
 Theorem syscall_step_data kb :
-  option_R _ _ R_K (TopRefine.syscall_step kb) (syscall_step_G ops_A (ks_dec kb)).
+  option_R _ _ R_K (Handler.syscall_step kb) (syscall_step_G ops_A (ks_dec kb)).
 Proof.
   rewrite <- syscall_step_C.
   eapply (syscall_step_G_R _ _ R_K _ _ (@eq Types_proc_t) _ _ (@eq Types_pmp_t) _ _ (@eq Types_trap_t)

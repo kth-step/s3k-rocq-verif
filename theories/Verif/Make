@@ -7,9 +7,6 @@ Lib/WpTactics.v
 Lib/Gen.v
 Lib/Abs.v
 Lib/AbsTactics.v
-Lib/Param.v
-Lib/WordRel.v
-Lib/FsTactics.v
 
 Bits.v
 S3KGen.v
@@ -31,23 +28,6 @@ SchedSpec.v
 TslSpec.v
 MemSpec.v
 SyscallSpec.v
+Handler.v
 TopRefine.v
 
-Vessel/Ops.v
-Vessel/Vessel.v
-Vessel/Conc.v
-Vessel/Abs.v
-Vessel/Data.v
-Vessel/Dabs.v
-Vessel/FProc.v
-Vessel/FCap.v
-Vessel/FMon.v
-Vessel/FTsl.v
-Vessel/FMem.v
-Vessel/FSched.v
-Vessel/FSyscall.v
-Vessel/Top.v
-Vessel/FsS3K.v
-Vessel/FMonFs.v
-Vessel/FTslFs.v
-Vessel/FMemFs.v

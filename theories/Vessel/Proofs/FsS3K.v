@@ -4,9 +4,10 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Abs WordRel FsTactics.
+From S3K.Verif.Lib Require Import Word Abs.
+From S3K.Vessel.Lib Require Import WordRel FsTactics.
 From S3K.Verif Require Import ProcAbs MemAbs KernelInv Config.
-From S3K.Verif.Vessel Require Import Ops Vessel Abs Dabs FProc FCap FMon FTsl FMem.
+From S3K.Vessel.Proofs Require Import Ops Vessel Abs KernelAbs ProcSpec CapSpec.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -15,7 +16,9 @@ Local Open Scope nat_scope.
 
 Reduction of the abstract instance [ops_A] and of the specification's
 records, facts of the tables and processes from the invariant [kinv_A], the
-helper lemmas of [FProc.v], the access lemmas, and the finish for [op_A]. *)
+helper lemmas of [ProcSpec.v], and the finish for [op_A]. The access cases and
+the helpers of each kind of capability are filled in by [MonSpec.v],
+[TslSpec.v] and [MemSpec.v] (slots below). *)
 
 (** ** Lemmas used by the hooks *)
 
@@ -68,12 +71,35 @@ Proof.
   rewrite pmpconf_byte_abs. reflexivity.
 Qed.
 
+(** The slot argument of PMP set: zero for none, else the entry before it. *)
+Lemma slot_of_Some n : n <> 0 -> n <= PMP_CNT -> slot_of n = Some (num2pmpreg_t (n - 1)).
+Proof. intros ? ?. unfold slot_of. rewrite decide_False by lia. done. Qed.
+
+Lemma n2s_small n : n <= PMP_CNT -> mod32 (Z.of_nat n) = n.
+Proof.
+  intros ?. unfold mod32. change Int.modulus with 4294967296%Z. unfold PMP_CNT in *.
+  rewrite Z.mod_small by lia. lia.
+Qed.
+
 Lemma procs_len k : kinv_A k -> length k.(ka_procs) = PROC_CNT.
 Proof. intros Hinv. apply (ra_procs _ (proj1 Hinv)). Qed.
 
 (** The fields of the generic capability view, on decoded slots; never a
 full [cbn] ([MEM_ADDR_LIMIT] is [2 ^ 56] in [nat]). *)
 Ltac fs_dcbn := cbn [dc_owner dc_free dc_size dc_data mon_dcap tsl_dcap mem_dcap].
+
+(** ** Slots for the kinds of capabilities
+
+Filled by [MonSpec.v], [TslSpec.v] and [MemSpec.v] after their helper lemmas:
+the access case of each table, the facts of its slots, the calls of its
+helpers. *)
+Ltac fs_mon_case := fail.
+Ltac fs_tsl_case := fail.
+Ltac fs_mem_case := fail.
+Ltac fs_tsl_facts := fail.
+Ltac fs_mem_facts := fail.
+Ltac fs_tsl_calls := fail.
+Ltac fs_mem_calls := fail.
 
 (** ** Solving *)
 
@@ -82,7 +108,6 @@ Ltac fs_solve_hook ::=
   | |- forall p, id_of _ = Some p -> p < PROC_CNT =>
       let p := fresh "p" in let Hp := fresh "Hp" in intros p Hp;
       match goal with H : forall q, id_of _ = Some q -> q < PROC_CNT |- _ => apply (H p); congruence end
-  | |- dsched_shape _ => eassumption
   | |- ?p < PROC_CNT =>
       match goal with H : forall q, id_of _ = Some q -> q < PROC_CNT |- _ => apply (H p); congruence end
   | |- Int.and (U32.of_u64 _) (Int.repr 7) = U32.of_u64 _ => apply int_and_7_of_u64; eassumption
@@ -125,7 +150,6 @@ Ltac fs_proj_hook ::=
         | fs_proj_at ea_size
         | fs_proj_at fa_pid
         | fs_proj_at fa_length ].
-
 
 Ltac fs_tables :=
   match goal with
@@ -178,7 +202,7 @@ Ltac fs_facts_hook ::=
       lazymatch goal with _ : length k.(ka_mon) = 32 |- _ => fail | _ => idtac end;
       pose proof (dwf_len _ _ (kinv_mon_wf_A _ Hk)); pose proof (procs_len _ Hk);
       pose proof (dwf_len _ _ (kinv_tsl_wf_A _ Hk)); pose proof (dwf_len _ _ (kinv_mem_wf_A _ Hk));
-      pose proof (kinv_dsched_shape _ Hk); pose proof (proj1 Hk)
+      pose proof (proj1 Hk)
   | Hk : kinv_A ?k, H : ?k.(ka_mon) !! ?i = Some ?a |- _ =>
       lazymatch goal with _ : i + ma_csize a <= 32 |- _ => fail | _ => idtac end;
       destruct (mon_facts _ _ _ Hk H) as (? & ? & ? & ?)
@@ -189,19 +213,10 @@ Ltac fs_facts_hook ::=
     Hb : ?k.(ka_mon) !! ?j = Some ?b |- _ =>
       lazymatch goal with _ : ma_cfree a + ma_cfree b <= _ |- _ => fail | _ => idtac end;
       destruct (mon_child_facts k i a j b Hk H Hnz Hlt ltac:(lia) Hb) as [? ?]
-  | Hk : kinv_A ?k, H : ?k.(ka_tsl) !! ?i = Some ?a |- _ =>
-      lazymatch goal with _ : i + ta_csize a <= 32 |- _ => fail | _ => idtac end;
-      destruct (tsl_small _ Hk _ _ H) as [? ?]
-  | Hk : kinv_A ?k, H : ?k.(ka_tsl) !! ?i = Some ?a, Hnz : ta_cfree ?a <> 0 |- _ =>
-      lazymatch goal with _ : ta_base a + ta_size a <= _ |- _ => fail | _ => idtac end;
-      destruct (tsl_slot_A _ _ _ Hk H Hnz) as (? & ? & ? & ?)
   | Hk : kinv_A ?k, H : ?k.(ka_tsl) !! ?i = Some ?a, Hnz : ta_cfree ?a <> 0, Hlt : ta_cfree ?a < ta_csize ?a,
     Hb : ?k.(ka_tsl) !! ?j = Some ?b |- _ =>
       lazymatch goal with _ : ta_cfree a + ta_cfree b <= _ |- _ => fail | _ => idtac end;
       destruct (tsl_child_facts k i a j b Hk H Hnz Hlt ltac:(lia) Hb) as [? ?]
-  | Hk : kinv_A ?k, H : ?k.(ka_mem) !! ?i = Some ?a |- _ =>
-      lazymatch goal with _ : i + ea_csize a <= 32 |- _ => fail | _ => idtac end;
-      destruct (mem_small _ Hk _ _ H) as [? ?]; destruct (mem_slot _ Hk _ _ H) as [(? & ? & ?) ?]
   | Hk : kinv_A ?k, H : ?k.(ka_mem) !! ?i = Some ?a, Hnz : ea_cfree ?a <> 0, Hlt : ea_cfree ?a < ea_csize ?a,
     Hb : ?k.(ka_mem) !! ?j = Some ?b |- _ =>
       lazymatch goal with _ : ea_cfree a + ea_cfree b <= _ |- _ => fail | _ => idtac end;
@@ -209,6 +224,8 @@ Ltac fs_facts_hook ::=
   | Hk : kinv_A ?k, H : ?k.(ka_procs) !! ?p = Some ?pr |- _ =>
       lazymatch goal with _ : length pr.(types_proc_t_regs) = _ |- _ => fail | _ => idtac end;
       destruct (proj2 (ra_procs _ (proj1 Hk)) _ _ H) as [? ?]
+  | |- _ => fs_tsl_facts
+  | |- _ => fs_mem_facts
   (* an owner known: rewrite it *)
   | H : ?f ?a = ?o |- context [?f ?a] => is_var a; is_var o; rewrite H
   end.
@@ -253,17 +270,8 @@ Ltac fs_call_hook ::=
         let P := fresh "P" in let E := fresh "E" in let U := fresh "U" in let W := fresh "W" in
         destruct (Proc_set_reg_idx_A k1 pid _ pr Hw Hid Hp Hpr r v ltac:(fs_solve)) as (P & E & U & W);
         rewrite E; revert U; fs_norm_fact; intros U)
-  | |- context [Sched_set_G ops_A ?s ?h ?b ?pid ?len] =>
-      let s' := fresh "s" in let E := fresh "E" in let A := fresh "A" in let Sh := fresh "Sh" in
-      destruct (Sched_set_A s h b pid len ltac:(eassumption) ltac:(fs_solve) ltac:(fs_solve))
-        as (s' & E & A & Sh); rewrite E
-  | |- context [Mem_clear_slot_G ops_A ?k1 ?o ?sl] =>
-      let Hw := fresh "Hw" in
-      assert (Hw : procs_wf k1.(ka_procs))
-        by (repeat fs_proj; first [eassumption | apply ra_procs; eassumption]);
-      let P := fresh "P" in let E := fresh "E" in let U := fresh "U" in let W := fresh "W" in
-      destruct (Mem_clear_slot_A k1 o sl Hw ltac:(fs_solve) ltac:(fs_solve)) as (P & E & U & W);
-      rewrite E; revert U; fs_norm_fact; intros U
+  | |- _ => fs_tsl_calls
+  | |- _ => fs_mem_calls
   | |- context [Proc_pmp_is_set_G ops_A ?k1 ?pid ?sl] =>
       fs_proc k1 pid ltac:(fun Hw Hid Hp pr Hpr =>
         rewrite (Proc_pmp_is_set_A k1 pid _ pr Hw Hid Hp Hpr sl) by fs_solve)
@@ -273,10 +281,6 @@ Ltac fs_call_hook ::=
         destruct (Proc_pmp_set_A k1 pid _ pr Hw Hid Hp Hpr sl conf addr ltac:(fs_solve))
           as (P & E & U & W);
         rewrite E; revert U; rewrite ?pmpconf_of_unpack; fs_norm_fact; intros U)
-  | |- context [Mem_valid_pmpconf_G ops_A ?a ?raw] =>
-      rewrite (Mem_valid_pmpconf_A a raw) by fs_solve
-  | |- context [Mem_derivable_G ops_A ?a ?cs ?b ?sz ?perm] =>
-      rewrite (Mem_derivable_A a cs b sz perm) by fs_solve
   | |- context [aset_A ?t ?i ?v] =>
       rewrite (aset_A_is_Some t i v) by (apply lookup_lt_is_Some; rewrite ?length_insert; fs_solve)
   | H : ?l = Some _ |- context [?l] => rewrite H
@@ -286,30 +290,7 @@ Ltac fs_call_hook ::=
 
 (** ** Cases of the specification *)
 
-Ltac fs_case_hook ::=
-  match goal with
-  | Hk : kinv_A ?k, Hob : id_of ?ob = Some ?oa |- context [cap_owner_get (dtable_abs (ka_mon ?k)) ?oa ?i] =>
-      let Hacc := fresh "Hacc" in
-      pose proof (mon_access k ob oa Hk Hob i) as Hacc;
-      destruct (cap_owner_get (dtable_abs (ka_mon k)) oa i);
-      [ let a := fresh "a" in let Ha := fresh "Ha" in let Hnz := fresh "Hnz" in let Ho := fresh "Ho" in
-        destruct Hacc as [? (a & Ha & Hnz & Ho & ->)]
-      | ]
-  | Hk : kinv_A ?k, Hob : id_of ?ob = Some ?oa |- context [cap_owner_get (dtable_abs (ka_tsl ?k)) ?oa ?i] =>
-      let Hacc := fresh "Hacc" in
-      pose proof (tsl_access k ob oa Hk Hob i) as Hacc;
-      destruct (cap_owner_get (dtable_abs (ka_tsl k)) oa i);
-      [ let a := fresh "a" in let Ha := fresh "Ha" in let Hnz := fresh "Hnz" in let Ho := fresh "Ho" in
-        destruct Hacc as [? (a & Ha & Hnz & Ho & ->)]
-      | ]
-  | Hk : kinv_A ?k, Hob : id_of ?ob = Some ?oa |- context [cap_owner_get (dtable_abs (ka_mem ?k)) ?oa ?i] =>
-      let Hacc := fresh "Hacc" in
-      pose proof (mem_access k ob oa Hk Hob i) as Hacc;
-      destruct (cap_owner_get (dtable_abs (ka_mem k)) oa i);
-      [ let a := fresh "a" in let Ha := fresh "Ha" in let Hnz := fresh "Hnz" in let Ho := fresh "Ho" in
-        destruct Hacc as [? (a & Ha & Hnz & Ho & ->)]
-      | ]
-  end.
+Ltac fs_case_hook ::= first [fs_mon_case | fs_tsl_case | fs_mem_case].
 
 (** ** The finish of an operation *)
 
