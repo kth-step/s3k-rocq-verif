@@ -30,15 +30,7 @@ Proof. intros Hi. unfold Tsl_valid_access. apply (@cap_read_spec _ _ tsl_repr), 
 Lemma Tsl_introspect_check_spec ks ob o i j :
   tsl_wf ks.(types_kstate_tsl_table) ->
   pid_abs ob = Some o ->
-  wp (Tsl_introspect_check ks ob i j) (fun e =>
-    let t := ks.(types_kstate_tsl_table) in
-    match cap_owner_get (tsl_table_abs t) o (w2n i) with
-    | None => e = err_invalid_access
-    | Some ci =>
-        if decide (w2n i <= w2n j /\ w2n j < w2n i + ci.(csize))
-        then e = err_success 0 /\ w2n j < length t
-        else e = err_invalid_access
-    end).
+  wp (Tsl_introspect_check ks ob i j) (cap_introspect_post ks.(types_kstate_tsl_table) o i j).
 Proof.
   intros Hwf Hob. unfold Tsl_introspect_check.
   apply (@cap_introspect_check_spec _ _ tsl_repr Config_tsl_table_size); [done|].
@@ -114,8 +106,7 @@ Theorem tsl_delete_spec kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. tsl_facts Hinv.
   unfold cap_op_spec, Tsl_delete, exec_tsl_delete.
-  ks_run.
-  all: cr_unfold; field_norm; abs_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 Theorem tsl_transfer_spec kb oa ob ia ib ta tb :
@@ -127,8 +118,7 @@ Theorem tsl_transfer_spec kb oa ob ia ib ta tb :
 Proof.
   intros Hinv Hob <- Htb. tsl_facts Hinv.
   unfold cap_op_spec, Tsl_transfer, exec_tsl_transfer.
-  ks_run.
-  all: cr_unfold; field_norm; abs_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 (** ** Derive
@@ -145,9 +135,7 @@ Theorem tsl_derive_spec kb oa ob ia ib csa csb tsa tsb :
 Proof.
   intros Hinv Hob <- <- <-. tsl_facts Hinv.
   unfold cap_op_spec, Tsl_derive, exec_tsl_derive.
-  ks_run.
-  all: abs_step.
-  all: rewrite <- ?Nat.add_sub_assoc by wp_bound; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 (** ** Revoke
@@ -163,5 +151,5 @@ Proof.
   intros Hinv Hob <-. tsl_facts Hinv.
   unfold cap_op_spec, Tsl_revoke, Tsl_revoke_once, exec_tsl_revoke.
   ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
-  all: ks_run. all: abs_step; abs_decide; ks_finish.
+  all: ks_run; ks_finish.
 Qed.

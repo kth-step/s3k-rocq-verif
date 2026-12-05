@@ -35,7 +35,7 @@ Notation tsl_wf := (@cap_wf Types_tsl_t tsl_t tsl_repr Config_tsl_table_size).
 (** ** The check of derive *)
 
 (** The check of [Tsl_derive], as the condition of [exec_tsl_derive]. *)
-Lemma Tsl_not_derivable_abs b csz sz :
+Lemma Tsl_not_derivable_pure b csz sz :
   Tsl_not_derivable b csz sz =
   bool_decide (w2n csz = 0 \/ w2n b.(types_tsl_t_cfree) <= w2n csz \/ w2n sz = 0 \/
                w2n b.(types_tsl_t_free) < w2n sz).
@@ -45,4 +45,4 @@ Proof.
 Qed.
 
 (** Runs read the check as its condition. *)
-Elpi Barocq.pure Tsl_not_derivable_abs.
+Elpi Barocq.rewrite "pure" Tsl_not_derivable_pure.

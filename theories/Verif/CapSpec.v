@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Gen Abs.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Gen Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics KernelAbs KernelInv KernelTactics.
 
 Import BarrayNotations.
@@ -36,6 +36,21 @@ Notation cap_read_post t o i :=
          id_abs (cr_owner v) = Some o /\
          cr_free v <> Int64.zero
      else cap_owner_get (cap_table_abs t) o (w2n i) = None) (only parsing).
+
+(** The result of the check of introspection ([cap_introspect_check_spec]):
+capability [i] of table [t] is authorized for [o] and [j] is in its range, as
+[exec_*_introspect] tests. A [Notation], as [cap_read_post], so that its
+instances state the same term. *)
+#[warnings="-inconsistent-scopes"]
+Notation cap_introspect_post t o i j :=
+  (fun e : int64 =>
+     match cap_owner_get (cap_table_abs t) o (w2n i) with
+     | None => e = err_invalid_access
+     | Some ci =>
+         if decide (w2n i <= w2n j /\ w2n j < w2n i + ci.(csize))
+         then e = err_success 0 /\ w2n j < length t
+         else e = err_invalid_access
+     end) (only parsing).
 
 Section CapSpec.
 
@@ -77,14 +92,7 @@ Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) o i
         if (Int64.ltu j i) || (Int64.cmpu Cge j (Int64.add i (cr_size b2)))
         then ret Error_invalid_access
         else ret Error_success)
-     (fun e =>
-        match cap_owner_get (cap_table_abs t) o (w2n i) with
-        | None => e = err_invalid_access
-        | Some ci =>
-            if decide (w2n i <= w2n j /\ w2n j < w2n i + ci.(csize))
-            then e = err_success 0 /\ w2n j < length t
-            else e = err_invalid_access
-        end).
+     (cap_introspect_post t o i j).
 Proof.
   intros Hwf Hva.
   (* the authorization decides the abstract side *)

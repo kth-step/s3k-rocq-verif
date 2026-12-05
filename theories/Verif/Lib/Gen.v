@@ -15,9 +15,9 @@ needs about its types and constants, from the shallow embedding itself:
   instance [C_zify], to be registered with [Add Zify CstOp C_zify] (Elpi
   cannot issue that command);
 - [Barocq.rewrite "tag" L]: record an existing equation [L] (e.g. one written
-  by hand, such as the projections of a type class instance);
-- [Barocq.pure L]: record the meaning [L : ... -> f xs = R xs] of a function
-  [f] outside the option monad, which runs then rewrite with.
+  by hand, such as the projections of a type class instance); under the tag
+  "pure", the meaning [L : ... -> f xs = R xs] of a function [f] outside the
+  option monad, which runs then rewrite with.
 
 The lemmas are recorded in the data base [barocq.db], tagged; the tactic
 [barocq_simpl] rewrites with them. Fields of updated records
@@ -30,9 +30,6 @@ Elpi Db barocq.db lp:{{
   % A rewriting lemma and a tag saying what it is about: the tag that
   % [Barocq.rewrite] or [Barocq.abs] gave it.
   pred barocq.rewrite o:string, o:constant.
-  % The constants a lemma's left-hand side mentions: the lemma can only rewrite
-  % where they all occur.
-  pred barocq.mentions o:constant, o:list gref.
   % [barocq.lhs F L P]: the left-hand side of lemma [L] has head constant [F]
   % and skeleton [P]: its variables and lambda-terms (e.g. type class
   % instances, not normalized the same way everywhere) are [barocq_hole].
@@ -44,16 +41,15 @@ Definition barocq_hole : unit := tt.
 
 Elpi File barocq.gen lp:{{
 
-  % [register Tags L Ms] records lemma [L] under each of [Tags], as only
-  % rewriting where the constants [Ms] occur.
-  pred register i:list string, i:constant, i:list gref.
-  register Tags L Ms :-
-    std.forall Tags (t\ coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.rewrite t L))),
-    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.mentions L Ms)),
+  % [register Tag L] records the equation [L] under [Tag], indexed by the
+  % head constant and the skeleton of its left-hand side.
+  pred register i:string, i:constant.
+  register Tag L :-
     coq.env.typeof (const L) Ty,
-    if (lhs-skel Ty P, skel-head P F)
-       (coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.lhs F L P)))
-       true.
+    std.assert! (lhs-skel Ty P, skel-head P F)
+      "Barocq: not an equation whose left-hand side is headed by a constant",
+    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.rewrite Tag L)),
+    coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.lhs F L P)).
 
   pred skel-head i:term, o:constant.
   skel-head (app [global (const F) | _]) F :- !.
@@ -70,15 +66,6 @@ Elpi File barocq.gen lp:{{
   pred lhs-skel i:term, o:term.
   lhs-skel (prod _ _ F) P :- !, hole H, lhs-skel (F H) P.
   lhs-skel (app [_, _, Lhs, _]) P :- skel Lhs P.
-
-  % The constants of the left-hand side of the equation [... -> lhs = rhs],
-  % computed under the binders of the statement.
-  pred lhs-deps i:term, o:list gref.
-  lhs-deps (prod N T F) Ms :- !, @pi-decl N T x\ lhs-deps (F x) Ms.
-  lhs-deps Eq Ms :-
-    coq.unify-eq Eq {{ @eq _ lp:Lhs _ }} ok,
-    coq.env.term-dependencies Lhs S,
-    coq.gref.set.elements S Ms.
 
   pred prefix? i:string, i:string.
   prefix? P S :-
@@ -141,7 +128,7 @@ each [Ai] reads [x] only through its fields, derives
   [g] are updated (with [g x] replaced by [v] in their definition), and none
   otherwise ([F (x <| g := v |>) = F x]).
 
-The lemmas are tagged with the name of [F] and "abs". *)
+The lemmas are tagged "abs". *)
 
 Elpi Command Barocq.abs.
 Elpi Accumulate Db barocq.db.
@@ -163,13 +150,13 @@ Elpi Accumulate lp:{{
     set-rhs G X V Ps As R1 R.
   set-rhs G X V [none|Ps] [_|As] R0 R :- set-rhs G X V Ps As R0 R.
 
-  % [add-lemma FName Name Stmt Proof Ms]: the proof is [Proof], by computation.
-  pred add-lemma i:string, i:string, i:term, i:term, i:list gref.
-  add-lemma FName Name Stmt Proof Ms :-
+  % [add-lemma Name Stmt Proof]: the proof is [Proof], by computation.
+  pred add-lemma i:string, i:term, i:term.
+  add-lemma Name Stmt Proof :-
     std.assert-ok! (coq.elaborate-skeleton Stmt _ Stmt1) "Barocq.abs: ill-typed statement",
     std.assert-ok! (coq.elaborate-skeleton Proof Stmt1 Bo) "Barocq.abs: not by computation",
     coq.env.add-const Name Bo Stmt1 @opaque! L,
-    register [FName, "abs"] L Ms.
+    register "abs" L.
 
   main [str FStr] :-
     coq.locate FStr (const F), FT = global (const F), FName = {coq.gref->id (const F)},
@@ -188,7 +175,7 @@ Elpi Accumulate lp:{{
          (pi x\ proj-eq FT (global (const P)) A x (E x)),
          coq.gref->id (const P) PName,
          Name is FName ^ "_" ^ PName,
-         add-lemma FName Name (prod `x` S E) {{ fun _ => eq_refl }} [const F, const P])
+         add-lemma Name (prod `x` S E) {{ fun _ => eq_refl }})
         true),
     % updates of the fields of [S]
     std.forall SPs (g\ sigma TG Eq Name\
@@ -197,23 +184,20 @@ Elpi Accumulate lp:{{
         set-rhs g x v TPs (Args x) {{ lp:FT lp:x }} R,
         Eq x v = {{ lp:FT (RecordSet.set lp:{{ global (const g) }} (fun _ => lp:v) lp:x) = lp:R }}),
       Name is FName ^ "_set_" ^ {coq.gref->id (const g)},
-      add-lemma FName Name (prod `x` S x\ prod `v` TG v\ Eq x v) {{ fun _ _ => eq_refl }}
-        [const F, const g]).
+      add-lemma Name (prod `x` S x\ prod `v` TG v\ Eq x v) {{ fun _ _ => eq_refl }}).
 }}.
 
 (** ** Hand-written lemmas *)
 
 (** [Barocq.rewrite "tag" L] records the equation [L] under [tag]. It rewrites
-where the constants of its left-hand side occur. *)
+where its left-hand side matches. *)
 Elpi Command Barocq.rewrite.
 Elpi Accumulate Db barocq.db.
 Elpi Accumulate File barocq.gen.
 Elpi Accumulate lp:{{
   main [str Tag, str LName] :-
     coq.locate LName (const L),
-    coq.env.typeof (const L) Ty,
-    std.assert! (lhs-deps Ty Ms) "Barocq.rewrite: not an equation",
-    register [Tag] L Ms.
+    register Tag L.
 }}.
 
 (** ** Pure functions
@@ -224,7 +208,7 @@ specification is an equation [L : ... -> f xs = R xs], where [R] is the
 meaning of [f]: typically a [bool_decide] of a proposition on [w2n] values,
 or the function of the specification that [f] implements.
 
-[Barocq.pure L] records [L] (tagged "pure"). [wp_run] rewrites with it in the
+[Barocq.rewrite "pure" L] records [L]. [wp_run] rewrites with it in the
 facts it introduces (the conditions of branches, in particular) and in the
 side conditions it proves ([wp_pure_hyp_hook], [wp_pure_goal_hook] below),
 when its premises are proved by [wp_pre]; [barocq_simpl "pure" erewrite]
@@ -232,17 +216,6 @@ rewrites with it in a goal. A lemma whose premises are not proved does not
 rewrite. Its left-hand side must match the terms of the code syntactically:
 state it on variables or on the fields of records, not on the projections of
 a type class. *)
-
-Elpi Command Barocq.pure.
-Elpi Accumulate Db barocq.db.
-Elpi Accumulate File barocq.gen.
-Elpi Accumulate lp:{{
-  main [str LName] :-
-    coq.locate LName (const L),
-    coq.env.typeof (const L) Ty,
-    std.assert! (lhs-deps Ty Ms) "Barocq.pure: not an equation",
-    register ["pure"] L Ms.
-}}.
 
 (** ** Specifications
 
@@ -414,7 +387,6 @@ Ltac wp_lookup_hook M ::= wp_lookup_facts_since M.
 
 Ltac barocq_rw H := rewrite ?H in *.
 Ltac barocq_rw_goal H := rewrite ?H.
-Ltac barocq_rw_in L H := rewrite ?L in H.
 Ltac barocq_change_goal T := change T.
 Ltac barocq_change_hyp H T := change T in H.
 (* For lemmas with hypotheses that determine variables of the right-hand
@@ -422,10 +394,11 @@ Ltac barocq_change_hyp H T := change T in H.
 Ltac barocq_erw_goal H := try (erewrite H by wp_pre).
 Ltac barocq_erw_in L H := try (erewrite L in H by wp_pre).
 
-(** [barocq_simpl] rewrites, in the goal and all hypotheses, with every lemma
-recorded in [barocq.db]; [barocq_simpl "tag"] only with those tagged [tag];
-[barocq_simpl "tag" goal] only in the goal, which is much cheaper;
-[barocq_simpl "tag" in H] only in the hypothesis [H]. *)
+(** [barocq_simpl "tag"] rewrites, in the goal and all hypotheses, with the
+lemmas recorded in [barocq.db] under [tag]; [barocq_simpl "tag" goal] only in
+the goal, which is much cheaper. [barocq_simpl "tag" erewrite] rewrites in the
+goal with lemmas whose premises are proved by [wp_pre];
+[barocq_simpl "tag" erewrite in H] does it in the hypothesis [H]. *)
 Elpi Tactic barocq_simpl.
 Elpi Accumulate Db barocq.db.
 Elpi Accumulate lp:{{
@@ -564,10 +537,6 @@ Elpi Accumulate lp:{{
     rec-simp Ty Ty',
     if (Ty' = Ty) (GL = [seal G])
        (coq.ltac.open (g\ gl\ coq.ltac.call "barocq_change_goal" [trm Ty'] g gl ok) (seal G) GL).
-  solve (goal _ _ _ _ [str "records", str "hyp", trm H] as G) GL :- !,
-    coq.typecheck H HTy ok, rec-simp HTy HTy',
-    if (HTy' = HTy) (GL = [seal G])
-       (coq.ltac.open (g\ gl\ coq.ltac.call "barocq_change_hyp" [trm H, trm HTy'] g gl ok) (seal G) GL).
   % Everywhere: the goal, or else one hypothesis; [barocq_simpl] repeats.
   solve (goal Ctx _ Ty _ [str "records"] as G) GL :- !,
     rec-simp Ty Ty',
@@ -579,9 +548,6 @@ Elpi Accumulate lp:{{
 
   solve (goal _ _ Ty _ [str Tag, str "goal"] as G) GL :- !,
     relevant Tag [Ty] Cs, rewrite-all "barocq_rw_goal" Cs (seal G) GL.
-  solve (goal Ctx _ _ _ [str Tag, str "hyp", trm H] as G) GL :- !,
-    coq.typecheck H HTy ok, relevant Tag [HTy] Cs, hyp-name Ctx H N,
-    rewrite-all-in "barocq_rw_in" Cs N (seal G) GL.
   solve (goal Ctx _ _ _ [str Tag, str "erewrite", str "hyp", trm H] as G) GL :- !,
     coq.typecheck H HTy ok, relevant Tag [HTy] Cs, hyp-name Ctx H N,
     rewrite-all-in "barocq_erw_in" Cs N (seal G) GL.
@@ -589,26 +555,21 @@ Elpi Accumulate lp:{{
     relevant Tag [Ty] Cs, rewrite-all "barocq_erw_goal" Cs (seal G) GL.
   solve (goal Ctx _ Ty _ [str Tag] as G) GL :- !,
     hyp-types Ctx Hs, relevant Tag [Ty|Hs] Cs, rewrite-all "barocq_rw" Cs (seal G) GL.
-  solve (goal Ctx _ Ty _ [] as G) GL :-
-    hyp-types Ctx Hs, relevant _ [Ty|Hs] Cs, rewrite-all "barocq_rw" Cs (seal G) GL.
 }}.
 
 (** Ltac entry points, so that users need not import Elpi themselves. *)
 (** Repeated until nothing changes: on nested record updates, rewriting the
 outer projection exposes the next one. *)
-Tactic Notation "barocq_simpl" := repeat progress (elpi barocq_simpl).
 Tactic Notation "barocq_simpl" string(tag) :=
   repeat progress (elpi barocq_simpl ltac_string:(tag)).
 Tactic Notation "barocq_simpl" string(tag) "goal" :=
   repeat progress (elpi barocq_simpl ltac_string:(tag) "goal").
 Tactic Notation "barocq_simpl" string(tag) "erewrite" :=
   repeat progress (elpi barocq_simpl ltac_string:(tag) "erewrite").
-Tactic Notation "barocq_simpl" string(tag) "in" hyp(H) :=
-  repeat progress (elpi barocq_simpl ltac_string:(tag) "hyp" ltac_term:(H)).
 Tactic Notation "barocq_simpl" string(tag) "erewrite" "in" hyp(H) :=
   repeat progress (elpi barocq_simpl ltac_string:(tag) "erewrite" "hyp" ltac_term:(H)).
 
-(** The pure functions recorded ([Barocq.pure]) are rewritten in the facts
+(** The pure functions recorded (tag "pure") are rewritten in the facts
 that a run introduces and in its side conditions. *)
 Ltac wp_pure_hyp_hook H ::= barocq_simpl "pure" erewrite in H.
 Ltac wp_pure_goal_hook ::= barocq_simpl "pure" erewrite.

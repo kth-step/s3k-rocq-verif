@@ -24,44 +24,11 @@ for the fields of updated records that this exposes. *)
 Ltac cr_unfold_goal :=
   simpl cr_owner; simpl cr_free; simpl cr_size; simpl cr_data.
 
-(** ** Abstract side
+(** ** Children
 
-[abs_sync] puts the abstract side of a goal in the normal form of the
-abstraction (lemmas tagged "abs", then [cap_get] and the size of abstracted
-tables) and rewrites it with what the concrete run established ([abs_rw]). *)
-Ltac abs_sync :=
-  idx_norm;
-  barocq_simpl "abs" goal;
-  rewrite ?cap_get_abs, ?cap_table_abs_size;
-  abs_rw;
-  rewrite ?fmap_Some_eq;
-  cbn [fst snd cowner cfree csize cdata].
-
-(** [abs_step] goes further: the decisions of the specification whose
-condition the side condition solver can prove or refute are taken. *)
-Ltac abs_decide :=
-  repeat match goal with
-  | |- context[decide ?P] =>
-    first [ rewrite (decide_True (P:=P)) by wp_bound
-          | rewrite (decide_False (P:=P)) by wp_bound ]
-  end.
-
-(** ** Reads of updated tables and children
-
-[lookup_sync] reads through an update of a table at another index.
 [cap_child_facts] records the facts of a child read by revoke
 ([ctable_inv_child]): a slot of a table with an invariant, at the index after
 the free extent of another slot read. *)
-Ltac lookup_sync :=
-  repeat match goal with
-  | H : <[?i := _]> ?t !! ?j = Some _ |- _ => rewrite list_lookup_insert_ne in H by wp_bound
-  end.
-
-Ltac split_hyp H :=
-  repeat match type of H with
-  | _ /\ _ => let H' := fresh "Hc" in destruct H as [H' H]
-  end.
-
 Ltac cap_child_facts :=
   repeat match goal with
   | Hi : ctable_inv _ _ ?t, Hb : ?t !! ?i = Some ?b, Hj : ?t !! ?k = Some ?bj |- _ =>
@@ -117,14 +84,7 @@ Ltac cap_slot_bounds :=
 
 Ltac cap_bounds := cap_table_facts; cap_slot_bounds.
 
-(** A word computed from bounded fields is non-zero: a bound. *)
-Ltac word_nonzero := first [ done | wp_bound ].
-
 (** Fields of the abstract capabilities and of their data. *)
-Ltac abs_fields :=
+Ltac cap_fields :=
   cr_unfold_goal; barocq_simpl "records" goal;
   cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm].
-
-Ltac abs_step :=
-  abs_sync; barocq_simpl "abs" goal; abs_fields; abs_rw;
-  abs_decide; abs_fields.

@@ -324,17 +324,17 @@ Qed.
 
 (** The packed header of the fields of a capability, as the specification packs
 their abstraction (that of a non-empty capability, [cap_abs_nonempty]). *)
-Lemma cap_header_abs owner free size :
+Lemma Types_cap_header_pack_pure owner free size :
   Types_cap_header_pack owner free size =
   cap_header_pack (match id_abs owner with None => Int64.zero | Some v => nat_to_int64 (S v) end)
                   (nat_to_int64 (w2n free)) (nat_to_int64 (w2n size)).
 Proof. rewrite id_abs_word, !nat_to_int64_w2n. reflexivity. Qed.
 
-Elpi Barocq.pure cap_header_abs.
+Elpi Barocq.rewrite "pure" Types_cap_header_pack_pure.
 
 (** ** Table equations
 
-The normal form of the abstraction ([abs_norm], in [KernelTactics]), for
+The normal form of the abstraction ([kabs_norm], in [KernelTactics]), for
 capability tables: the abstraction pushed through concrete inserts, abstract
 updates as inserts, and each slot either empty or the capability given by its
 fields, whichever its free extent shows (lemmas with premises, tagged

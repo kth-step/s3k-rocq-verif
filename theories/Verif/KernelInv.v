@@ -398,8 +398,29 @@ Proof.
     destruct Hc as (_ & Hrange & _). exact (Hrange j p ci (conj Hci Hown)).
 Qed.
 
+(** The processes of the schedule, as the scheduler reads them: the word of
+each entry is at most the number of processes (zero for none). *)
+Definition sched_procs (s : list (list Types_frame_t)) : Prop :=
+  forall h hs i f, s !! h = Some hs -> hs !! i = Some f ->
+  w2n f.(types_frame_t_pid) <= PROC_CNT.
+
+Lemma kinv_sched_procs kb : kinv kb -> sched_procs kb.(types_kstate_sched).
+Proof.
+  intros Hinv h hs i f Hhs Hf.
+  destruct (decide (types_frame_t_pid f = Int64.zero)) as [->|Hnz]; [cbn; lia|].
+  pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf (id_abs_nonzero _ Hnz)). lia.
+Qed.
+
+(** What a run learns about an entry of the schedule when it is looked up: the
+bound of its process. *)
+Lemma sched_lookup_proc hs i f s h :
+  hs !! i = Some f -> s !! h = Some hs -> sched_procs s ->
+  w2n f.(types_frame_t_pid) <= PROC_CNT.
+Proof. intros Hf Hhs Hs. exact (Hs _ _ _ _ Hhs Hf). Qed.
+
 (** The facts of the elements of the process table and of the schedule, with
 their lookups ([Barocq.lookup]): the lengths of the registers and PMP entries
-of a process, the length of a row. *)
+of a process, the length of a row, the process of an entry. *)
 Elpi Barocq.lookup "proc_lookup_wf".
 Elpi Barocq.lookup "sched_lookup_shape".
+Elpi Barocq.lookup "sched_lookup_proc".

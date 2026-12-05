@@ -403,7 +403,7 @@ Proof.
   unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
   rewrite kabs_kmon_tbl, kabs_kptable.
   pose proof Hplt. ks_run.
-  all: abs_fields; cbn [negb]; abs_decide; cbv iota; sys_ret_finish.
+  all: cap_fields; cbn [negb]; abs_decide; cbv iota; sys_ret_finish.
 Qed.
 
 (** *** Yield to a monitored process
@@ -419,7 +419,7 @@ Proof.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
   rewrite kabs_kmon_tbl, kabs_kptable.
   ks_run.
-  all: abs_fields; cbn [negb]; cbv iota.
+  all: cap_fields; cbn [negb]; cbv iota.
   2-3: split; [rewrite (sys_finish_same _ false) by done; reflexivity | apply repr_wf_set_errcode, Hinv].
   (* the caller is busy, so it is not the process yielded to *)
   assert (Hne : types_mon_t_pid x <> ob).

@@ -264,7 +264,7 @@ In normal form:
 - `usize` indices are `w2n` values, and `w2n (add a b)`/`w2n (sub a b)` are
   `nat` sums and differences where they provably do not wrap.
 - The pure functions of the program are rewritten to their meaning
-  (`Barocq.pure`, §4.4).
+  (tag `"pure"`, §4.4).
 - Generic projections (`cr_owner v`, …) are reduced to the instance's record
   fields, and `int64_to_nat` becomes `w2n` (`wp_hyp_hook`).
 
@@ -283,17 +283,16 @@ the run tactics pick up new entries without being edited.
 | Command | Records | Used by |
 |---|---|---|
 | `Barocq.words M "prefix"` | for each word constant `C`: `C_unsigned` (its value) and the Zify instance `C_zify` (registered by hand with `Add Zify CstOp`) | `word_lia` |
-| `Barocq.abs "F"` | projection and update lemmas of an abstraction function, tag `F` and `"abs"` | `barocq_simpl "abs"` |
-| `Barocq.rewrite "tag" L` | a hand-written equation under a tag (`"abs"`, `"cond"`, `"values"`) | `barocq_simpl "tag"` |
-| `Barocq.pure L` | the meaning `f xs = R xs` of a function outside the option monad (checks, word computations) | `wp_norm_hyp`, `wp_prepare` |
+| `Barocq.abs "F"` | projection and update lemmas of an abstraction function, tag `"abs"` | `barocq_simpl "abs"` |
+| `Barocq.rewrite "tag" L` | a hand-written equation under a tag (`"abs"`, `"cond"`, `"values"`, `"pure"`) | `barocq_simpl "tag"`; `"pure"` also by `wp_norm_hyp`, `wp_prepare` |
 | `Barocq.spec L` | a specification `... -> wp (C ...) Q`, indexed by `C` | `wp_db` (the `wp_hook` of `wp_run`) |
 | `Barocq.lookup L` | a lemma `t !! i = Some v -> ... -> Q`: the facts that come with a looked-up element | `wp_lookup_hook`, after reads and opened postconditions |
 
 `barocq_simpl "tag"` rewrites with the lemmas under a tag. Lemmas are indexed
 by the head constant and the skeleton of their left-hand side, so failed
 rewrites are not attempted. Its variants are `goal` (the goal only, much
-cheaper), `in H`, and `erewrite` (for lemmas whose premises fix variables of
-the right-hand side, proved by `wp_pre`).
+cheaper), and `erewrite` and `erewrite in H` (for lemmas whose premises fix
+variables of the right-hand side, proved by `wp_pre`).
 
 `barocq_simpl "records"` uses no lemmas. It is a term traversal that reduces
 projections of updated records, `proj (r <| g := f |>)`, to `f (proj r)` or
@@ -306,14 +305,14 @@ The tags in use:
 | `"abs"` | `kabs_*` (generated), `array_abs_insert`, `cap_table_abs_insert`, `cap_set_insert`, … |
 | `"cond"` | lemmas with premises, used with `erewrite`: `w2n_add`, `w2n_sub`, `cap_abs_empty`, `cap_abs_nonempty`, `sched_abs_set`, the PMP-slot lemmas of `MemAbs.v` |
 | `"values"` | abstractions of particular words, without premises (`perm_abs_of_u64`, `pmp_slot_abs_repr_0`, `pmpconf_of_eta`) |
-| `"pure"` | everything recorded by `Barocq.pure` |
+| `"pure"` | the meaning `f xs = R xs` of a function of the program outside the option monad (checks, word computations) |
 
 Lookup facts are what let specifications stay small. For example,
 `cap_lookup_wf`, `cap_lookup_owner`, `cap_lookup_slot` and `cap_lookup_abs`
 (`CapAbs.v`) give, for any slot read from a table with a `ctable_inv`, its
 bounds, its owner bound, its kind-specific property and its abstraction.
-`proc_lookup_wf` and `sched_lookup_shape` do the same for processes and
-schedule rows. After each read or opened postcondition, only the *new* lookups
+`proc_lookup_wf`, `sched_lookup_shape` and `sched_lookup_proc` do the same
+for processes, schedule rows and schedule entries. After each read or opened postcondition, only the *new* lookups
 are considered. Lemmas whose premises are not in the context add nothing.
 
 ### 4.5 Both sides at once: `ks_run` (`KernelTactics.v`)
@@ -325,7 +324,7 @@ both sides together:
 ```coq
 Ltac ks_run :=
   wp_run_with ltac:(fun _ => barocq_simpl "abs" goal)   (* once *)
-              ltac:(fun _ => abs_sync_step).            (* after each result *)
+              ltac:(fun _ => ks_sync).                  (* after each result *)
 ```
 
 - **Once, before the run**, it puts the abstract side in the normal form of the
@@ -333,7 +332,7 @@ Ltac ks_run :=
   and so on. Helper specifications are stated in this form. Doing it once is
   enough, because the abstract side only mentions the abstraction of the
   initial state.
-- **After each step that establishes a result**, `abs_sync_step` rewrites the
+- **After each step that establishes a result**, `ks_sync` rewrites the
   abstract side with what the step established (`abs_rw`), reduces the
   `match`es this exposes, and takes `decide`s whose condition is a hypothesis.
 
@@ -344,18 +343,38 @@ results, lookups and primitive results. Identifier equations
 (`id_abs w = Some _`) are deliberately left alone, because other results are
 stated in terms of them. `abs_ids` uses them at the end. `abs_merge` unifies
 two results of the same read. `abs_results` replaces `f r` by what a
-specification says about it.
+specification says about it. `abs_decide` takes the specification's
+`decide`s that `wp_bound` proves or refutes.
 
-`abs_step` (`CapTactics.v`) goes further at the end of a run. It normalizes
-the abstract capability fields (`abs_fields`) and decides the specification's
-remaining `decide`s with `wp_bound` (`abs_decide`).
+`ks_settle` (`KernelTactics.v`) goes further at the end of a run, as the first
+step of `ks_finish`. It normalizes the abstract capability fields
+(`cap_fields`), then, until the goal no longer changes: decodes the
+abstractions the specification branches on where the context decides them,
+rewrites with the results, and takes the remaining decisions (`abs_decide`).
+
+The names say where a tactic belongs. `abs_*` tactics are generic and live in
+`Lib/AbsTactics.v`. `ks_*` tactics are the phases of an S3K refinement:
+`ks_run` (with `ks_sync` after each step), `ks_settle`, `ks_finish`. Tactics
+named after S3K data (`kabs_*`, `cap_*`, `repr_*`) work on that data.
+
+Decoding is how the abstract side follows the code's branches. The code tests
+a word and the specification matches on its abstraction: `pid = 0` against
+`match id_abs pid`, `cfree = 0` against `match cap_abs v`. For identifiers,
+`abs_id_cases` (`Lib/AbsTactics.v`) rewrites `id_abs w` to `None` or
+`Some (w2n w - 1)` when `wp_bound` shows that `w` is zero or not, and keeps the
+equation for `abs_ids`. Other abstractions are decoded by the project's
+`"cond"` lemmas, whose premises are the code's tests (`cap_abs_empty`,
+`cap_abs_nonempty`, `sched_get_lookup`). A branch of the specification that
+the code does not take at all, such as introspection of an empty slot (the
+code packs the zero record), still needs a case split by hand.
 
 ### 4.6 Finishing: `ks_finish`
 
-The leaves of a run are goals of the form
-`Some _ = Some _ /\ repr_wf kb' /\ ctl_same kb kb'`. `ks_finish` splits them:
+`ks_finish` closes a leaf of a run. It first reduces the abstract side to its
+result (`ks_settle`, §4.5), which gives a goal of the form
+`Some _ = Some _ /\ repr_wf kb' /\ ctl_same kb kb'`, and splits it:
 
-- `kabs_eq`: `kernel_t_ext` field by field, then `abs_norm` (repeat
+- `kabs_eq`: `kernel_t_ext` field by field, then `kabs_norm` (repeat
   `cr_unfold_goal; field_norm_goal; barocq_simpl "abs" goal; barocq_simpl "cond" erewrite; abs_ids; abs_results`),
   then `reflexivity`. The smoke tests after its definition show the
   intended range, including updates applied in different orders on the two
@@ -380,7 +399,7 @@ Useful pieces for revoke and other multi-slot proofs:
 
 - `cap_child_facts`: the facts of the child read by revoke (the slot right
   after a parent's free extent), from `ctable_inv_child`.
-- `lookup_sync`: reads through a table updated at another index.
+- `lookup_sync` (`Lib/WpTactics.v`): reads through a table updated at another index.
 - `cap_bounds`: table and slot bounds for lookups that did not come from a
   run (e.g. in the final state).
 
@@ -395,7 +414,7 @@ Theorem mon_delete_spec kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. mon_facts Hinv.        (* post repr_wf, procs_wf, mon_inv, cap_wf *)
   unfold cap_op_spec, Mon_delete, exec_mon_delete.
-  ks_run; abs_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 ```
 
@@ -403,24 +422,24 @@ Qed.
 specifications take. `ks_run` executes the code: `Mon_valid_access` through its
 database specification, which returns the slot, and the slot's lookup facts
 arrive automatically. Meanwhile it rewrites `exec_mon_delete` with the
-authorization result. `abs_step` takes the remaining decisions, and `ks_finish`
-closes each leaf. Delete, transfer and derive of all three kinds look like this,
+authorization result. `ks_finish` takes the remaining decisions and closes
+each leaf. Delete, transfer and derive of all three kinds look like this,
 and so do the monitor's suspend and register operations.
 
 **Revoke** (`MemSpec.v`, `TslSpec.v`, `MonSpec.v`) reads the child after an
-update, so it needs a few more steps between the run and the finish:
+update, so it needs the facts of the child between the run and the finish:
 
 ```coq
   ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
-  all: mem_step; abs_decide; ks_finish.
+  all: ks_finish.
 ```
 
 **Hand-written proofs** remain where the content is genuinely specific. Some
 examples: that the caller of `Mon_yield` is not the process yielded to
 (because it is busy); the guarded wrap-around in the PMP-set check
-(`Mem_valid_pmpconf_abs`); the epilogue's register writes commuting with the
-release; and `sched_refine`, which reads the schedule frame before the run so
-that it can split on its process. These still use `ks_run`/`wp_run` for the
+(`Mem_valid_pmpconf_pure`); the epilogue's register writes commuting with the
+release; and introspection, where the specification branches on an empty
+slot and the code does not. These still use `ks_run`/`wp_run` for the
 mechanical part, and find facts by shape (`match goal`, `proc_known`) rather
 than by the `Hpost` names `wp_open` generates.
 
@@ -441,7 +460,7 @@ than by the `Hpost` names `wp_open` generates.
 ### Adding an operation or syscall arm
 
 State it as `cap_op_spec` or `sys_op_spec`, post the invariants, then try
-`ks_run; abs_step; ks_finish`. If something is left, inspect the leaves.
+`ks_run; ks_finish`. If something is left, inspect the leaves.
 For a syscall arm, name the theorem `syscall_X_spec` after the sub-handler
 `exec_syscall_X`: `sys_arm` finds it by that name.
 
@@ -464,11 +483,18 @@ For a syscall arm, name the theorem `syscall_X_spec` after the sub-handler
   (`wp_hook`, `wp_bound_hook`, `wp_pre_hook`, `wp_hyp_hook`, …) are set once:
   in `Gen.v` (generic) or `KernelTactics.v` (S3K). `Ltac ... ::=` is
   last-writer-wins, so a second file redefining a hook silently replaces the
-  first. Add knowledge by recording lemmas (`Barocq.rewrite`, `.pure`, `.spec`,
+  first. Add knowledge by recording lemmas (`Barocq.rewrite`, `.spec`,
   `.lookup`) instead.
-- **`Barocq.pure` is for functions of the program only.** Word comparisons
+- **The tag `"pure"` is for functions of the program only.** Word comparisons
   belong in the `wp_norm` rewrite database. Lemmas about values of
   abstractions with premises go under `"cond"`.
+- **Names of lemmas about the abstraction.** A name that starts with an
+  abstraction function is a fact about that function (`cap_abs_empty`,
+  `pmp_slot_abs_zero`, `perm_abs_encode`). `<spec function>_abs` is a
+  function of the specification applied to an abstraction, in concrete terms
+  (`cap_get_abs`, `ptable_get_abs`). `<program function>_pure` is the meaning
+  of a function of the program, recorded under `"pure"`
+  (`Mem_derivable_pure`, `Types_cap_header_pack_pure`).
 - **Find facts by shape, not by name.** `wp_open` names conjuncts `Hpost`,
   `Hpost0`, … in order, and those names change whenever a postcondition
   gains a conjunct.

@@ -28,6 +28,13 @@ Proof.
   destruct (s !! h) as [l|]; [|done]. cbn. apply array_abs_lookup.
 Qed.
 
+(** An entry read from the schedule, as the specification sees it: for the
+abstract side of a run, where the reads are known ("cond"). *)
+Lemma sched_get_lookup s h hs i f :
+  s !! h = Some hs -> hs !! i = Some f ->
+  sched_get (sched_abs s) h i = Some (id_abs f.(types_frame_t_pid), w2n f.(types_frame_t_length)).
+Proof. intros Hh Hi. by rewrite sched_get_abs, Hh; cbn; rewrite Hi. Qed.
+
 (** [Sched_set] writes entry [i] of hart [h], as [sched_set] does. The frame
 written is the one read at that index, with both fields updated. *)
 Lemma sched_abs_set s h hs i f pid len :

@@ -5,7 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec preservation.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word WordZify Wp WpTactics Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics ProcAbs SchedAbs KernelAbs KernelInv KernelTactics
   CapSpec ProcSpec SchedSpec SyscallSpec.
 
@@ -25,15 +25,16 @@ scheduler implements [exec_sched]. See VERIFICATION.md, § What is proved. *)
 abstract result is the abstraction of the concrete state and active process,
 with the timeout as the end of the slot. *)
 Local Ltac sched_finish :=
-  split; [repr_finish|]; eexists; split;
+  ks_settle; split; [repr_finish|]; eexists; split;
   [ barocq_simpl "records" goal; apply (f_equal Some);
     f_equal; try f_equal; first [kabs_eq | abs_ids; reflexivity]
   | barocq_simpl "records" goal; symmetry; by apply nat_to_int64_add ].
 
-(** The frame of the slot is read before the run, so that the specification
-can be put in normal form and split on its process ([kinv_sched_proc] bounds
-it). [ks_run] then applies the specifications of [Proc_can_acquire] and
-[Proc_acquire], and decides the test of the process against [Int64.zero]. *)
+(** A plain run, with the invariants of the schedule ([sched_shape],
+[sched_procs]) that the reads of the entry take. The specification reads the
+slot at [t mod TSLOT_CNT]: [TSLOT_CNT] is the implementation's constant. The
+test of the process against zero decides the match of the specification on its
+abstraction ([abs_id_cases], in [ks_settle]). *)
 Theorem sched_refine kb h t :
   kinv kb -> w2n h < HART_CNT ->
   wp (Sched_sched kb h t) (fun kb' => repr_wf kb' /\ exists fin,
@@ -42,19 +43,9 @@ Theorem sched_refine kb h t :
     kb'.(types_kstate_sched_timeout) = nat_to_int64 fin).
 Proof.
   intros Hinv Hh. kinv_facts Hinv.
-  destruct (kinv_hsched _ _ Hinv Hh) as (hs & Hhs & Hlen).
-  assert (Hidx : w2n (Int64.modu t Config_max_time_slot) = w2n t `mod` TSLOT_CNT)
-    by (rewrite TSLOT_CNT_def; by apply w2n_modu).
-  destruct (lookup_lt_is_Some_2 hs (w2n (Int64.modu t Config_max_time_slot))) as [f Hf].
-  { rewrite Hidx, Hlen. apply Nat.mod_upper_bound. by rewrite TSLOT_CNT_def. }
-  unfold Sched_sched, U64.mod, exec_sched.
-  rewrite kabs_ksched, sched_get_abs, Hhs, <- Hidx. cbn [mbind option_bind].
-  rewrite Hf. cbn [fmap option_fmap option_map frame_abs].
-  destruct (id_abs (types_frame_t_pid f)) as [p|] eqn:Hp;
-    [ pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf Hp);
-      pose proof (id_abs_Some_nonzero _ _ Hp)
-    | apply id_abs_None, (f_equal w2n) in Hp ].
-  all: ks_run; sched_finish.
+  pose proof (kinv_sched_shape _ Hinv). pose proof (kinv_sched_procs _ Hinv).
+  unfold Sched_sched, U64.mod, exec_sched. rewrite TSLOT_CNT_def.
+  ks_run; sched_finish.
 Qed.
 
 (** ** Syscalls

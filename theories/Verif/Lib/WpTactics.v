@@ -27,7 +27,13 @@ invariants imply are added by [wp_bound_hook]. *)
 
 (** Normalize word comparisons and index conversions to natural numbers, so
 that facts and goals match syntactically (e.g. the conditions of a
-specification). *)
+specification).
+
+The normal form of words is fixed here, not by the project: it is a property
+of Barocq's machine words, which this library already gives a meaning to
+([word_lia]). A project extends it in three ways only: the meaning of its pure
+functions (tag "pure", in [Gen]), the reduction of its own projections
+([wp_hyp_hook]), and further rules in [wp_norm] about words. *)
 Create Rewrite HintDb wp_norm.
 #[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat cmpu_le_nat cmpu_ge_nat cmpu_gt_nat cmpu_ne_eq eq_dec_bool
   int_cmpu_ne_eq int_eq_dec_bool w2n_of_u32
@@ -72,7 +78,7 @@ can put in normal form in advance.
   the fields of [CapRepr]) is stated with the projections of a class, which
   [wp_hyp_hook] reduces to the fields of the records of the instance.
 Normal form: comparisons as propositions on [w2n] values, the pure functions
-of the program as their meaning ([Barocq.pure], in [Gen]), [usize] indices as
+of the program as their meaning (tag "pure", in [Gen]), [usize] indices as
 [w2n], [w2n] of sums and differences that do not wrap as sums and differences
 ([wp_norm]), and what the project's hook adds.
 
@@ -95,7 +101,7 @@ Ltac wp_hyp_hook H := idtac.
 
 (** The meaning of the pure functions of the program (e.g. checks, as the
 propositions they decide), in a fact and in a side condition. Set by [Gen]
-([Barocq.pure]). *)
+(tag "pure"). *)
 Ltac wp_pure_hyp_hook H := idtac.
 Ltac wp_pure_goal_hook := idtac.
 
@@ -231,11 +237,12 @@ Ltac wp_apply spec :=
 
 Normalize array indices computed by the concrete code: [usize] conversions
 become [w2n], and [w2n] of a sum or a difference becomes a sum or a difference
-where it cannot wrap ([w2n_add], [w2n_sub] in [wp_norm], with their premises
+where it cannot wrap, and [w2n] of a remainder by a non-zero word becomes a
+remainder ([w2n_add], [w2n_sub], [w2n_modu] in [wp_norm], with their premises
 proved by [wp_bound]). [autorewrite] tries the first occurrence of each lemma
 only: where its premise is not proved, it leaves that occurrence and the later
 ones as they are. *)
-#[export] Hint Rewrite w2n_add w2n_sub int_unsigned_sub_nat using wp_bound : wp_norm.
+#[export] Hint Rewrite w2n_add w2n_sub int_unsigned_sub_nat w2n_modu using wp_bound : wp_norm.
 
 Ltac idx_norm := autorewrite with wp_norm in *.
 
@@ -306,3 +313,21 @@ Ltac wp_run_with init sync :=
   try wp_report sync; cbv beta.
 
 Ltac wp_run := wp_run_with ltac:(fun _ => idtac) ltac:(fun _ => idtac).
+
+(** ** Small helpers
+
+[lookup_sync] reads through an update of a table at another index: a lookup
+in [<[i := x]> t] at [j], with [i <> j] a bound, is a lookup in [t]. *)
+Ltac lookup_sync :=
+  repeat match goal with
+  | H : <[?i := _]> ?t !! ?j = Some _ |- _ => rewrite list_lookup_insert_ne in H by wp_bound
+  end.
+
+(** Split the conjunctions of the hypothesis [H]. *)
+Ltac split_hyp H :=
+  repeat match type of H with
+  | _ /\ _ => let H' := fresh "Hc" in destruct H as [H' H]
+  end.
+
+(** A word computed from bounded values is non-zero: a bound. *)
+Ltac word_nonzero := first [ done | wp_bound ].

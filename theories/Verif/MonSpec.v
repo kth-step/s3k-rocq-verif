@@ -40,7 +40,7 @@ Proof.
   intros Hwf Hob.
   unfold Mon_get_pid, Mon_valid_access.
   wp_apply (@cap_read_spec _ _ mon_repr _ _ _ _ i Hwf Hob).
-  all: wp_run; abs_sync; eauto using cap_abs_nonempty.
+  all: wp_run; ks_settle; eauto using cap_abs_nonempty.
 Qed.
 
 (** ** Introspection *)
@@ -48,15 +48,7 @@ Qed.
 Lemma Mon_introspect_check_spec ks ob o i j :
   mon_wf ks.(types_kstate_mon_table) ->
   pid_abs ob = Some o ->
-  wp (Mon_introspect_check ks ob i j) (fun e =>
-    let t := ks.(types_kstate_mon_table) in
-    match cap_owner_get (mon_table_abs t) o (w2n i) with
-    | None => e = err_invalid_access
-    | Some ci =>
-        if decide (w2n i <= w2n j /\ w2n j < w2n i + ci.(csize))
-        then e = err_success 0 /\ w2n j < length t
-        else e = err_invalid_access
-    end).
+  wp (Mon_introspect_check ks ob i j) (cap_introspect_post ks.(types_kstate_mon_table) o i j).
 Proof.
   intros Hwf Hob. unfold Mon_introspect_check.
   apply (@cap_introspect_check_spec _ _ mon_repr Config_mon_table_size); [done|].
@@ -111,7 +103,7 @@ Theorem mon_delete_spec kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. mon_facts Hinv.
   unfold cap_op_spec, Mon_delete, exec_mon_delete.
-  ks_run; abs_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 Theorem mon_transfer_spec kb oa ob ia ib ta tb :
@@ -123,7 +115,7 @@ Theorem mon_transfer_spec kb oa ob ia ib ta tb :
 Proof.
   intros Hinv Hob <- Htb. mon_facts Hinv.
   unfold cap_op_spec, Mon_transfer, exec_mon_transfer.
-  ks_run; abs_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 (** ** Derive *)
@@ -138,9 +130,7 @@ Theorem mon_derive_spec kb oa ob ia ib csa csb :
 Proof.
   intros Hinv Hob <- <-. mon_facts Hinv.
   unfold cap_op_spec, Mon_derive, exec_mon_derive.
-  ks_run; abs_step.
-  (* the child is carved from the end of the parent's free extent *)
-  all: rewrite <- ?Nat.add_sub_assoc by wp_bound; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 (** ** Revoke
@@ -157,7 +147,7 @@ Proof.
   intros Hinv Hob <-. mon_facts Hinv.
   unfold cap_op_spec, Mon_revoke, Mon_revoke_once, exec_mon_revoke.
   ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
-  all: abs_step; ks_finish.
+  all: ks_finish.
 Qed.
 
 (** ** Suspend *)
@@ -170,7 +160,7 @@ Theorem mon_suspend_spec kb oa ob ia ib b :
 Proof.
   intros Hinv Hob <-. mon_facts Hinv.
   unfold cap_op_spec, Mon_suspend, exec_mon_suspend.
-  ks_run. all: abs_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 (** ** Registers
@@ -187,7 +177,7 @@ Theorem mon_reg_set_spec kb oa ob ia ib reg v :
 Proof.
   intros Hinv Hob <- Hreg. mon_facts Hinv.
   unfold cap_op_spec, Mon_reg_set, exec_mon_reg_set.
-  ks_run. all: abs_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 (** ** Virtual registers (extension)

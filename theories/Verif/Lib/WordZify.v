@@ -1,7 +1,7 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From BarocqComp Require Import Intop.
-From Stdlib Require Import ZifyClasses ZifyInst.
+From Stdlib Require Import ZifyClasses ZifyInst ZifyNat.
 From S3K.Verif.Lib Require Import Word.
 
 (** * Words for [lia]
@@ -9,7 +9,8 @@ From S3K.Verif.Lib Require Import Word.
 Zify instances that let [lia] reason about unsigned 64-bit words: a word is
 its value [Int64.unsigned w], in [0, 2^64); equality of words is equality of
 values; [w2n] is the value as a natural number; additions and subtractions are
-exact modulo [2^64]; [Int64.repr z] is [z] modulo [2^64]. [word_lia] is [lia]
+exact modulo [2^64]; [Int64.repr z] is [z] modulo [2^64]. Division and modulo
+of natural numbers are those of their values ([ZifyNat]). [word_lia] is [lia]
 with the division equations of these modulos, so that it can show that a sum
 does not wrap from the bounds in the context.
 

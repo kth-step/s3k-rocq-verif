@@ -40,7 +40,7 @@ Elpi Barocq.abs "kabs".
 (** ** Final states
 
 Equality of abstract states, field by field, and the equations of the
-normal form of the abstraction ([abs_norm], in [KernelTactics]). *)
+normal form of the abstraction ([kabs_norm], in [KernelTactics]). *)
 
 Lemma kernel_t_ext k k' :
   kptable k = kptable k' -> ktsl_tbl k = ktsl_tbl k' -> kmon_tbl k = kmon_tbl k' ->
@@ -53,6 +53,7 @@ Proof. done. Qed.
 Elpi Barocq.rewrite "abs" array_abs_insert.
 Elpi Barocq.rewrite "abs" ptable_set_insert.
 Elpi Barocq.rewrite "cond" sched_abs_set.
+Elpi Barocq.rewrite "cond" sched_get_lookup.
 
 (** ** Control fields
 

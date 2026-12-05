@@ -1,6 +1,6 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
-From S3K.Verif.Lib Require Import Word Wp Abs.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs.
 
 (** * Tactics for the abstract side of a refinement
 
@@ -34,9 +34,40 @@ Ltac abs_rw :=
   end;
   cbv iota.
 
+(** [abs_decide] takes the decisions of the specification whose condition the
+side condition solver ([wp_bound]) proves or refutes. *)
+Ltac abs_decide :=
+  repeat match goal with
+  | |- context[decide ?P] =>
+    first [ rewrite (decide_True (P:=P)) by wp_bound
+          | rewrite (decide_False (P:=P)) by wp_bound ]
+  end.
+
 (** Identifiers, which [abs_rw] leaves alone, for the final comparison. *)
 Ltac abs_ids :=
   repeat match goal with H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H end.
+
+(** ** Branches of the specification on the abstraction of a word
+
+The code tests a word, the specification matches on its abstraction: the code
+tests [w = 0], the specification matches on [id_abs w]. Nothing in a run links
+the two. At the end of a run, the abstraction of a word is decoded where the
+context decides the test of the code. [abs_id_cases] does it for identifiers,
+which this library knows: where the context shows that [w] is zero or not,
+[id_abs w] is [None] or [Some (w2n w - 1)] ([id_abs_eq_zero],
+[id_abs_nonzero], with [wp_bound]). The equation is kept, for [abs_ids]. Words
+whose abstraction is already given by a hypothesis are left to [abs_ids].
+Other abstractions are decoded the same way by the lemmas of the project
+tagged "cond" (e.g. a capability slot is empty or not, by its free extent). *)
+Ltac abs_id_cases :=
+  repeat match goal with
+  | |- context[id_abs ?w] =>
+    lazymatch goal with _ : id_abs w = _ |- _ => fail | _ => idtac end;
+    let H := fresh "Hid" in
+    first [ assert (H : id_abs w = None) by (apply id_abs_eq_zero; wp_bound)
+          | assert (H : id_abs w = Some (w2n w - 1)) by (apply id_abs_nonzero; wp_bound) ];
+    rewrite H
+  end.
 
 (** Results given by their abstraction, for the final comparison: a result
 [r] of a step is a variable, of which the goal can only read the abstraction

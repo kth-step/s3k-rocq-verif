@@ -37,6 +37,9 @@ Proof.
 Qed.
 
 (** Only zero means none. *)
+Lemma id_abs_eq_zero w : w = Int64.zero -> id_abs w = None.
+Proof. intros ->. apply id_abs_zero. Qed.
+
 Lemma id_abs_None w : id_abs w = None -> w = Int64.zero.
 Proof.
   unfold id_abs. destruct (Int64.eq w Int64.zero) eqn:E; [|done].

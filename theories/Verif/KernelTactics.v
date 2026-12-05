@@ -80,12 +80,12 @@ Ltac err_eq :=
   first [ reflexivity
         | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_bound ].
 
-Ltac abs_norm :=
+Ltac kabs_norm :=
   repeat progress (cr_unfold_goal; field_norm_goal;
                    barocq_simpl "abs" goal; barocq_simpl "cond" erewrite;
                    abs_ids; abs_results).
 
-Ltac kabs_eq := apply kernel_t_ext; abs_norm; reflexivity.
+Ltac kabs_eq := apply kernel_t_ext; kabs_norm; reflexivity.
 
 (** Smoke tests: a process, a schedule entry, and two fields updated in
 different orders on the two sides, with an output field ([errcode]) that is
@@ -202,13 +202,33 @@ Ltac repr_finish :=
 
 (** ** Final states
 
-The abstract result is [Some] state and error code, which equal the
+[ks_settle] reduces the abstract side of the leaves of [ks_run] to the
+abstract result. It puts it in the normal form of the abstraction ("abs",
+[cap_get] and the size of abstracted tables), rewrites it with what the run
+established ([abs_rw]), and then, until the goal no longer changes, decodes
+the abstractions that the specification branches on where the context decides
+them ("cond", e.g. the PMP slots and empty slots; [abs_id_cases] for
+identifiers), rewrites with the results of the run, and takes the decisions
+([abs_decide]). A child carved from the end of a free extent has its base as
+[a + (b - c)], the form of the specification. *)
+Ltac ks_settle :=
+  cr_unfold; field_norm; idx_norm;
+  barocq_simpl "abs" goal; rewrite ?cap_get_abs, ?cap_table_abs_size;
+  abs_rw; rewrite ?fmap_Some_eq; cbn [fst snd cowner cfree csize cdata];
+  barocq_simpl "abs" goal; cap_fields;
+  repeat progress (barocq_simpl "cond" erewrite; abs_id_cases; abs_rw; abs_decide; cap_fields);
+  rewrite <- ?Nat.add_sub_assoc by wp_bound.
+
+(** [ks_finish] closes a leaf of [ks_run]. It first reduces its abstract side
+to the abstract result ([ks_settle]). The abstract result is [Some] state and
+error code, which equal the
 abstraction of the concrete ones ([kabs_eq], [err_eq]), the invariant is
 preserved ([repr_finish]), and the final state is the initial one updated at
 other fields than the control fields. *)
 Ltac ctl_finish := split; reflexivity.
 
 Ltac ks_finish :=
+  ks_settle;
   lazymatch goal with
   | |- Some _ = Some _ /\ repr_wf _ /\ ctl_same _ _ =>
     split; [apply some_pair_eq; [kabs_eq | err_eq] | split; [repr_finish | ctl_finish]]
@@ -224,7 +244,7 @@ each step rewrites the abstract side with the results the step established
 ([abs_rw]), and takes the tests decided by a hypothesis or by the size of a
 process table ([procs_wf]). On a goal without an abstract side, it is
 [wp_run]. *)
-Ltac abs_sync_step :=
+Ltac ks_sync :=
   cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm];
   abs_rw;
   repeat match goal with
@@ -234,7 +254,7 @@ Ltac abs_sync_step :=
   cbn [negb]; cbv iota.
 
 Ltac ks_run :=
-  wp_run_with ltac:(fun _ => barocq_simpl "abs" goal) ltac:(fun _ => abs_sync_step).
+  wp_run_with ltac:(fun _ => barocq_simpl "abs" goal) ltac:(fun _ => ks_sync).
 
 (** ** Facts from the invariant
 

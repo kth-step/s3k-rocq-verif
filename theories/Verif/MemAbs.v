@@ -106,14 +106,14 @@ Qed.
 
 (** ** The PMP configuration word of the syscall ABI *)
 
-Lemma pmpconf_byte_abs raw :
+Lemma Mem_pmpconf_byte_conf raw :
   int64_to_byte (Mem_pmpconf_byte raw) = (pmpconf_unpack raw).(wpmp_conf).
 Proof.
   unfold Mem_pmpconf_byte, Types_pmp_MODE_NAPOT, pmpconf_unpack. cbn.
   rewrite int64_to_byte_or, int64_to_byte_and, !int64_to_byte_repr by lia. done.
 Qed.
 
-Lemma pmpconf_addr_abs raw : Mem_pmpconf_addr raw = (pmpconf_unpack raw).(wpmp_addr).
+Lemma Mem_pmpconf_addr_pure raw : Mem_pmpconf_addr raw = (pmpconf_unpack raw).(wpmp_addr).
 Proof. done. Qed.
 
 
@@ -163,7 +163,7 @@ Lemma perm_cases (z : Z) : (0 <= z < 8)%Z ->
   z = 0%Z \/ z = 1%Z \/ z = 2%Z \/ z = 3%Z \/ z = 4%Z \/ z = 5%Z \/ z = 6%Z \/ z = 7%Z.
 Proof. lia. Qed.
 
-Lemma perm_subset_abs perm parent :
+Lemma Mem_perm_subset_pure perm parent :
   Int64.and perm (Int64.repr 7) = perm -> Int.and parent (Int.repr 7) = parent ->
   Mem_perm_subset perm parent = bool_decide (rwx_decode (int64_to_byte perm) ⊆ perm_abs parent).
 Proof.
@@ -186,7 +186,7 @@ Proof.
   rewrite E; reflexivity.
 Qed.
 
-Lemma perm_valid_abs perm :
+Lemma Mem_perm_valid_pure perm :
   Int64.and perm (Int64.repr 7) = perm ->
   Mem_perm_valid perm =
   bool_decide ((PERM_WRITE ∈ rwx_decode (int64_to_byte perm) -> PERM_READ ∈ rwx_decode (int64_to_byte perm)) /\
@@ -199,7 +199,7 @@ Proof.
 Qed.
 
 (** Introspection reports the permissions as the stored bits. *)
-Lemma perm_encode_abs rwx :
+Lemma perm_abs_encode rwx :
   Int.and rwx (Int.repr 7) = rwx -> byte_to_int64 (rwx_encode (perm_abs rwx)) = U64.of_u32 rwx.
 Proof.
   intros Hp. apply int_and_7_bound in Hp. pose proof (Int.unsigned_range rwx).
@@ -243,7 +243,7 @@ Local Ltac mem_range_arith Hlim :=
   split; intros; intuition lia.
 
 (** The check of [Mem_derive], as the condition of [exec_mem_derive]. *)
-Lemma Mem_derivable_abs b csz base size perm :
+Lemma Mem_derivable_pure b csz base size perm :
   w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT ->
   Int64.and perm (Int64.repr 7) = perm ->
   Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx) ->
@@ -253,7 +253,7 @@ Lemma Mem_derivable_abs b csz base size perm :
                w2n base + w2n size < w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) /\
                rwx_decode (int64_to_byte perm) ⊆ perm_abs b.(types_mem_t_rwx)).
 Proof.
-  intros Hlim Hp Hq. unfold Mem_derivable. rewrite perm_subset_abs by done.
+  intros Hlim Hp Hq. unfold Mem_derivable. rewrite Mem_perm_subset_pure by done.
   rewrite !cmpu_ge_nat, !cmpu_ne_eq, !eq_zero_nat, !ltu_nat.
   rewrite <- !bool_decide_not, <- !bool_decide_and. apply bool_decide_ext.
   generalize (rwx_decode (int64_to_byte perm) ⊆ perm_abs b.(types_mem_t_rwx)). intros P.
@@ -261,7 +261,7 @@ Proof.
 Qed.
 
 (** Runs read the check as its condition, from the invariant of the parent. *)
-Elpi Barocq.pure Mem_derivable_abs.
+Elpi Barocq.rewrite "pure" Mem_derivable_pure.
 
 (** The permissions of a PMP configuration are its three low bits. *)
 Lemma rwx_decode_and_7 (c : byte) : rwx_decode (c &₈ Byte.repr 7) = rwx_decode c.
@@ -283,12 +283,12 @@ Lemma pmp_decode_unpack raw :
 Proof. done. Qed.
 
 (* The decoding of the specification, as the check below states it once its
-   words are unpacked ([pmpconf_addr_abs]). *)
+   words are unpacked ([Mem_pmpconf_addr_pure]). *)
 Elpi Barocq.rewrite "abs" pmp_decode_unpack.
 
 (** The check of [Mem_pmp_set], as the condition of [exec_mem_pmp_set] on the
 decoded configuration. *)
-Lemma Mem_valid_pmpconf_abs b raw :
+Lemma Mem_valid_pmpconf_pure b raw :
   w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT ->
   Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx) ->
   Mem_valid_pmpconf b raw =
@@ -313,9 +313,9 @@ Proof.
                Int64.and (Mem_pmpconf_byte raw) (Int64.repr 7))
     by (rewrite Int64.and_assoc; reflexivity).
   assert (Hperm : rwx_decode (int64_to_byte (Int64.and (Mem_pmpconf_byte raw) (Int64.repr 7))) = pperm).
-  { rewrite int64_to_byte_and, int64_to_byte_repr, pmpconf_byte_abs by lia.
+  { rewrite int64_to_byte_and, int64_to_byte_repr, Mem_pmpconf_byte_conf by lia.
     apply rwx_decode_and_7. }
-  rewrite perm_subset_abs, perm_valid_abs, Hperm by done.
+  rewrite Mem_perm_subset_pure, Mem_perm_valid_pure, Hperm by done.
   rewrite !cmpu_le_nat. rewrite <- !bool_decide_and. apply bool_decide_ext.
   pose proof (pmpconf_unpack_nonzero raw).
   generalize (pperm ⊆ perm_abs b.(types_mem_t_rwx)) (PERM_WRITE ∈ pperm -> PERM_READ ∈ pperm)
@@ -324,7 +324,7 @@ Proof.
   mem_range_arith Hlim.
 Qed.
 
-Elpi Barocq.pure Mem_valid_pmpconf_abs.
+Elpi Barocq.rewrite "pure" Mem_valid_pmpconf_pure.
 
 (** The configuration byte of the syscall ABI: it fits in a byte. *)
 Lemma pmpconf_byte_bound raw : (Int64.unsigned (Mem_pmpconf_byte raw) < 256)%Z.
@@ -340,17 +340,17 @@ Qed.
 (** The configuration words of [Mem_pmp_set], as the specification unpacks
 them: the arguments of [Proc_pmp_set] are those of [pmpconf_of] for
 [pmpconf_unpack raw] ([pmpconf_of_eta]). *)
-Lemma pmpconf_byte_pure raw :
+Lemma Mem_pmpconf_byte_pure raw :
   Mem_pmpconf_byte raw = byte_to_int64 (pmpconf_unpack raw).(wpmp_conf).
 Proof.
-  rewrite <- pmpconf_byte_abs. unfold byte_to_int64, int64_to_byte.
+  rewrite <- Mem_pmpconf_byte_conf. unfold byte_to_int64, int64_to_byte.
   pose proof (pmpconf_byte_bound raw). pose proof (Int64.unsigned_range (Mem_pmpconf_byte raw)).
   rewrite Byte.unsigned_repr by (change Byte.max_unsigned with 255%Z; lia).
   symmetry. apply Int64.repr_unsigned.
 Qed.
 
-Elpi Barocq.pure pmpconf_byte_pure.
-Elpi Barocq.pure pmpconf_addr_abs.
+Elpi Barocq.rewrite "pure" Mem_pmpconf_byte_pure.
+Elpi Barocq.rewrite "pure" Mem_pmpconf_addr_pure.
 
 (** A slot argument above the number of PMP entries is refused. *)
 Lemma word2pmpreg_opt_large (reg : int64) :

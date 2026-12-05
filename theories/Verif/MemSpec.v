@@ -78,15 +78,7 @@ Qed.
 Lemma Mem_introspect_check_spec ks ob o i j :
   mem_wf ks.(types_kstate_mem_table) ->
   pid_abs ob = Some o ->
-  wp (Mem_introspect_check ks ob i j) (fun e =>
-    let t := ks.(types_kstate_mem_table) in
-    match cap_owner_get (mem_table_abs t) o (w2n i) with
-    | None => e = err_invalid_access
-    | Some ci =>
-        if decide (w2n i <= w2n j /\ w2n j < w2n i + ci.(csize))
-        then e = err_success 0 /\ w2n j < length t
-        else e = err_invalid_access
-    end).
+  wp (Mem_introspect_check ks ob i j) (cap_introspect_post ks.(types_kstate_mem_table) o i j).
 Proof.
   intros Hwf Hob. unfold Mem_introspect_check.
   apply (@cap_introspect_check_spec _ _ mem_repr Config_mem_table_size); [done|].
@@ -111,7 +103,7 @@ Proof.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    barocq_simpl "pure" erewrite. f_equal. by rewrite perm_encode_abs.
+    barocq_simpl "pure" erewrite. f_equal. by rewrite perm_abs_encode.
 Qed.
 
 Lemma Mem_introspect_base_spec ks j v :
@@ -159,15 +151,6 @@ Local Ltac mem_facts Hinv :=
   pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv;
   pose proof (ctable_inv_wf _ _ _ (kinv_mem_inv _ Hinv)) as ?Hmem_wf.
 
-(** The abstract side, with the PMP entries cleared as [Mem_clear_slot] did.
-The slots of the specification are decoded first ("cond", e.g.
-[pmp_slot_abs_of_u64]), so that the results of the run rewrite them. *)
-Local Ltac mem_step :=
-  cr_unfold; field_norm; barocq_simpl "cond" erewrite; abs_step;
-  repeat match goal with
-  | H : ptable_pmp_try_clear _ _ _ = Some _ |- context[ptable_pmp_try_clear] => rewrite H
-  end.
-
 (** ** Delete and transfer *)
 
 Theorem mem_delete_spec kb oa ob ia ib :
@@ -178,7 +161,7 @@ Theorem mem_delete_spec kb oa ob ia ib :
 Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_delete, exec_mem_delete.
-  ks_run. all: mem_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 Theorem mem_transfer_spec kb oa ob ia ib ta tb :
@@ -190,7 +173,7 @@ Theorem mem_transfer_spec kb oa ob ia ib ta tb :
 Proof.
   intros Hinv Hob <- Htb. mem_facts Hinv.
   unfold cap_op_spec, Mem_transfer, exec_mem_transfer.
-  ks_run. all: mem_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 (** ** Derive
@@ -211,10 +194,7 @@ Theorem mem_derive_spec kb oa ob ia ib csa csb ba bb sa sb pa pb :
 Proof.
   intros Hinv Hob <- <- <- <- Hp <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_derive, exec_mem_derive.
-  ks_run.
-  all: mem_step.
-  (* the child is carved from the end of the parent's free extent *)
-  all: rewrite <- ?Nat.add_sub_assoc by wp_bound; ks_finish.
+  ks_run; ks_finish.
 Qed.
 
 (** ** Revoke
@@ -231,7 +211,7 @@ Proof.
   intros Hinv Hob <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_revoke, Mem_revoke_once, exec_mem_revoke.
   ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
-  all: mem_step; abs_decide; ks_finish.
+  all: ks_finish.
 Qed.
 
 (** ** PMP set
@@ -249,5 +229,5 @@ Theorem mem_pmp_set_spec kb oa ob ia ib reg raw :
 Proof.
   intros Hinv Hob <- Hreg. mem_facts Hinv.
   unfold cap_op_spec, Mem_pmp_set, exec_mem_pmp_set.
-  ks_run. all: mem_step; ks_finish.
+  ks_run; ks_finish.
 Qed.
