@@ -348,6 +348,84 @@ files use their helper lemmas).
   equation-shaped helpers, to automate them as well; tune `fs_run`; generate
   the mechanical layer and the name lists.
 
+## Tuning of `fs_run` (after C13)
+
+The tactic changes of the follow-up phase on branch
+`ai-refinement+coqeal+elpi` (its chunks E1-E4, recorded in its `VESSEL.md`;
+`theories/Vessel/Lib/FsTactics.v`, `Proofs/FsS3K.v`, `Proofs/MonSpec.v`,
+`Proofs/TslSpec.v` and `Proofs/MemSpec.v` are taken from its commit
+`96e73d1`). That phase went on to generate the mechanical layer from a role
+map; this branch keeps it written out. Where the sections on the tactic
+below differ, this section is current.
+
+**Result** (measured in one session, before and after; best of 3, user +
+sys; `bench/vessel/tuning_*`): `theories/Vessel` checks in 42.9 s instead of
+65.1 s, the three Spec files in 15.4 s instead of 37.6 s (`MemSpec` 21.3 to
+6.8, `TslSpec` 10.5 to 5.1, `MonSpec` 5.9 to 3.5); no other file changes.
+`coqwc` of the five files: spec 662 to 707 lines (the tactic), proof 277 to
+236 (the five helpers). The top-level theorems keep their types and
+assumptions (`bench/check_top.sh <repo>` after `dune build`).
+
+**Where the time went** (profile at C13's code, share of `fs_run` time in
+`MonSpec`/`TslSpec`/`MemSpec`): side conditions 36/31/47%, of which most
+failed (69-79% of the calls of `fs_solve` fail, and a failing `lia` costs
+as much as a succeeding one); the hooks' own matching 40-60% added up;
+projections only 4-7%, which C13 suspected.
+
+**Changes:**
+
+- **Matching order.** `match goal with H : ?l = Some _ |- context [?l] =>
+  rewrite H end` matches the conclusion first and tries every subterm as
+  `?l` before looking at the hypotheses: 46 ms per call on a goal of
+  `mem_pmp_set_A`, against 0.05 ms for `match goal with H : ?l = Some _ |- _
+  => lazymatch goal with |- context [l] => rewrite H end end`. Seven rules
+  were rewritten this way. This was the largest gain (the three Spec files
+  28.4 s to 15.7 s).
+- **`fs_lia`**: `lia` without the conversion of `/` and `mod`, which
+  `ZifyNat` switches on for every `lia` and which scans the whole context.
+- **Guards** for the rules whose side conditions were retried and failed at
+  every step: `slot_of` (only once a hypothesis says whether the slot is 0)
+  and `fs_arith` (`add_n` inner first; `sub_n n m` once a hypothesis
+  mentions `n` and `m`). A generic memo of failures is not possible:
+  Ltac2 has no global mutable state.
+- **`fs_solve`**: `fast_done` first and Std++ `done` last (only for what
+  `lia` cannot prove); the modulus as a hypothesis instead of `rewrite
+  ?modulus64 in *`; projections tried only when the goal has a record
+  update.
+- **Hooks scoped by import.** The global Ltac slots that the Spec files
+  redefined with `::=` are Ltac2 mutable definitions (`fs_*_rules`), set with
+  `#[export] Ltac2 Set` and combined with `fs_or`: a rule is active where
+  its file is imported. `FsS3K.v` declares three slots (`fs_kind_case`,
+  `fs_kind_facts`, `fs_kind_calls`) that each Spec file extends. No `::=`
+  is left.
+- **A finish for equations, `fs_close`** (generic): split conjunctions,
+  open existentials with an evar found by unification with a later
+  conjunct, close syntactic equations and `Some a = Some b`, else
+  `fs_solve` after specializing the context's implications; if that fails
+  and the loop can progress, loop again. Five helpers are now `unfold F_G.
+  fs_run.`: `Mon_get_pid_A`, `Mon_reg_get_check_A`, and the three
+  `*_introspect_check_A`. The others stay plain: they come before `FsS3K.v`
+  in the import order (`ProcSpec`, `CapSpec`), the rules use them (access
+  lemmas, facts of the invariant), or they are bit-level or wrap-around
+  reasoning (packed slots, `Mem_derivable_A`, `Mem_valid_pmpconf_A`), or
+  list updates of the schedule.
+
+**Tried and rejected:**
+
+- **Elpi dispatch** of the hooks, by an Elpi database of rules: scoping as
+  wanted, but 18% slower. An Elpi tactic costs 2.3 ms per call when it
+  fails and 2.9 ms more than the rule when it succeeds, mostly translating
+  the large goal and context; `MemSpec` makes about 840 hook calls. Elpi
+  pays off when entered once per command (as `derive.param2`), not per
+  step.
+- **Dispatch by head symbol**: after the matching fix, finding the rule is a
+  small part of the time.
+- **Std++ tactics**: `case_decide`/`case_bool_decide`/`case_match` search
+  the hypotheses first and do not close impossible branches;
+  `simpl_option` works on Std++'s `mbind`, not Barocq's `bind`;
+  `simplify_list_eq` also rewrites the context, which other rules match on;
+  a failing `naive_solver` is expensive.
+
 ## Design of the functional-step tactic (C10)
 
 ### Survey of the plain proofs

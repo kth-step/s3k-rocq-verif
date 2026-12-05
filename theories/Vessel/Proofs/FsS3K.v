@@ -16,9 +16,16 @@ Local Open Scope nat_scope.
 
 Reduction of the abstract instance [ops_A] and of the specification's
 records, facts of the tables and processes from the invariant [kinv_A], the
-helper lemmas of [ProcSpec.v], and the finish for [op_A]. The access cases and
-the helpers of each kind of capability are filled in by [MonSpec.v],
-[TslSpec.v] and [MemSpec.v] (slots below). *)
+helper lemmas of [ProcSpec.v], and the finish for [op_A], set as the hooks of
+[fs_run] (see "Hooks" in [FsTactics.v]) at the end of this file. The access
+cases, facts and helper calls of each kind of capability are rules of
+[MonSpec.v], [TslSpec.v] and [MemSpec.v], added to the slots [fs_kind_*]
+declared there. *)
+
+(* The rules that rewrite with a hypothesis match the hypothesis first and
+then search the goal for its left side: [match goal with H : ?l = _ |- context
+[?l] => ...] matches the conclusion first, trying every subterm of the goal as
+[?l] (30-50 ms per call on the goals here, against 0.1 ms). *)
 
 (** ** Lemmas used by the hooks *)
 
@@ -88,22 +95,9 @@ Proof. intros Hinv. apply (ra_procs _ (proj1 Hinv)). Qed.
 full [cbn] ([MEM_ADDR_LIMIT] is [2 ^ 56] in [nat]). *)
 Ltac fs_dcbn := cbn [dc_owner dc_free dc_size dc_data mon_dcap tsl_dcap mem_dcap].
 
-(** ** Slots for the kinds of capabilities
-
-Filled by [MonSpec.v], [TslSpec.v] and [MemSpec.v] after their helper lemmas:
-the access case of each table, the facts of its slots, the calls of its
-helpers. *)
-Ltac fs_mon_case := fail.
-Ltac fs_tsl_case := fail.
-Ltac fs_mem_case := fail.
-Ltac fs_tsl_facts := fail.
-Ltac fs_mem_facts := fail.
-Ltac fs_tsl_calls := fail.
-Ltac fs_mem_calls := fail.
-
 (** ** Solving *)
 
-Ltac fs_solve_hook ::=
+Ltac fs_s3k_solve :=
   match goal with
   | |- forall p, id_of _ = Some p -> p < PROC_CNT =>
       let p := fresh "p" in let Hp := fresh "Hp" in intros p Hp;
@@ -120,7 +114,7 @@ Ltac fs_solve_hook ::=
 (** ** Reduction *)
 
 (** Projections of the decoded records, for [fs_proj]. *)
-Ltac fs_proj_hook ::=
+Ltac fs_s3k_proj :=
   first [ fs_proj_at ka_procs
         | fs_proj_at ka_sched
         | fs_proj_at ka_tsl
@@ -164,7 +158,15 @@ Ltac fs_tables :=
   | |- context [ppmp (proc_abs _)] => progress cbn [proc_abs ppmp]
   | |- context [length (pmp_abs _)] => rewrite pmp_abs_length
   | |- context [pmpreg_t2num (num2pmpreg_t ?n)] => rewrite (pmpreg_t2num_num2pmpreg_t n) by fs_solve
+  (* only once the context says whether [n] is 0 (from a decision of the
+     specification): before, both lemmas fail, at every step; splitting on
+     [n = 0] here instead loses the connection with the facts of later calls *)
   | |- context [slot_of ?n] =>
+      lazymatch goal with
+      | _ : n = 0 |- _ => idtac | _ : n ≠ 0 |- _ => idtac | _ : ¬ n ≠ 0 |- _ => idtac
+      | _ : 0 < n |- _ => idtac | _ : 1 <= n |- _ => idtac
+      | _ => lazymatch n with 0 => idtac | S _ => idtac end
+      end;
       first [rewrite (slot_of_Some n) by fs_solve | rewrite (slot_of_zero n) by fs_solve]
   | |- context [mod32 (Z.of_nat ?n)] => rewrite (n2s_small n) by fs_solve
   | |- context [pmp_decode (pmpconf_unpack _)] => rewrite pmp_decode_unpack
@@ -188,7 +190,7 @@ Ltac fs_ops := progress cbn [ops_A
     n_mod w_lit w_add w_and w_or w_xor w_not w_shl w_shru w_eq w_cmpu n2w w2N s_lit s_sub s_ne
     s2n n2s b_lit b2w w2b e_lit n2e e2w e_ne reg_idx sys_decode].
 
-Ltac fs_reduce_hook ::=
+Ltac fs_s3k_reduce :=
   first [ fs_ops
         | progress cbn [set cmp_n cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize
                         mslot mperm dc_owner dc_free dc_size dc_data mon_dcap tsl_dcap mem_dcap]
@@ -196,7 +198,7 @@ Ltac fs_reduce_hook ::=
 
 (** ** Facts *)
 
-Ltac fs_facts_hook ::=
+Ltac fs_s3k_facts :=
   match goal with
   | Hk : kinv_A ?k |- _ =>
       lazymatch goal with _ : length k.(ka_mon) = 32 |- _ => fail | _ => idtac end;
@@ -224,18 +226,20 @@ Ltac fs_facts_hook ::=
   | Hk : kinv_A ?k, H : ?k.(ka_procs) !! ?p = Some ?pr |- _ =>
       lazymatch goal with _ : length pr.(types_proc_t_regs) = _ |- _ => fail | _ => idtac end;
       destruct (proj2 (ra_procs _ (proj1 Hk)) _ _ H) as [? ?]
-  | |- _ => fs_tsl_facts
-  | |- _ => fs_mem_facts
-  (* an owner known: rewrite it *)
-  | H : ?f ?a = ?o |- context [?f ?a] => is_var a; is_var o; rewrite H
+  end.
+
+(** An owner known: rewrite it. *)
+Ltac fs_s3k_owner :=
+  match goal with
+  | H : ?f ?a = ?o |- _ => is_var a; is_var o; lazymatch goal with |- context [f a] => rewrite H end
   end.
 
 (** A fact produced by a call, reverted into the goal, normalized as the goal
 is: projections of updates, known values ([Some] equations), owners. *)
 Ltac fs_norm_fact :=
   repeat fs_proj;
-  repeat match goal with H : ?l = Some _ |- context [?l] => rewrite H end;
-  repeat match goal with H : ?f ?a = ?o |- context [?f ?a] => is_var a; is_var o; rewrite H end.
+  repeat match goal with H : ?l = Some _ |- _ => lazymatch goal with |- context [l] => rewrite H end end;
+  repeat match goal with H : ?f ?a = ?o |- _ => is_var a; is_var o; lazymatch goal with |- context [f a] => rewrite H end end.
 
 (** ** Calls of process helpers
 
@@ -256,7 +260,7 @@ Ltac fs_proc k1 pid cont :=
               cont Hw Hid Hp pr Hpr ]
   end.
 
-Ltac fs_call_hook ::=
+Ltac fs_s3k_calls :=
   match goal with
   | |- context [Proc_is_busy_G ops_A ?k1 ?pid] =>
       fs_proc k1 pid ltac:(fun Hw Hid Hp pr Hpr => rewrite (Proc_is_busy_A k1 pid _ pr Hid Hp Hpr))
@@ -270,8 +274,10 @@ Ltac fs_call_hook ::=
         let P := fresh "P" in let E := fresh "E" in let U := fresh "U" in let W := fresh "W" in
         destruct (Proc_set_reg_idx_A k1 pid _ pr Hw Hid Hp Hpr r v ltac:(fs_solve)) as (P & E & U & W);
         rewrite E; revert U; fs_norm_fact; intros U)
-  | |- _ => fs_tsl_calls
-  | |- _ => fs_mem_calls
+  end.
+
+Ltac fs_s3k_calls_last :=
+  match goal with
   | |- context [Proc_pmp_is_set_G ops_A ?k1 ?pid ?sl] =>
       fs_proc k1 pid ltac:(fun Hw Hid Hp pr Hpr =>
         rewrite (Proc_pmp_is_set_A k1 pid _ pr Hw Hid Hp Hpr sl) by fs_solve)
@@ -283,14 +289,14 @@ Ltac fs_call_hook ::=
         rewrite E; revert U; rewrite ?pmpconf_of_unpack; fs_norm_fact; intros U)
   | |- context [aset_A ?t ?i ?v] =>
       rewrite (aset_A_is_Some t i v) by (apply lookup_lt_is_Some; rewrite ?length_insert; fs_solve)
-  | H : ?l = Some _ |- context [?l] => rewrite H
+  | H : ?l = Some _ |- _ => lazymatch goal with |- context [l] => rewrite H end
   | |- context [ptable_get ?p (array_abs proc_abs ?t)] =>
       match goal with H : t !! p = Some ?pr |- _ => rewrite (ptable_get_abs _ _ _ H) end
   end.
 
-(** ** Cases of the specification *)
+(** ** Cases of the specification
 
-Ltac fs_case_hook ::= first [fs_mon_case | fs_tsl_case | fs_mem_case].
+The access cases are rules of [MonSpec.v], [TslSpec.v], [MemSpec.v]. *)
 
 (** ** The finish of an operation *)
 
@@ -304,8 +310,8 @@ Ltac fs_abs :=
   repeat first [ rewrite dcap_abs_empty by (fs_dcbn; repeat fs_proj; fs_solve)
                | rewrite dcap_abs_nonempty by (fs_dcbn; repeat fs_proj; fs_solve) ];
   repeat first [progress cbn [dc_owner dc_free dc_size dc_data mon_dcap tsl_dcap mem_dcap] | fs_proj];
-  repeat match goal with H : ?f ?a = ?o |- context [?f ?a] => is_var a; is_var o; rewrite H end;
-  repeat match goal with H : ?l = Some _ |- context [?l] => rewrite H end;
+  repeat match goal with H : ?f ?a = ?o |- _ => is_var a; is_var o; lazymatch goal with |- context [f a] => rewrite H end end;
+  repeat match goal with H : ?l = Some _ |- _ => lazymatch goal with |- context [l] => rewrite H end end;
   repeat fs_arith;
   repeat match goal with |- context [slot_of ?n] =>
     first [rewrite (slot_of_Some n) by fs_solve | rewrite (slot_of_zero n) by fs_solve] end;
@@ -331,6 +337,28 @@ Ltac fs_repr :=
     | solve [intros; repeat match goal with |- context [@set _ _ _ _ _ ?r] => is_var r; destruct r end;
              reflexivity] ].
 
-Ltac fs_finish_hook ::=
+Ltac fs_s3k_finish :=
   lazymatch goal with |- op_A _ _ (Some _) => idtac end;
   eexists; split_and!; [reflexivity | fs_abs | fs_repr | reflexivity | reflexivity].
+
+(** ** The hooks
+
+Slots for the kinds of capabilities, filled by [MonSpec.v], [TslSpec.v] and
+[MemSpec.v] (with [#[export] Ltac2 Set ... as prev := fun () => fs_or prev
+...]): the access cases, the facts of slots, the calls of their helpers. The
+facts and calls of a kind come after the process and table rules above and
+before the last rules (owners; PMP calls, [aset_A], known values). *)
+
+Ltac2 mutable fs_kind_case () := fs_no_rule ().
+Ltac2 mutable fs_kind_facts () := fs_no_rule ().
+Ltac2 mutable fs_kind_calls () := fs_no_rule ().
+
+#[export] Ltac2 Set fs_reduce_rules := fun () => ltac1:(fs_s3k_reduce).
+#[export] Ltac2 Set fs_proj_rules := fun () => ltac1:(fs_s3k_proj).
+#[export] Ltac2 Set fs_solve_rules := fun () => ltac1:(fs_s3k_solve).
+#[export] Ltac2 Set fs_facts_rules := fun () =>
+  fs_or (fun () => fs_or (fun () => ltac1:(fs_s3k_facts)) fs_kind_facts) (fun () => ltac1:(fs_s3k_owner)).
+#[export] Ltac2 Set fs_call_rules := fun () =>
+  fs_or (fun () => fs_or (fun () => ltac1:(fs_s3k_calls)) fs_kind_calls) (fun () => ltac1:(fs_s3k_calls_last)).
+#[export] Ltac2 Set fs_case_rules := fun () => fs_kind_case ().
+#[export] Ltac2 Set fs_finish_rules := fun () => ltac1:(fs_s3k_finish).

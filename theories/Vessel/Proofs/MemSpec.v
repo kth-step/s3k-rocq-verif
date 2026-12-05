@@ -189,26 +189,10 @@ Proof.
   rewrite (dwf_len _ _ Hwf) in H1. cbn in *. lia.
 Qed.
 
-Local Ltac small := rewrite ?modulus64 in *; lia.
+(** ** Introspection
 
-(** ** Introspection *)
-
-Lemma Mem_introspect_check_A i j :
-  match cap_owner_get (dtable_abs k.(ka_mem)) oa i with
-  | None => Mem_introspect_check_G ops_A k ob i j = Some err_invalid_access
-  | Some ci =>
-      if decide (i <= j /\ j < i + ci.(csize))
-      then Mem_introspect_check_G ops_A k ob i j = Some (err_success 0) /\ j < 32
-      else Mem_introspect_check_G ops_A k ob i j = Some err_invalid_access
-  end.
-Proof.
-  unfold Mem_introspect_check_G. pose proof (mem_access i) as Hacc.
-  destruct (cap_owner_get _ oa i) as [ci|]; [|by rewrite Hacc].
-  destruct Hacc as [-> (a & Ha & Hnz & Ho & ->)]. destruct (mem_small _ _ Ha) as [Hr Hle].
-  cbn [Option.bind Option.ret ops_A aget ks_mem ec_csize negb n_ltu n_cmpu n_add e_lit csize].
-  rewrite Ha. cbn [Option.bind Option.ret]. rewrite add_n_small by small. unfold cmp_n.
-  case_decide; repeat case_bool_decide; cbn [orb]; first [split; [reflexivity | lia] | reflexivity | lia].
-Qed.
+The packed slots are bit-level (and need the zero record of an empty slot):
+proved plainly. *)
 
 (** The packed slot [j] in three words, as [exec_mem_introspect] packs its
 abstraction (zero for an empty slot). *)
@@ -267,11 +251,11 @@ Qed.
 
 End Mem.
 
-(** ** The operations, by [fs_run]
+(** ** The checks and the operations, by [fs_run]
 
 The access case, the facts of memory slots, and the calls of
 [Mem_clear_slot] and of the checks of derive and PMP set, for [fs_run]. *)
-Ltac fs_mem_case ::=
+Ltac fs_mem_case :=
   match goal with
   | Hk : kinv_A ?k, Hob : id_of ?ob = Some ?oa |- context [cap_owner_get (dtable_abs (ka_mem ?k)) ?oa ?i] =>
       let Hacc := fresh "Hacc" in
@@ -281,15 +265,17 @@ Ltac fs_mem_case ::=
         destruct Hacc as [? (a & Ha & Hnz & Ho & ->)]
       | ]
   end.
+#[export] Ltac2 Set fs_kind_case as prev := fun () => fs_or prev (fun () => ltac1:(fs_mem_case)).
 
-Ltac fs_mem_facts ::=
+Ltac fs_mem_facts :=
   match goal with
   | Hk : kinv_A ?k, H : ?k.(ka_mem) !! ?i = Some ?a |- _ =>
       lazymatch goal with _ : i + ea_csize a <= 32 |- _ => fail | _ => idtac end;
       destruct (mem_small _ Hk _ _ H) as [? ?]; destruct (mem_slot _ Hk _ _ H) as [(? & ? & ?) ?]
   end.
+#[export] Ltac2 Set fs_kind_facts as prev := fun () => fs_or prev (fun () => ltac1:(fs_mem_facts)).
 
-Ltac fs_mem_calls ::=
+Ltac fs_mem_calls :=
   match goal with
   | |- context [Mem_clear_slot_G ops_A ?k1 ?o ?sl] =>
       let Hw := fresh "Hw" in
@@ -303,12 +289,27 @@ Ltac fs_mem_calls ::=
   | |- context [Mem_derivable_G ops_A ?a ?cs ?b ?sz ?perm] =>
       rewrite (Mem_derivable_A a cs b sz perm) by fs_solve
   end.
+#[export] Ltac2 Set fs_kind_calls as prev := fun () => fs_or prev (fun () => ltac1:(fs_mem_calls)).
 
 Section Ops.
 
 Context (k : kstate_A) (ob oa : nat).
 Hypothesis Hinv : kinv_A k.
 Hypothesis Hob : id_of ob = Some oa.
+
+(** *** Helpers, by [fs_run] *)
+
+Lemma Mem_introspect_check_A i j :
+  match cap_owner_get (dtable_abs k.(ka_mem)) oa i with
+  | None => Mem_introspect_check_G ops_A k ob i j = Some err_invalid_access
+  | Some ci =>
+      if decide (i <= j /\ j < i + ci.(csize))
+      then Mem_introspect_check_G ops_A k ob i j = Some (err_success 0) /\ j < 32
+      else Mem_introspect_check_G ops_A k ob i j = Some err_invalid_access
+  end.
+Proof using Hinv Hob. unfold Mem_introspect_check_G. fs_run. Qed.
+
+(** *** Operations *)
 
 Theorem mem_delete_A i :
   op_A k (Mem_delete_G ops_A k ob i) (exec_mem_delete (dabs k) oa i).

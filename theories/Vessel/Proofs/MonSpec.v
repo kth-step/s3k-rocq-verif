@@ -55,55 +55,10 @@ Proof.
   rewrite (dwf_len _ _ Hwf) in H1. cbn in *. lia.
 Qed.
 
-Local Ltac small := rewrite ?modulus64 in *; lia.
+(** ** Introspection
 
-(** ** Helpers *)
-
-(** The process of a non-empty slot exists. *)
-Lemma mon_proc i a :
-  k.(ka_mon) !! i = Some a -> ma_cfree a <> 0 ->
-  id_of (ma_pid a) = Some (ma_pid a - 1) /\ ma_pid a - 1 < PROC_CNT /\
-  exists pr, k.(ka_procs) !! (ma_pid a - 1) = Some pr.
-Proof.
-  intros Ha Hnz. destruct (kinv_mon_pid _ _ _ Hinv Ha Hnz) as [Hid Hlt].
-  split_and!; [done | done | apply proc_exists; [apply Hrepr | done]].
-Qed.
-
-(** As [MonSpec.Mon_get_pid_spec]: the identifier of the controlled process,
-one-based, and zero without access. *)
-Lemma Mon_get_pid_A i :
-  Mon_get_pid_G ops_A k ob i =
-    Some (match cap_owner_get (dtable_abs k.(ka_mon)) oa i with
-          | Some ci => S ci.(cdata).(mpid)
-          | None => 0
-          end).
-Proof.
-  unfold Mon_get_pid_G. pose proof (mon_access i) as Hacc.
-  destruct (cap_owner_get _ oa i) as [ci|]; [|by rewrite Hacc].
-  destruct Hacc as [-> (a & Ha & Hnz & Ho & ->)].
-  pose proof (Forall_lookup_1 _ _ _ _ (ra_mon_cap _ Hrepr) Ha Hnz) as Hp. unfold mon_repr_A in Hp.
-  cbn [Option.bind Option.ret ops_A aget ks_mon mc_pid cdata mpid]. rewrite Ha.
-  cbn [Option.bind Option.ret]. f_equal. lia.
-Qed.
-
-(** ** Introspection *)
-
-Lemma Mon_introspect_check_A i j :
-  match cap_owner_get (dtable_abs k.(ka_mon)) oa i with
-  | None => Mon_introspect_check_G ops_A k ob i j = Some err_invalid_access
-  | Some ci =>
-      if decide (i <= j /\ j < i + ci.(csize))
-      then Mon_introspect_check_G ops_A k ob i j = Some (err_success 0) /\ j < 32
-      else Mon_introspect_check_G ops_A k ob i j = Some err_invalid_access
-  end.
-Proof.
-  unfold Mon_introspect_check_G. pose proof (mon_access i) as Hacc.
-  destruct (cap_owner_get _ oa i) as [ci|]; [|by rewrite Hacc].
-  destruct Hacc as [-> (a & Ha & Hnz & Ho & ->)]. destruct (mon_small _ _ Ha) as [Hr Hle].
-  cbn [Option.bind Option.ret ops_A aget ks_mon mc_csize negb n_ltu n_cmpu n_add e_lit csize].
-  rewrite Ha. cbn [Option.bind Option.ret]. rewrite add_n_small by small. unfold cmp_n.
-  case_decide; repeat case_bool_decide; cbn [orb]; first [split; [reflexivity | lia] | reflexivity | lia].
-Qed.
+The packed slot is bit-level (and needs the zero record of an empty slot):
+proved plainly. *)
 
 (** The packed slot [j], as [exec_mon_introspect] packs its abstraction (zero
 for an empty slot). *)
@@ -134,33 +89,12 @@ Proof.
     rewrite <- Ho. reflexivity.
 Qed.
 
-(** ** Registers and suspension *)
-
-(** The check of [Syscall_mon_reg_get], with the process it reads. *)
-Lemma Mon_reg_get_check_A i :
-  match cap_owner_get (dtable_abs k.(ka_mon)) oa i with
-  | None => Mon_reg_get_check_G ops_A k ob i = Some err_invalid_access
-  | Some ci => exists pr, k.(ka_procs) !! ci.(cdata).(mpid) = Some pr /\
-      Mon_reg_get_check_G ops_A k ob i =
-        Some (if proc_busy_get (proc_abs pr) then err_invalid_state else err_success 0)
-  end.
-Proof.
-  unfold Mon_reg_get_check_G. pose proof (mon_access i) as Hacc.
-  destruct (cap_owner_get _ oa i) as [ci|]; [|by rewrite Hacc].
-  destruct Hacc as [-> (a & Ha & Hnz & Ho & ->)].
-  destruct (mon_proc _ _ Ha Hnz) as (Hid & Hlt & pr & Hpr). exists pr. split; [done|].
-  cbn [Option.bind Option.ret ops_A aget ks_mon mc_pid negb e_lit]. rewrite Ha.
-  cbn [Option.bind Option.ret].
-  rewrite (Proc_is_busy_A k _ _ pr Hid Hlt Hpr).
-  cbn [Option.bind Option.ret]. by destruct (proc_busy_get _).
-Qed.
-
 End Mon.
 
-(** ** The operations, by [fs_run]
+(** ** The checks and the operations, by [fs_run]
 
 The access case of the monitor table, for [fs_run]. *)
-Ltac fs_mon_case ::=
+Ltac fs_mon_case :=
   match goal with
   | Hk : kinv_A ?k, Hob : id_of ?ob = Some ?oa |- context [cap_owner_get (dtable_abs (ka_mon ?k)) ?oa ?i] =>
       let Hacc := fresh "Hacc" in
@@ -170,12 +104,47 @@ Ltac fs_mon_case ::=
         destruct Hacc as [? (a & Ha & Hnz & Ho & ->)]
       | ]
   end.
+#[export] Ltac2 Set fs_kind_case as prev := fun () => fs_or prev (fun () => ltac1:(fs_mon_case)).
 
 Section Ops.
 
 Context (k : kstate_A) (ob oa : nat).
 Hypothesis Hinv : kinv_A k.
 Hypothesis Hob : id_of ob = Some oa.
+
+(** *** Helpers, by [fs_run] *)
+
+(** As [MonSpec.Mon_get_pid_spec]: the identifier of the controlled process,
+one-based, and zero without access. *)
+Lemma Mon_get_pid_A i :
+  Mon_get_pid_G ops_A k ob i =
+    Some (match cap_owner_get (dtable_abs k.(ka_mon)) oa i with
+          | Some ci => S ci.(cdata).(mpid)
+          | None => 0
+          end).
+Proof using Hinv Hob. unfold Mon_get_pid_G. fs_run. Qed.
+
+Lemma Mon_introspect_check_A i j :
+  match cap_owner_get (dtable_abs k.(ka_mon)) oa i with
+  | None => Mon_introspect_check_G ops_A k ob i j = Some err_invalid_access
+  | Some ci =>
+      if decide (i <= j /\ j < i + ci.(csize))
+      then Mon_introspect_check_G ops_A k ob i j = Some (err_success 0) /\ j < 32
+      else Mon_introspect_check_G ops_A k ob i j = Some err_invalid_access
+  end.
+Proof using Hinv Hob. unfold Mon_introspect_check_G. fs_run. Qed.
+
+(** The check of [Syscall_mon_reg_get], with the process it reads. *)
+Lemma Mon_reg_get_check_A i :
+  match cap_owner_get (dtable_abs k.(ka_mon)) oa i with
+  | None => Mon_reg_get_check_G ops_A k ob i = Some err_invalid_access
+  | Some ci => exists pr, k.(ka_procs) !! ci.(cdata).(mpid) = Some pr /\
+      Mon_reg_get_check_G ops_A k ob i =
+        Some (if proc_busy_get (proc_abs pr) then err_invalid_state else err_success 0)
+  end.
+Proof using Hinv Hob. unfold Mon_reg_get_check_G. fs_run. Qed.
+
+(** *** Operations *)
 
 Theorem mon_delete_A i :
   op_A k (Mon_delete_G ops_A k ob i) (Some (exec_mon_delete (dabs k) oa i)).

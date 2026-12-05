@@ -1,4 +1,6 @@
 From stdpp Require Import prelude.
+From Stdlib Require Import Lia Zify.
+From Ltac2 Require Import Ltac2.
 From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option.
 From S3K.Vessel.Lib Require Import WordRel.
@@ -12,28 +14,66 @@ and the specification together: it reduces, rewrites lookups, records and
 arithmetic, calls the lemmas of helpers, cases on the specification's
 decisions and matches, and finishes with a project-specific tactic.
 
-The project supplies the hooks below (by [Ltac ... ::= ...]). *)
+The project supplies the rules of the hooks below. *)
 
-(** ** Hooks *)
+(** ** Hooks
+
+Each hook is an Ltac2 mutable definition [fs_*_rules], called through an
+Ltac1 tactic [fs_*_hook]; it fails until the project sets it. A project sets
+a hook with [#[export] Ltac2 Set], so its rules are active exactly where the
+file that sets it is imported, and adds a rule after the existing ones with
+[fs_or]:
+[[
+#[export] Ltac2 Set fs_call_rules as prev := fun () => fs_or prev (fun () => ltac1:(my_rule)).
+]]
+[fs_or t1 t2] runs [t1], and [t2] if [t1] fails, without backtracking into
+either afterwards (as [first [t1 | t2]] in Ltac1). *)
+
+Ltac2 fs_or (t1 : unit -> unit) (t2 : unit -> unit) : unit :=
+  Control.once (fun () => Control.plus t1 (fun _ => t2 ())).
+
+Ltac2 fs_no_rule () : unit := Control.zero (Tactic_failure None).
 
 (** Reduction of the program's operations (e.g. [cbn] with the instance). *)
-Ltac fs_reduce_hook := fail.
+Ltac2 mutable fs_reduce_rules () : unit := fs_no_rule ().
+(** Projections of record updates (see [fs_proj_at]). *)
+Ltac2 mutable fs_proj_rules () : unit := fs_no_rule ().
 (** Facts about the elements looked up, added once (e.g. from an invariant). *)
-Ltac fs_facts_hook := fail.
+Ltac2 mutable fs_facts_rules () : unit := fs_no_rule ().
 (** Further solving of side conditions. *)
-Ltac fs_solve_hook := fail.
+Ltac2 mutable fs_solve_rules () : unit := fs_no_rule ().
 (** Calls of helpers with a lemma: rewrite them, possibly after instantiating
 an existential lemma. *)
-Ltac fs_call_hook := fail.
+Ltac2 mutable fs_call_rules () : unit := fs_no_rule ().
 (** Matches of the specification with a case lemma. *)
-Ltac fs_case_hook := fail.
+Ltac2 mutable fs_case_rules () : unit := fs_no_rule ().
 (** Close the goal once both sides are values. *)
-Ltac fs_finish_hook := fail.
+Ltac2 mutable fs_finish_rules () : unit := fs_no_rule ().
+
+Set Default Proof Mode "Classic".
+
+Ltac fs_reduce_hook := ltac2:(fs_reduce_rules ()).
+Ltac fs_proj_hook := ltac2:(fs_proj_rules ()).
+Ltac fs_facts_hook := ltac2:(fs_facts_rules ()).
+Ltac fs_solve_hook := ltac2:(fs_solve_rules ()).
+Ltac fs_call_hook := ltac2:(fs_call_rules ()).
+Ltac fs_case_hook := ltac2:(fs_case_rules ()).
+Ltac fs_finish_hook := ltac2:(fs_finish_rules ()).
 
 (** ** Solving side conditions *)
 
+(** [lia] without the conversion of [/] and [mod] to equations, which
+[ZifyNat] switches on for every [lia]: it scans the whole context at every
+call, and the side conditions have no division. *)
+Ltac fs_lia :=
+  intros; Zify.zify_pre_hook; zify_elim_let; zify_op; (zify_iter_specs); zify_saturate;
+  Zify.zify_post_hook; xlia zchecker.
+
+(** [fast_done] first, and Std++'s [done] (costly when it fails) last; the
+modulus as a hypothesis for [lia] rather than rewritten everywhere. *)
 Ltac fs_solve :=
-  first [ done | eassumption | fs_solve_hook | rewrite ?modulus64 in *; lia ].
+  first [ fast_done | eassumption | fs_solve_hook
+        | let Hm := fresh "Hm" in pose proof modulus64 as Hm; fs_lia | done ].
 
 (** ** Steps *)
 
@@ -42,7 +82,7 @@ Ltac fs_reduce := progress cbn [Option.bind Option.ret negb andb orb fst snd fma
 
 (** A projection [pr] of a record update: the new value, or the old field.
 Primitive projections are matched only when named, so the project lists its
-projections in [fs_proj_hook], calling [fs_proj_at] for each. *)
+projections in [fs_proj_rules], calling [fs_proj_at] for each. *)
 Ltac fs_proj_at pr :=
   match goal with
   | |- context [pr (@set ?R ?T ?f ?inst ?g ?r)] =>
@@ -51,8 +91,8 @@ Ltac fs_proj_at pr :=
             | progress change t with (pr r) ]
   end.
 
-Ltac fs_proj_hook := fail.
-Ltac fs_proj := fs_proj_hook.
+(** Only when the goal has a record update. *)
+Ltac fs_proj := lazymatch goal with |- context [@set _ _ _ _ _ _] => fs_proj_hook end.
 
 (** Literals of [WordRel], computed. *)
 Ltac fs_lit :=
@@ -64,7 +104,7 @@ Ltac fs_lit :=
 (** Lookups: known ones, in updated lists, and new ones of an index in range. *)
 Ltac fs_lookup :=
   match goal with
-  | H : ?t !! ?i = Some _ |- context [?t !! ?i] => rewrite H
+  | H : ?t !! ?i = Some _ |- _ => lazymatch goal with |- context [t !! i] => rewrite H end
   | |- context [<[?j := ?x]> ?t !! ?i] =>
       first [ rewrite (list_lookup_insert_ne t j i x) by fs_solve
             | rewrite (list_lookup_insert_eq t j x) by fs_solve ]
@@ -79,11 +119,22 @@ Ltac fs_new_lookup :=
       destruct (lookup_lt_is_Some_2 t i ltac:(fs_solve)) as [x H]
   end.
 
-(** Arithmetic modulo [2^64], exact when in range. *)
+(** Arithmetic modulo [2^64], exact when in range. Guarded so that the
+bounds are not attempted (and fail, at every step) before they can hold:
+[add_n] only on arguments without [add_n]/[sub_n] (inner ones first),
+[sub_n n m] only once a hypothesis mentions both [n] and [m] (unless [m] is a
+numeral), e.g., after the specification decided [m <= n]. *)
+Ltac fs_related a b :=
+  match goal with H : context [a] |- _ => match type of H with context [b] => idtac end end.
+
+Ltac fs_flat n := lazymatch n with context [add_n _ _] => fail | context [sub_n _ _] => fail | _ => idtac end.
+
 Ltac fs_arith :=
   match goal with
-  | |- context [add_n ?n ?m] => rewrite (add_n_small n m) by fs_solve
-  | |- context [sub_n ?n ?m] => rewrite (sub_n_small n m) by fs_solve
+  | |- context [add_n ?n ?m] => fs_flat n; fs_flat m; rewrite (add_n_small n m) by fs_solve
+  | |- context [sub_n ?n ?m] =>
+      first [ lazymatch m with O => idtac | S _ => idtac end | fs_related n m ];
+      rewrite (sub_n_small n m) by fs_solve
   end.
 
 (** Decisions: rewrite those the context decides, else case on one, first of
@@ -120,4 +171,23 @@ Ltac fs_step :=
   first [ fs_reduce | fs_reduce_hook | fs_proj | fs_lit | fs_lookup | fs_facts_hook
         | fs_arith | fs_call_hook | fs_case_hook | fs_decided | fs_new_lookup | fs_split ].
 
-Ltac fs_run := repeat (first [solve [fs_finish_hook] | fs_step]).
+Ltac fs_loop := repeat (first [solve [fs_finish_hook] | fs_step]).
+
+(** The finish of goals that are not those of the project's finish:
+equations (helper lemmas [F_G ops_A args = rhs]), their conjunctions and
+existentials (the witness found by unification, then the rest stepped
+again), and arithmetic, with the implications of the context specialized to
+the hypotheses they need. Tried only once no step applies. *)
+Ltac fs_close :=
+  lazymatch goal with
+  | |- _ /\ _ => split; fs_close
+  | |- ex _ => eexists; fs_close
+  | |- ?a = ?a => reflexivity
+  | |- ret ?x = ?r => change (Some x = r); fs_close
+  | |- Some _ = Some _ => f_equal; fs_close
+  | |- _ =>
+      first [ repeat match goal with H : ?P -> _, H' : ?P |- _ => specialize (H H') end; fs_solve
+            | progress fs_loop; fs_close ]
+  end.
+
+Ltac fs_run := fs_loop; try solve [fs_close].
