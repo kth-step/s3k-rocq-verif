@@ -1,0 +1,191 @@
+From stdpp Require Import prelude.
+From compcert Require Import Integers.
+From RecordUpdate Require Import RecordUpdate.
+From S3K.ExecSem Require Import util cap.
+From S3K.Verif Require Import Wp WpTactics Gen Abs CapAbs.
+
+(** * Tactics for capability-table refinement
+
+Generic over capability kinds: they only use the [CapRepr] interface and the
+lemmas of [CapAbs]. They read [CapRepr] projections through whatever instance
+is used, and rewrite fields of updated records with the lemmas recorded in
+[barocq.db], so that a new capability kind needs no tactic of its own. *)
+
+(** ** Concrete fields
+
+Read the generic projections [cr_owner], [cr_free], [cr_size] and [cr_data]
+as the concrete record fields, whatever the [CapRepr] instance. *)
+Ltac cap_repr_simpl :=
+  simpl cr_owner in *; simpl cr_free in *; simpl cr_size in *; simpl cr_data in *.
+
+Ltac cap_repr_simpl_goal :=
+  simpl cr_owner; simpl cr_free; simpl cr_size; simpl cr_data.
+
+(** ...and simplify fields of updated records with the generated lemmas,
+leaving all other terms (in particular record updates) untouched. *)
+Ltac cap_fields := cap_repr_simpl; barocq_simpl "records".
+
+(** The same in the goal only, for side conditions. *)
+Ltac cap_fields_goal := cap_repr_simpl_goal; barocq_simpl "records" goal.
+
+(** ** Abstract side
+
+Rewrite the abstract side of a goal with what the concrete run established:
+normalized indices, fields of abstracted states (lemmas tagged "abs"), table
+correspondences [x = cap_table_abs t], lookups, authorization results, and
+[cap_get] on abstracted tables. *)
+Ltac abs_sync :=
+  idx_norm;
+  barocq_simpl "abs" goal;
+  repeat match goal with
+  | H : ?x = cap_table_abs _ |- context[?x] => rewrite H
+  end;
+  rewrite ?cap_get_abs, ?cap_table_abs_size;
+  repeat match goal with
+  | H : cap_owner_get ?t ?o ?i = _ |- context[cap_owner_get ?t ?o ?i] => rewrite H
+  | H : ?t !! ?i = Some _ |- context[?t !! ?i] => rewrite H
+  end;
+  rewrite ?fmap_Some_eq;
+  cbn [fst snd cowner cfree csize cdata].
+
+(** [abs_step] goes further: an authorized capability is owned by the caller
+([cap_owner_get_owner]), and the decisions of the specification whose
+condition the side condition solver can prove or refute are taken. *)
+Ltac abs_owner :=
+  repeat match goal with
+  | H : cap_owner_get ?t ?o ?i = Some ?c |- _ =>
+    let ow := eval cbn [cowner] in c.(cowner) in
+    lazymatch goal with
+    | _ : ow = Some o |- _ => fail
+    | _ => let Ho := fresh "Hown" in
+           assert (Ho : ow = Some o) by exact (cap_owner_get_owner _ _ _ _ H)
+    end
+  end.
+
+Ltac abs_decide :=
+  repeat match goal with
+  | |- context[decide ?P] =>
+    first [ rewrite (decide_True (P:=P)) by wp_side
+          | rewrite (decide_False (P:=P)) by wp_side ]
+  end.
+
+(** ** Bounds
+
+The fields of the capabilities are bounded by the size of the table
+([cap_wf_range], [cap_wf_free_le]), which is small: sums of them do not
+overflow. [cap_bounds] records these bounds for every slot looked up in a
+table with an invariant in the context, and the size of the table. It is part
+of [wp_side_hook] (below), so that every side condition knows them. *)
+Ltac cap_bounds :=
+  repeat match goal with
+  | Hwf : cap_wf ?sz ?t, Hv : ?t !! ?i = Some ?v |- _ =>
+    lazymatch goal with
+    | _ : i + w2n (cr_size v) <= length t |- _ => fail
+    | _ => pose proof (cap_wf_range _ _ Hwf _ _ Hv); pose proof (cap_wf_free_le _ _ Hwf _ _ Hv)
+    end
+  end;
+  repeat match goal with
+  | Hwf : cap_wf ?sz ?t |- _ =>
+    lazymatch goal with
+    | _ : length t = w2n sz |- _ => fail
+    | _ => pose proof (cap_wf_len _ _ Hwf)
+    end
+  end;
+  (* a slot with an abstraction is not empty *)
+  repeat match goal with
+  | Hc : cap_abs ?v = Some _ |- _ =>
+    lazymatch goal with
+    | _ : cr_free v <> Int64.zero |- _ => fail
+    | _ => pose proof (proj1 (cap_abs_Some _ _ Hc))
+    end
+  end.
+
+(** Side conditions mention header projections, the specification's
+[int64_to_nat] (read as [w2n]), its configuration parameters (read as the
+implementation's constants, "config") and configured sizes (whose values are
+recorded under "words"). Set once, here: extend it by recording lemmas in
+[barocq.db] (e.g. with [Barocq.rewrite]), not by redefining it, so that
+independent abstraction files compose. *)
+Ltac wp_side_hook ::=
+  cap_bounds; cap_repr_simpl; barocq_simpl "records" goal;
+  change int64_to_nat with w2n in *; barocq_simpl "config".
+
+(** The values of constants, in the links of their [w2n] to [Int64.unsigned]. *)
+Ltac wp_side_hook_post ::= barocq_simpl "words".
+
+(** A word computed from bounded fields is non-zero: its value is, and the
+computation does not wrap. *)
+Ltac word_nonzero :=
+  first [ done
+        | apply sub_nonzero; wp_side
+        | apply w2n_nonzero; wp_side
+        | apply add_nonzero_l; [wp_side | word_nonzero] ].
+
+(** ** Table equations
+
+[cap_table_eq fields] proves [abstract table = cap_table_abs concrete table]
+when both sides are the same table updated at the same indices: concrete
+inserts are pushed through the abstraction, and each updated slot is rewritten
+with the slot lemma matching what changed (emptied, owner set, free extent
+set, or entirely overwritten). Side conditions of the slot lemmas are solved
+by [fields] and [word_nonzero]. *)
+Ltac cap_slot_step fields :=
+  match goal with
+  | |- context[cap_abs ?b'] =>
+    first [ rewrite (cap_abs_empty b') by (fields; word_nonzero)
+          | match goal with
+            | Hc : cap_abs ?b = Some _ |- _ =>
+              first [ rewrite (cap_abs_set_owner b b' _ Hc) by (fields; word_nonzero)
+                    | rewrite (cap_abs_set_free b b' _ Hc) by (fields; word_nonzero) ]
+            end
+          | rewrite (cap_abs_nonempty b') by (fields; word_nonzero) ]
+  end.
+
+Ltac cap_table_eq fields :=
+  unfold cap_set;
+  rewrite ?cap_table_abs_insert;
+  repeat cap_slot_step fields;
+  fields;
+  idx_norm;
+  repeat match goal with
+  | H : id_abs ?w = _ |- context[id_abs ?w] => rewrite H
+  end;
+  reflexivity.
+
+(** ** Slot facts
+
+For every concrete slot [v] found by a lookup [t !! i = Some v] whose
+abstraction is a capability [c] ([cap_abs v = Some c]), record what the
+invariant [Hwf : cap_wf sz t] says about it (non-empty, in range, free extent
+within size) and replace [c] by the capability given by the fields of [v]. *)
+Ltac cap_slot_facts Hwf :=
+  repeat match goal with
+  | Hv : ?t !! ?i = Some ?v, Hc : cap_abs ?v = Some ?c |- _ =>
+    is_var c;
+    let Hne := fresh "Hne" in
+    destruct (cap_abs_Some _ _ Hc) as [Hne ->]
+  end;
+  cap_bounds.
+
+(** Primitives of the specification applied to abstractions, rewritten with
+their commutation lemmas (tagged "prim"), whose hypotheses are in the context
+or side conditions. *)
+Ltac abs_prim := barocq_simpl "prim" erewrite.
+
+(** Tests of the concrete code decided by a specification ([b = e], then cased
+on): the abstract side tests [e]. *)
+Ltac abs_bool :=
+  repeat match goal with
+  | H : ?b = ?e |- context[?e] =>
+    lazymatch b with true => idtac | false => idtac end;
+    lazymatch e with true => fail | false => fail | _ => rewrite <- H end
+  end.
+
+(** Fields of the abstract capabilities and of their data. *)
+Ltac abs_fields :=
+  cap_repr_simpl_goal; barocq_simpl "records" goal;
+  cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm].
+
+Ltac abs_step :=
+  abs_sync; abs_owner; abs_prim; barocq_simpl "abs" goal; abs_fields; abs_bool;
+  abs_decide; abs_fields.

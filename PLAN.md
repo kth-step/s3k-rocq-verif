@@ -6,8 +6,8 @@ generated from `src/`) refines the executable semantics (`theories/ExecSem`):
 - the Barocq syscall handler implements `exec_syscall_handler`;
 - the Barocq scheduler implements `exec_sched`.
 
-The work lives in `theories/Verif2` (the weakest-precondition framework); the
-old `theories/Verif` is obsolete (see step 1).
+The work lives in `theories/Verif` (the weakest-precondition framework, formerly
+`theories/Verif2`; see step 1).
 
 The template is the HOL4 word-level model of `s3k-verif`: `wkernel_abs` and
 `wkernel_wf` (`src/word/wordAbstractScript.sml`), and the theorems
@@ -54,10 +54,11 @@ Definition syscall_step (kb : Types_kstate) : option Types_kstate :=
   else proc_release kb' p.          (* clears the busy bit of p *)
 
 Theorem syscall_refine kb p :
-  repr_wf kb -> kernel_wf (kabs kb) ->
+  kinv kb ->                                   (* repr_wf kb /\ kernel_wf (kabs kb) *)
   pid_abs kb.(types_kstate_active_pid) = Some p ->
   ptable_busy_get p (kabs kb).(kptable) = Some true ->
-  ~ is_extension (caller_a7 kb) ->                       (* a7 ∉ [24, 28) *)
+  (forall proc, ptable_get p (kabs kb).(kptable) = Some proc ->
+     ~ (24 <= w2n (proc_reg_get proc reg_a7) < 28)) ->   (* a7 ∉ [24, 28) *)
   wp (syscall_step kb) (fun kb' => repr_wf kb' /\
     exec_syscall_handler (kabs kb) p =
       Some (kabs kb', pid_abs kb'.(types_kstate_active_pid),
@@ -71,11 +72,11 @@ As in HOL4, the timeout is the word of the abstract result
 
 ```coq
 Theorem sched_refine kb h t :
-  repr_wf kb -> kernel_wf (kabs kb) -> w2n h < HART_CNT ->
+  kinv kb -> w2n h < HART_CNT ->
   wp (Sched_sched kb h t) (fun kb' => repr_wf kb' /\ exists fin,
     exec_sched (kabs kb) (w2n h) (w2n t) =
       Some (kabs kb', pid_abs kb'.(types_kstate_active_pid), fin) /\
-    kb'.(types_kstate_sched_timeout) = Int64.repr fin).
+    kb'.(types_kstate_sched_timeout) = nat_to_int64 fin).
 ```
 
 ### Notes
@@ -185,7 +186,8 @@ As `wkernel_wf = kernel_wf (abs ks) ∧ wkernel_repr_wf ks` in HOL4:
   `ExecSem`. Refinement proofs only assume it; its preservation by each
   `exec_*` is a property of the spec alone, independent of Barocq.
 
-The current `cap_wf` (`CapAbs.v`) mixes the two and is split accordingly.
+`cap_wf` (`CapAbs.v`) is no longer an invariant of its own: it collects the
+facts about a concrete table that the proofs use, derived from the two parts.
 
 ### Robustness to source changes
 
@@ -200,31 +202,179 @@ The current `cap_wf` (`CapAbs.v`) mixes the two and is split accordingly.
 - Make `w2n` and `ExecSem`'s `int64_to_nat` the same constant, or keep a single
   rewrite for it, instead of a `change` inside a hook.
 
+### Arithmetic: one normal form, eager normalization, one solver
+
+Today several representations are mixed (`w2n`, `Int64.unsigned`,
+`Z.to_nat (Int.unsigned _)`, `usize_to_nat`, `int64_to_nat`, large `nat`
+constants), normalization is late and piecemeal (`idx_norm`, `w2n_arith`,
+`small_word_facts`, asserts by hand), and `wp_side` tries a cascade of six
+solvers, so failing goals are slow and the representation in use is hidden.
+Symptoms: the 22 s failing side condition of time slice derive, and the
+non-terminating `apply` of `repr_mem_slot` (unifying `PMP_CNT` with
+`MEM_ADDR_LIMIT = 2 ^ 56` in unary `nat`).
+
+Rule: `Z` appears only inside word lemmas (`Arith.v`, `Bits.v`, the `*_abs`
+lemmas of `MemAbs.v`), where `rep_lia` and `repr_elim` do the work.
+Refinement proofs and side conditions are in `nat`, over atoms.
+
+- **Normal form.**
+  - 64-bit words: atoms `w2n w`; `int64_to_nat` and
+    `usize_to_nat (USIZE.of_u64 _)` become `w2n`.
+  - 32-bit words: atoms `w2n32 s := Z.to_nat (Int.unsigned s)` (new),
+    replacing the raw form and the `U32.of_u64` lemmas.
+  - Operations: `w2n (add a b) = w2n a + w2n b`, `w2n (sub a b) = w2n a - w2n b`,
+    `w2n (repr n) = n`. The no-wrap side conditions are proved by plain `lia`
+    from the smallness bounds posted from the invariant (`cap_bounds`,
+    `tsl_slot_facts`, `mem_cap_facts`).
+  - Comparisons: `ltu`, `cmpu`, `eq` become `bool_decide` on `nat` (now in
+    `wp_norm`), in the same database.
+  - Constants: word constants by value ("words"), configuration parameters
+    ("config"). Large spec constants (`MEM_ADDR_LIMIT`, `PMP_CNT`, `REG_CNT`)
+    are opaque to unification and reach only `lia`, through equations. To
+    check: whether `Opaque`/`Strategy` can be exported from `Config.v`.
+- **Eager.** One tactic, `arith_norm`, rewrites the goal and the newest
+  hypotheses only. It is called by `wp_run` after each step, by `abs_step`, and
+  at the start of `wp_side`. It replaces `idx_norm`/`w2n_arith` (about 25 call
+  sites), `small_word_facts` and asserts by hand (e.g. `Hsub` in PMP set).
+- **One solver.** `wp_side`/`wp_cond`: `done | assumption | lia`, plus
+  `congruence` for word equalities that are not arithmetic (owners). The
+  cascade and `wp_w2n_facts` are removed. A failing `lia` means a missing
+  pattern: add it to the database, not a fallback.
+- **Unchanged.** Wrap-around reasoning stays in `Mem_derivable_abs` and
+  `Mem_valid_pmpconf_abs` only (guarded user input). Bit operations (PMP
+  configuration shifts, `shl_3`) stay local lemmas in `Bits.v`.
+
+Steps, one commit each:
+1. Inventory: log the goal shape of every `wp_side`/`wp_cond` call and the
+   branch that solves it, over one build.
+2. Normal form: `w2n32`, the rewrite database with its side-condition solver,
+   `arith_norm`, opaque constants.
+3. Switch: the new solver first, the old cascade as a logged fallback; add
+   patterns until no proof uses the fallback.
+4. Clean up: remove the fallback and the old tactics, migrate the call sites,
+   and update the guards of the fact-posting tactics (`cap_bounds`,
+   `tsl_slot_facts`, `mem_cap_facts`) to the normalized forms.
+5. Measure build times against the current ones (`MonRefine.v` about 57 s,
+   `TslRefine.v` about 85 s).
+6. Document in the headers of `Arith.v` and `WpTactics.v`.
+
+Risks: rewriting hypotheses eagerly changes their shape, which the fact-posting
+tactics and the specification database (preconditions by `eassumption`) must
+match (step 4); each rewrite costs a `lia` call, bounded by rewriting only the
+goal and new hypotheses (step 5).
+
 ## Steps
 
-1. **Housekeeping.** Remove `theories/Verif` (it imports `S3K.ExecSem.kstate`
+1. **Housekeeping** (done). Remove `theories/Verif` (it imports `S3K.ExecSem.kstate`
    and `ctx`, which no longer exist). Make `Verif2` the `rocq-s3k-verif`
    package, renamed to `Verif`. Update `_RocqProject`, the `Make` files and
    `theories/dune`.
-2. **Generators.** Fix `S3KGen.v` for the current embedding, generate lemmas
+2. **Generators** (done). Fix `S3KGen.v` for the current embedding, generate lemmas
    for all records and enumerations of the module, make the hooks additive.
-3. **Abstraction function.** `kabs` and its generated update lemmas
-   (`KernelAbs.v`, with `ProcAbs.v`, `TslAbs.v`, `MemAbs.v`, `SchedAbs.v`).
-   Port the monitor proofs (`MonAbs.v`, `MonRefine.v`) to it, including the
-   longer update chain of the zeroing revoke.
-4. **Configuration.** Tie the `ExecSem` parameters to the Barocq constants in
-   one file (decision 3).
-5. **Invariant.** `repr_wf`; port `kernel_wf` to `ExecSem`.
-6. **Combinators** (§ Combinators).
-7. **Helper specifications** (§ Helper specifications).
-8. **Uniform lemma shape and specification database.** Change the per-operation
-   lemmas from `Rks_err_opt` to `refines`.
-9. **Operations.** Monitor (suspend, yield, `reg_get`/`reg_set`, introspect,
-   grant), time slice (with the schedule), memory (with the PMP), and the
-   syscall wrappers of `Syscall`.
-10. **Top level.** `syscall_refine`: case analysis on `Syscall_syscall`,
-    matched with `exec_syscall_decode`, and the common epilogue (`pc + 4`,
-    `a0`) against `exec_syscall_retl`. `sched_refine`.
+3. **Abstraction function** (done). `kabs` (`KernelAbs.v`, with `ProcAbs.v`,
+   `TslAbs.v`, `MemAbs.v`, `SchedAbs.v`), and its projection and update lemmas,
+   generated by `Barocq.abs` (`Gen.v`). The monitor proofs (`MonRefine.v`) are
+   stated on `kabs`: `wp (Mon_op kb ...) (Rks_err (exec_mon_op (kabs kb) ...))`.
+4. **Configuration** (done). `Config.v`: axioms equating the `ExecSem`
+   parameters with the Barocq constants (decision 3), and a lemma that the
+   Barocq values satisfy the axioms of `ExecSem/config.v`. The timing
+   parameters are left unlinked until step 11.
+5. **Invariant** (done). `kernel_wf` and its parts ported from HOL4 into
+   `ExecSem` (`cap.v`, `proc.v`, `sched.v`, `kernel.v`). `KernelInv.v`:
+   `repr_wf` and `kinv kb := repr_wf kb ∧ kernel_wf (kabs kb)`. The facts
+   about concrete tables that the proofs use (`cap_wf`) are derived from them
+   (`cap_wf_of_ctable_wf`, `kinv_mon_wf`); that a child in range is non-empty,
+   needed in step 8 for the `None` branches of revoke, also follows from
+   `ctable_wf`.
+6. **Combinators** (done, § Combinators).
+   - `Bits.v`: flags, the low byte, bytes of a word (`byte_at`, set and clear
+     of a byte), the PMP shift `j << 3`.
+   - `Abs.v`: the index `pid - 1` of a present identifier (`id_abs_index`).
+   - `ProcAbs.v`: PMP entries set, cleared and tested (`pmp_abs_set`,
+     `pmp_abs_clear`, `pmp_abs_is_set`); the state flags as word operations
+     (`proc_busy_set_true_word`, `proc_can_acquire_word`, ...); registers
+     (`reg_abs`, `reg_abs_index`).
+   - `MemAbs.v`: PMP slots (`word2pmpreg_opt_slot`, `pmp_slot_abs_index`), the
+     PMP word of the syscall ABI (`pmpconf_byte_abs`), permissions
+     (`perm_subset_abs`, `perm_valid_abs`, `perm_encode_abs`).
+   - `SchedAbs.v`: `Sched_set` as `sched_set` (`sched_abs_set`).
+   - `KernelAbs.v`: `kabs_eq` also proves updated process tables and
+     schedules. When an operation updates several fields, the abstract and
+     concrete updates must come in the same order; a commutation lemma may be
+     needed in step 9.
+   The syscall enumeration is left to step 10.
+7. **Helper specifications** (done, § Helper specifications). Each helper gets a
+   concrete specification with an exact postcondition (the result state as a
+   concrete update of the argument), and the spec primitive it corresponds to
+   a commutation lemma (the primitive applied to the abstraction is the
+   abstraction of the concrete update). Files per Barocq module: `ProcSpec.v`,
+   `SchedSpec.v`, `CapSpec.v`, `MonSpec.v`, `TslSpec.v`, `MemSpec.v`.
+   - Infrastructure: a generic process-update lemma, authorization generic
+     over `CapRepr`, facts from `kinv` for the preconditions, frame lemmas for
+     `repr_wf`.
+   - 7.1 registers, 7.2 state flags, 7.3 PMP entries and `Mem_clear_slot`,
+     7.4 `Sched_set`, 7.5 `*_valid_access`, 7.6 the checks of derive and PMP
+     set (word comparisons against `nat` ones, under the bounds of `repr_wf`),
+     7.7 introspection, 7.8 frame lemmas of the virtual-register extensions.
+   - The specifications take the concrete slot or process as an argument (its
+     lookup as hypothesis), so that the operation proofs choose how to obtain
+     it: from `kinv` (`kinv_proc`, `kinv_hsched`, `kinv_mon_wf`, ...) or from a
+     previous step.
+8. **Uniform lemma shape and specification database** (done).
+   - `refines m a` (`Refine.v`): `m` succeeds, `a` is `Some` of the
+     abstraction of its result, and `repr_wf` is preserved. Operation theorems
+     assume `kinv`. `ks_finish` proves final states, including `repr_wf`
+     (`repr_finish`).
+   - `cap_wf` has `cap_wf_child_nonempty`, from `ctable_wf`: the `None`
+     branches of the specification's revoke are excluded.
+   - Specification database (`Gen.v`): `Barocq.spec L` records a
+     specification; `wp_run` applies it to calls (`wp_hook`), with its
+     preconditions from the context.
+   - `abs_step` (`CapTactics.v`): `abs_sync`, owners of authorized
+     capabilities, and the decisions of the specification that the side
+     condition solver decides.
+   - `barocq_simpl` matches the skeleton of left-hand sides before rewriting
+     (indexed by head constant); `wp_side` first tries a goal-only `word_lia`.
+   - Delete and transfer are now `wp_run; abs_step; ks_finish`. Remaining cost:
+     `MonRefine.v` takes about 35 s, mostly in `wp_run` and `ks_finish`.
+   - Not done: named postconditions, alias-agnostic rewriting.
+9. **Operations** (done). Monitor: delete, transfer, derive, revoke,
+   suspend, `reg_set` refined; `Mon_reg_get_check` gives the error code of
+   `exec_mon_reg_get`; the virtual register helpers leave `kabs` unchanged.
+   `Mon_yield`, introspection and grant are refined with their syscall
+   wrappers: their counterparts are `exec_syscall_*`. `MonRefine.v`
+   takes about 57 s: a performance round is due before time slices and memory.
+   Time slice (`TslRefine.v`): delete, transfer, derive and revoke refined;
+   revoke is split into `Tsl_valid_access` and `Tsl_revoke_once`
+   (`exec_tsl_revoke_found`). `Sched_set_spec` is stated on `sched_abs`, and
+   the facts about slots come from the invariant (`tsl_slot_facts`).
+   Arithmetic on table- and slot-bounded words is exact by smallness
+   (`small_word_facts`), without wrap reasoning. `TslRefine.v` takes about
+   85 s (the `ks_finish` in revoke takes 17 s).
+   Memory (`MemRefine.v`): delete, transfer, derive, revoke and PMP set
+   refined; revoke is split like time slices (`exec_mem_revoke_found`).
+   `Mem_clear_slot` gets the owner's process from the invariant
+   (`mem_slots_wf`), and PMP set gets the caller's (`kinv_mem_owner_proc`).
+   The checks of derive and PMP set are stated on the abstraction
+   (`Mem_derivable_abs`, `Mem_valid_pmpconf_abs`).
+   Syscall wrappers (`SyscallRefine.v`): every arm of `Syscall_dispatch` except
+   the virtual register extensions, one theorem per arm, stated as
+   `sys_refines ob p arm (exec_syscall_* (kabs kb) p ...)`. `sys_finish` is the
+   abstract epilogue of the state an arm reaches, with the release of the
+   caller when another process was selected. `refines` now also says that the
+   operation leaves `active_pid` and `reload` unchanged (`ctl_same`). Result
+   registers are written through `kset_reg`.
+   The arms assume `kinv kb`, `pid_abs ob = Some p`, `active_pid = ob` and
+   `reload = false`; those writing result registers also the caller's process
+   with all its registers, and `Mon_yield` that the caller is busy.
+10. **Top level** (done, `TopRefine.v`). `syscall_refine`: case analysis on
+    `Syscall_syscall` (`dispatch_refine`), matched with `exec_syscall_decode`,
+    using the theorems of `SyscallRefine.v`; the concrete epilogue (`pc + 4`,
+    `a0`, the release in `syscall_step`) against `sys_finish` (`epilogue`).
+    `sched_refine`: a scheduled process exists, by `sched_wf` and the owners
+    of time slices (`kinv_sched_proc`). `repr_wf` now records the length of
+    the process table and the registers of each process, which the epilogue
+    reads after the operation.
 11. **Optional.**
     - Models of the glue's trap entry and timeout release, with refinement of
       `exec_trap_entry` and `exec_sched_yield`; then one refinement lemma per
@@ -232,7 +382,10 @@ The current `cap_wf` (`CapAbs.v`) mixes the two and is split accordingly.
     - Frame lemma for the extensions (virtual register syscalls and
       `Exception_handler`): they change only the `trap` field and the caller's
       registers.
-    - Preservation of `kernel_wf` by the spec's operations.
+    - Preservation of `kernel_wf` by the spec's operations: taken as axioms
+      from the abstract model in HOL4 (`ExecSem/preservation.v`, from
+      `src/proofs/wf/wfExecScript.sml`), used by `syscall_step_kinv` and
+      `sched_kinv`. Proving them in Rocq would discharge the axioms.
 
 ## Open decisions
 
@@ -242,7 +395,4 @@ The current `cap_wf` (`CapAbs.v`) mixes the two and is split accordingly.
    assumption (recommended for now), or move it into Barocq, so that the
    theorem covers it. The latter requires that releasing the caller before
    `lock_release` is safe on several harts.
-3. **Configuration link.** Axioms in a single file (recommended: they show in
-   `Print Assumptions`, and they are consistent since the Barocq values satisfy
-   the constraints of `ExecSem/config.v`), or a section hypothesis carried by
-   the theorems.
+3. ~~Configuration link~~: axioms in `Config.v` (step 4).

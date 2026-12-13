@@ -60,21 +60,40 @@ The shallow embedding depends on Barocq's Rocq library (opam package `rocq-baroc
 The verification work is structured as follows:
 ```txt
  Verif
- ├── axioms.v            # Axioms
- ├── barocq_aux.v        # Barocq helper lemmas
- ├── bridge.v            # Helper definitions bridging the concrete and abstract S3K semantics
- ├── gen_tactics.v       # General tactics
- ├── refine_map.v        # Refinement mappings for S3K datatypes
- ├── refine_tactics.v    # Domain-specific tactics for S3K refinement proofs
- ├── refine_util.v       # Refinement utility definitions
- └── refinements.v       # S3K refinement theorems
+ ├── Arith.v             # Lemmas on machine words
+ ├── Wp.v                # Weakest preconditions for Barocq shallow embeddings
+ ├── WpTactics.v         # Symbolic execution of Barocq code (wp_run)
+ ├── Bits.v              # Bit fields of machine words (flags, bytes)
+ ├── Gen.v               # Elpi generators for Barocq boilerplate lemmas
+ ├── S3KGen.v            # Generated lemmas about the S3K shallow embedding
+ ├── Config.v            # Link of the specification's configuration to the implementation's
+ ├── Abs.v               # Data-refinement combinators
+ ├── CapAbs.v            # Abstraction of capability tables
+ ├── CapTactics.v        # Tactics for capability-table refinement
+ ├── MonAbs.v            # Abstraction of monitor capabilities
+ ├── TslAbs.v            # Abstraction of time slice capabilities
+ ├── MemAbs.v            # Abstraction of memory capabilities
+ ├── ProcAbs.v           # Abstraction of process control blocks
+ ├── SchedAbs.v          # Abstraction of the schedule
+ ├── KernelAbs.v         # Abstraction of the kernel state (kabs)
+ ├── KernelInv.v         # Invariant of the kernel state (kinv)
+ ├── Refine.v            # Refinement of an operation (refines), final-state tactics
+ ├── CapSpec.v           # Specifications of capability helpers, for any kind
+ ├── MonSpec.v           # Specifications of the monitor helpers
+ ├── ProcSpec.v          # Specifications of the process helpers
+ ├── SchedSpec.v         # Specifications of the scheduler helpers
+ ├── TslSpec.v           # Specifications of the time slice helpers
+ ├── MemSpec.v           # Specifications of the memory helpers
+ └── MonRefine.v         # Refinement of monitor operations
 ```
 
-The proof strategy is to show that the Barocq implementation is a safe forward
-simulation for the abstract specification. `refinements.v` contains such forward
-simulation theorems. Currently, the correctness of four monitor capability operations
-is proved. Extending the verification to cover more kernel operations is work
-in progress.
+The proof strategy is to show, with a weakest-precondition calculus for the
+shallow embedding, that each Barocq operation succeeds and that the abstraction
+of its result is the result of the corresponding operation of the executable
+semantics, under the invariant of the kernel state (`refines`, in `Refine.v`).
+Currently, the delete, transfer, derive and revoke monitor operations are
+proved. The plan towards the top-level refinement theorems (system call
+handler and scheduler) is in [`PLAN.md`](PLAN.md).
 
 ## Build
 
