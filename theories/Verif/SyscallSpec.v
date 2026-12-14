@@ -5,7 +5,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
-From S3K.Verif Require Import Bits CapAbs CapTactics ProcAbs MemAbs KernelAbs KernelInv
+From S3K.Verif Require Import AbsTactics Bits CapAbs CapTactics ProcAbs MemAbs KernelAbs KernelInv
   KernelTactics CapSpec ProcSpec MonSpec TslSpec MemSpec.
 
 Local Open Scope option_monad_scope.
@@ -47,6 +47,7 @@ registers of the epilogue ([retl_reg_upd], in [KernelAbs]). Two updates of the
 registers writing the same values at distinct registers, in any order. *)
 Local Ltac regs_eq :=
   intros ?r; unfold compose; apply list_eq; intros ?k;
+  unfold_defs;
   rewrite !list_lookup_insert, ?length_insert;
   cbv beta iota delta [reg_a0 reg_a1 reg_a2 reg_a3 reg_t2num reg_abs];
   repeat case_decide; first [reflexivity | lia].

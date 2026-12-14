@@ -5,7 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
-From S3K.Verif Require Import CapAbs CapTactics MemAbs KernelAbs KernelInv.
+From S3K.Verif Require Import AbsTactics CapAbs CapTactics MemAbs KernelAbs KernelInv.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -193,7 +193,7 @@ Ltac repr_finish :=
                | eapply repr_wf_set_proc_same_pmp;
                  [ eassumption
                  | barocq_simpl "records" goal; reflexivity
-                 | barocq_simpl "records" goal; first [reflexivity | apply length_insert]
+                 | barocq_simpl "records" goal; first [reflexivity | unfold_defs; apply length_insert]
                  | ] ];
   (* the initial state, or one that a specification says keeps the invariant,
      from a state reached the same way *)

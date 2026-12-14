@@ -3,6 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap exec.
 From S3K.Barocq Require Import S3K_ShallowR.
+From S3K.Verif Require Import AbsTactics.
 From S3K.Verif.Lib Require Import Word Wp Abs Gen.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -127,7 +128,7 @@ Lemma cap_owner_get_abs t o ob i :
 Proof.
   intros Hob.
   unfold cap_owner_get, cap_get, cap_table_abs.
-  rewrite array_abs_lookup.
+  unfold_defs; rewrite array_abs_lookup.
   destruct (t !! i) as [b|]; [|done]; simpl.
   rewrite (eq_dec_bool (cr_owner b)).
   unfold cap_abs.

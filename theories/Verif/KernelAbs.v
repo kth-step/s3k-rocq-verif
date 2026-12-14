@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs.
-From S3K.Verif Require Import CapAbs.
+From S3K.Verif Require Import AbsTactics CapAbs.
 From S3K.Verif Require Export MonAbs TslAbs MemAbs ProcAbs SchedAbs.
 (* Exported: the tactics of [KernelTactics] and below use the generated and
    configuration lemmas, which are only active where [S3KGen] and [Config]
@@ -96,8 +96,10 @@ Proof.
   case_decide as Hlt; [|done]. injection H as <-.
   assert (Hp : p < length T) by (unfold ptable_get in Hg; by eapply lookup_lt_Some).
   unfold exec_syscall_retl, ptable_get, ptable_set in *. destruct ks. cbn.
+  unfold_defs.
   rewrite list_lookup_insert_eq, Hg by done.
-  unfold proc_reg_set. destruct proc as [regs pmp st]. cbn in *. rewrite length_insert.
+  unfold proc_reg_set. destruct proc as [regs pmp st]. cbn in *. 
+  unfold_defs; rewrite length_insert.
   assert (Hpc : <[n:=v]> regs !!! 0 = regs !!! 0).
   { apply list_lookup_total_insert_ne. intros E. apply Hn. lia. }
   rewrite Hpc. case_decide; [done|].

@@ -5,7 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util proc.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs Gen.
-From S3K.Verif Require Import Bits S3KGen.
+From S3K.Verif Require Import AbsTactics Bits S3KGen.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -34,7 +34,7 @@ Lemma pmp_abs_lookup p i :
   pmp_abs p !! i =
   (fun a => {| wpmp_conf := byte_at p.(types_pmp_t_cfg) i; wpmp_addr := a |})
     <$> p.(types_pmp_t_addr) !! i.
-Proof. unfold pmp_abs. by rewrite list_lookup_imap. Qed.
+Proof. unfold pmp_abs. unfold_defs; by rewrite list_lookup_imap. Qed.
 
 (** Setting entry [j], as [Proc_pmp_set] does: its address, and its
 configuration byte to the low byte of [b]. *)
@@ -216,7 +216,7 @@ Lookups and updates of the abstract process table. *)
 
 Lemma ptable_get_abs (procs : list Types_proc_t) p pr :
   procs !! p = Some pr -> ptable_get p (array_abs proc_abs procs) = Some (proc_abs pr).
-Proof. intros Hpr. unfold ptable_get. rewrite array_abs_lookup. by rewrite Hpr. Qed.
+Proof. intros Hpr. unfold ptable_get. unfold_defs; rewrite array_abs_lookup. by rewrite Hpr. Qed.
 
 (** A process looked up comes with its abstraction ([Barocq.lookup]). *)
 Elpi Barocq.lookup "ptable_get_abs".

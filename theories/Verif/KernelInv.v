@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs Gen.
-From S3K.Verif Require Import CapAbs ProcAbs KernelAbs.
+From S3K.Verif Require Import AbsTactics CapAbs ProcAbs KernelAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
@@ -350,7 +350,7 @@ Proof.
   destruct (lookup_lt_is_Some_2 kb.(types_kstate_sched) h) as [hs Hhs]; [lia|].
   exists hs. split; [done|].
   assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
-    by (unfold sched_abs; rewrite array_abs_lookup; by rewrite Hhs).
+    by (unfold sched_abs; unfold_defs; rewrite array_abs_lookup; by rewrite Hhs).
   destruct (Hwf _ _ Hq) as [Hsz _]. unfold hsched_abs, hsched_size in Hsz.
   by rewrite array_abs_length in Hsz.
 Qed.
@@ -387,7 +387,7 @@ Proof.
   intros [_ (_ & _ & _ & [Hc _] & _ & _ & Hwf)] Hhs Hf Hp.
   rewrite kabs_ksched, kabs_ktsl_tbl in Hwf. rewrite kabs_ktsl_tbl in Hc.
   assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
-    by (unfold sched_abs; rewrite array_abs_lookup; by rewrite Hhs).
+    by (unfold sched_abs; unfold_defs; rewrite array_abs_lookup; by rewrite Hhs).
   destruct (Hwf _ _ Hq) as (_ & _ & Hzero & Hnz).
   assert (Hg : hsched_get (hsched_abs hs) i = Some (Some p, w2n f.(types_frame_t_length))).
   { unfold hsched_get, hsched_abs. rewrite array_abs_lookup. rewrite Hf. cbn.
