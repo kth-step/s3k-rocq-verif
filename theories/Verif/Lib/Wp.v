@@ -6,15 +6,11 @@ From S3K.Verif.Lib Require Import Word.
 
 Import BarrayNotations.
 
-(** * Weakest preconditions for Barocq shallow embeddings
-
-This file is generic: it knows about Barocq's option monad and arrays, but nothing
-about any particular Barocq program. *)
+(** * Weakest preconditions for Barocq shallow embeddings *)
 
 (** ** The weakest precondition *)
 
-(** [wp m Q] holds if [m] succeeds with a result satisfying [Q]. This is total
-correctness: a computation that fails (returns [None]) satisfies no [wp]. *)
+(** [wp m Q] holds if [m] succeeds with a result satisfying [Q]. *)
 Definition wp {A} (m : option A) (Q : A -> Prop) : Prop :=
   exists a, m = Some a /\ Q a.
 
@@ -37,10 +33,6 @@ Proof. intros; by exists a. Qed.
 Lemma wp_bind (m : option A) (k : A -> option B) (Q : B -> Prop) :
   wp m (fun a => wp (k a) Q) -> wp (Option.bind m k) Q.
 Proof. intros (a & -> & Hk). exact Hk. Qed.
-
-Lemma wp_bind2 {C} (m : option (A * B)) (k : A -> B -> option C) (Q : C -> Prop) :
-  wp m (fun '(a, b) => wp (k a b) Q) -> wp (Option.bind2 m k) Q.
-Proof. intros ([a b] & -> & Hk). exact Hk. Qed.
 
 (** Case split on a concrete condition. *)
 Lemma wp_if (b : bool) (m1 m2 : option A) (Q : A -> Prop) :

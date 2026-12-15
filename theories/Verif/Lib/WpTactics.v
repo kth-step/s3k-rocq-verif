@@ -6,48 +6,26 @@ From S3K.Verif.Lib Require Import Word Wp WordZify.
 
 (** * Automation for weakest preconditions
 
-[wp_run] executes a Barocq computation symbolically, one primitive at a time.
-Each step is chosen by the head symbol of the computation, so the tactic does
-no search and does not backtrack. What it cannot decide (concrete conditions
-whose value is unknown) becomes a case split with the condition as hypothesis.
-The leaves are the postcondition applied to the final concrete result. *)
+[wp_run] unwinds the option-monadic fragment of Barocq, using the rules defined
+in Wp.v. It tries to solve side conditions to the rules and normalizes branch
+conditions introduced by conditionals. *)
 
 (** ** Side conditions
 
-Two kinds of side conditions arise in a run. Bounds ([wp_bound]): array
-indices in bounds, values of sums and differences that do not wrap, non-zero
-words. They are arithmetic, solved by [word_lia] (in [WordZify]), which knows
-the meaning of words, their operations and, through instances that a project
-declares, its constants. Preconditions of specifications ([wp_pre]): typically
-invariants and equations of abstractions, found in the context or derived by
-project-specific lemmas, else bounds.
+Two kinds of side conditions need to be solved during a run. 1. Array size
+in bounds ([wp_bound]) and 2. Preconditions of specifications ([wp_pre]). *)
 
-[word_lia] uses only the facts in the context: project-specific facts that
-invariants imply are added by [wp_bound_hook]. *)
-
-(** Normalize word comparisons and index conversions to natural numbers, so
-that facts and goals match syntactically (e.g. the conditions of a
-specification).
-
-The normal form of words is fixed here, not by the project: it is a property
-of Barocq's machine words, which this library already gives a meaning to
-([word_lia]). A project extends it in three ways only: the meaning of its pure
-functions (tag "pure", in [Gen]), the reduction of its own projections
-([wp_hyp_hook]), and further rules in [wp_norm] about words. *)
+(** [wp_norm] is used to either normalize an arithmeic goal or a branching
+condition introduced as hypothesis to the context. *)
+(* FIXME separate bool_decide and arithmetic normalization *)
 Create Rewrite HintDb wp_norm.
 #[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat cmpu_le_nat cmpu_ge_nat cmpu_gt_nat cmpu_ne_eq eq_dec_bool
   int_cmpu_ne_eq int_eq_dec_bool w2n_of_u32
   @length_insert I64_of_u64_id w2n_repr_0 w2n_repr_1 int_unsigned_repr_0 int_unsigned_repr_1 : wp_norm.
 #[export] Hint Rewrite <- @bool_decide_not @bool_decide_or @bool_decide_and : wp_norm.
+#[export] Hint Rewrite bool_decide_eq_true bool_decide_eq_false : wp_norm.
 
-(** Turn [bool_decide] equations in the context into the propositions they decide. *)
-Ltac wp_unfold_decisions :=
-  repeat match goal with
-  | H : bool_decide _ = true |- _ => apply bool_decide_eq_true_1 in H
-  | H : bool_decide _ = false |- _ => apply bool_decide_eq_false_1 in H
-  end.
-
-(** Record the bound implied by every known lookup, once. *)
+(** Record the bound implied by every known lookup once. *)
 Ltac wp_lookup_bounds :=
   repeat match goal with
   | H : ?t !! ?i = Some _ |- _ =>
@@ -57,107 +35,70 @@ Ltac wp_lookup_bounds :=
     end
   end.
 
-(** Project-specific preparation of bounds: facts that invariants imply, and
-the reduction of terms that [word_lia] would read as atoms (e.g. projections of
-updated records); extend with [::=]. *)
+(** Project-specific preparation of bounds goal, e.g. posing invariants that
+establish bounds conditions, and the reduction of terms that [word_lia] would
+read as atoms (e.g. projections of updated records); extend with [::=]. *)
 Ltac wp_bound_hook := idtac.
 
 (** ** Normal form on entry
 
-[wp_norm_hyp] puts a fact in normal form once, when a run introduces it into
-the context: the condition of a branch, the result of a read of an array, and
-the postcondition of a specification once opened ([wp_open]). Side conditions
-then normalize their goal only ([wp_prepare]).
+[wp_norm_hyp] normalizes a new hypothesis introduced in the context.
 
-What it is for: the terms that instantiation introduces, which no statement
-can put in normal form in advance.
-- Terms of the code: conditions are the code's comparisons ([Int64.ltu] etc.);
-  the index of a read, and the arguments of a specification, are the code's
-  words ([USIZE.of_u64], sums, projections of updated records).
-- Terms of an instance: a generic specification (e.g. [cap_read_post], over
-  the fields of [CapRepr]) is stated with the projections of a class, which
-  [wp_hyp_hook] reduces to the fields of the records of the instance.
 Normal form: comparisons as propositions on [w2n] values, the pure functions
 of the program as their meaning (tag "pure", in [Gen]), [usize] indices as
 [w2n], [w2n] of sums and differences that do not wrap as sums and differences
-([wp_norm]), and what the project's hook adds.
+([wp_norm]), and what the project's hook adds. *)
 
-What it is not for:
-- Specifications written outside normal form. A specification states its
-  pre- and postconditions in normal form, in terms of its own variables;
-  [wp_norm_hyp] only deals with what substituting the call's arguments and the
-  instance introduces.
-- Deriving facts. Bounds that invariants imply are added by [wp_bound_hook]
-  where side conditions need them, not at entry.
-- Unfolding definitions or computing: it rewrites with [wp_norm], the
-  recorded pure functions and the hook only, towards the normal form above.
-It runs on every fact a run introduces: what it does must stay cheap, and
-idempotent on facts already in normal form. *)
-
-(** Project-specific normalization of a fact entering the context (e.g. the
-projections of a generic specification's class, reduced to the fields of the
-instance's records); extend with [::=]. *)
+(** Project-specific normalization of a hypothesis entering the context. *)
 Ltac wp_hyp_hook H := idtac.
 
-(** The meaning of the pure functions of the program (e.g. checks, as the
-propositions they decide), in a fact and in a side condition. Set by [Gen]
-(tag "pure"). *)
+(** Hook to handle pure Barocq terms in a hypothesis. *)
 Ltac wp_pure_hyp_hook H := idtac.
-Ltac wp_pure_goal_hook := idtac.
 
 Ltac wp_norm_hyp H :=
   wp_pure_hyp_hook H;
   autorewrite with wp_norm in H;
-  (* [wp_norm] has turned [negb (bool_decide P)] into [bool_decide (¬ P)]
-     ([bool_decide_not]); a false negation is [P], decidable *)
-  lazymatch type of H with
-  | bool_decide _ = true => apply bool_decide_eq_true_1 in H
-  | bool_decide (¬ _) = false => apply bool_decide_eq_false_1, dec_stable in H
-  | bool_decide _ = false => apply bool_decide_eq_false_1 in H
-  | _ => idtac
-  end;
+  rewrite ?bool_decide_spec in H;
+  try apply dec_stable in H;
   wp_hyp_hook H.
 
-(** Prepare a bound: its goal only is normalized; the facts in the
-context are already (see above). *)
-Ltac wp_prepare :=
-  wp_pure_goal_hook;
+(** Prepare a side condition goal on bounds. *)
+Ltac wp_bound_prep :=
   autorewrite with wp_norm;
-  wp_unfold_decisions;
   wp_lookup_bounds;
   wp_bound_hook.
 
-(** Solve a bound, or fail. *)
+(** Solve a bound side condition, or fail. *)
 Ltac wp_bound :=
-  wp_prepare;
-  first [ done | eassumption | word_lia | congruence ].
+  wp_bound_prep;
+  first [ done | eassumption | congruence | word_lia ].
 
-(** Project-specific solver of preconditions that are not bounds (e.g. an
-invariant implied by the invariants in the context); extend with [::=]. It
+#[export] Hint Rewrite w2n_add w2n_sub int_unsigned_sub_nat w2n_modu using wp_bound : wp_norm.
+
+(** Project-specific solver of preconditions that are not bounds. It
 must solve the goal or fail. *)
 Ltac wp_pre_hook := fail.
 
 (** Solve a precondition of a specification, or fail: from the context, by the
 project's solver, or as a bound. *)
 Ltac wp_pre :=
-  first [ eassumption | done | solve [wp_pre_hook] | wp_bound ].
+  first [ done | eassumption | solve [wp_pre_hook] | wp_bound ].
 
 (** Decide a concrete condition [b = true] / [b = false], or fail. *)
+(* TODO does this ever succeed? *)
 Ltac wp_cond :=
-  wp_prepare;
   first [ apply bool_decide_eq_true_2 | apply bool_decide_eq_false_2 | idtac ];
   first [ done | word_lia | congruence ].
 
 (** ** Stepping *)
 
-(** Project-specific steps for computations the core rules do not know, typically
-unfolding a callee or applying its specification; extend with [::=]. *)
+(** Project-specific steps for computations the core rules do not know, e.g.
+unfolding a callee or applying its specification. *)
 Ltac wp_hook := fail "wp: no rule for this computation".
 
-(** The facts that come with the elements looked up (e.g. what the invariant
-of a table says about one of its slots), for the lookups declared after the
-hypothesis [M]: those that a read or an opened postcondition introduced. Set by
-[Gen] ([wp_lookup_facts_since]), filled by recording lemmas with
+(** Set up facts that come with the elements looked up (e.g. what the
+nvariant of a table says about one of its slots), for the lookups declared
+after the hypothesis [M]. Set by [Gen], filled by recording lemmas with
 [Barocq.lookup]. *)
 Ltac wp_lookup_hook M := idtac.
 
@@ -177,7 +118,6 @@ Ltac wp_step :=
   | |- wp (Option.ret _) _ => apply wp_ret
   | |- wp (Some _) _ => apply wp_ret
   | |- wp (Option.bind _ _) _ => apply wp_bind
-  | |- wp (Option.bind2 _ _) _ => apply wp_bind2
   | |- wp (Barray.get _ _) _ =>
       first [ eapply wp_get; [solve [wp_bound] |]
             | let H := fresh "Hv" in let M := fresh "Hmark" in
@@ -235,14 +175,7 @@ Ltac wp_apply spec :=
 
 (** ** Indices
 
-Normalize array indices computed by the concrete code: [usize] conversions
-become [w2n], and [w2n] of a sum or a difference becomes a sum or a difference
-where it cannot wrap, and [w2n] of a remainder by a non-zero word becomes a
-remainder ([w2n_add], [w2n_sub], [w2n_modu] in [wp_norm], with their premises
-proved by [wp_bound]). [autorewrite] tries the first occurrence of each lemma
-only: where its premise is not proved, it leaves that occurrence and the later
-ones as they are. *)
-#[export] Hint Rewrite w2n_add w2n_sub int_unsigned_sub_nat w2n_modu using wp_bound : wp_norm.
+Normalize array indices computed by the concrete code. *)
 
 Ltac idx_norm := autorewrite with wp_norm in *.
 
@@ -254,6 +187,7 @@ postcondition as the run goes, e.g. the abstract side of a refinement: [init]
 before the run, and [sync] after each step that establishes a result (not
 after binds and returns), with the result of the step. [wp_run] is the plain
 run, which does neither. *)
+
 Ltac wp_step_sync sync :=
   lazymatch goal with
   | |- wp (Option.ret _) _ => wp_step
@@ -263,9 +197,8 @@ Ltac wp_step_sync sync :=
   | |- wp _ _ => wp_step; sync ()
   end.
 
-(** Where a run stopped short of a postcondition, report the computation and
-the error of its step, without changing the goal. In Ltac2, which can read the
-message of a failure. *)
+(** Error report for [wp_run]. *)
+(* FIXME suppress error message during regular build *)
 Module WpReport.
   Import Ltac2.Ltac2.
   Ltac2 Type exn ::= [ WpStepApplies ].

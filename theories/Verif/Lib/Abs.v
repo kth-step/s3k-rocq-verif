@@ -2,11 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From S3K.Verif.Lib Require Import Word Wp WordZify.
 
-(** * Data-refinement combinators
-
-Abstraction functions from Barocq's concrete data to mathematical values, with
-the lemmas that let them commute with the concrete operations. Generic: nothing
-here depends on a particular Barocq program. *)
+(** * General abstraction functions and lemmas *)
 
 (** ** Optional identifiers
 

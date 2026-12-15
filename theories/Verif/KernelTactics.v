@@ -83,6 +83,7 @@ Ltac err_eq :=
 Ltac kabs_norm :=
   repeat progress (cr_unfold_goal; field_norm_goal;
                    barocq_simpl "abs" goal; barocq_simpl "cond" erewrite;
+                   autorewrite with wp_norm;
                    abs_ids; abs_results).
 
 Ltac kabs_eq := apply kernel_t_ext; kabs_norm; reflexivity.

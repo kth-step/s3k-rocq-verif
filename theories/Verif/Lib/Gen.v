@@ -5,26 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From Stdlib Require ZifyClasses.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics.
 
-(** * Generators for Barocq boilerplate
-
-Commands that derive the lemmas every refinement proof about a Barocq program
-needs about its types and constants, from the shallow embedding itself:
-
-- [Barocq.words M "prefix"]: the value of each closed word constant of module
-  [M] whose name starts with [prefix], as a lemma [C_unsigned] and as a Zify
-  instance [C_zify], to be registered with [Add Zify CstOp C_zify] (Elpi
-  cannot issue that command);
-- [Barocq.rewrite "tag" L]: record an existing equation [L] (e.g. one written
-  by hand, such as the projections of a type class instance); under the tag
-  "pure", the meaning [L : ... -> f xs = R xs] of a function [f] outside the
-  option monad, which runs then rewrite with.
-
-The lemmas are recorded in the data base [barocq.db], tagged; the tactic
-[barocq_simpl] rewrites with them. Fields of updated records
-(RecordUpdate's [r <| g := v |>]) need no lemmas: [barocq_simpl "records"]
-reduces them directly. Tactics extend what they simplify by
-recording lemmas under a tag, not by redefining a tactic, so that independent
-files compose. Generic: nothing here depends on a particular Barocq program. *)
+(** * Generators for boilerplate and Custom rewrite databases *)
 
 Elpi Db barocq.db lp:{{
   % A rewriting lemma and a tag saying what it is about: the tag that
@@ -104,7 +85,12 @@ Elpi File barocq.gen lp:{{
   somes [_|Cs] Ds :- somes Cs Ds.
 }}.
 
-(** ** Word constants *)
+(** ** Word constants 
+
+
+[Barocq.words M "prefix"]: For Barocq word constants of module [M] whose name
+start with [prefix], generate a lemma [C_unsigned] relating its value with [Z].
+*)
 
 Elpi Command Barocq.words.
 Elpi Accumulate Db barocq.db.
@@ -191,6 +177,9 @@ Elpi Accumulate lp:{{
 
 (** [Barocq.rewrite "tag" L] records the equation [L] under [tag]. It rewrites
 where its left-hand side matches. *)
+
+(* FIXME handle tags other than "abs" with plain hint rewrite dbs *)
+
 Elpi Command Barocq.rewrite.
 Elpi Accumulate Db barocq.db.
 Elpi Accumulate File barocq.gen.
@@ -199,23 +188,6 @@ Elpi Accumulate lp:{{
     coq.locate LName (const L),
     register Tag L.
 }}.
-
-(** ** Pure functions
-
-Not every function of a Barocq program is in the option monad: checks
-([... : bool]) and computations on words are plain functions. Their
-specification is an equation [L : ... -> f xs = R xs], where [R] is the
-meaning of [f]: typically a [bool_decide] of a proposition on [w2n] values,
-or the function of the specification that [f] implements.
-
-[Barocq.rewrite "pure" L] records [L]. [wp_run] rewrites with it in the
-facts it introduces (the conditions of branches, in particular) and in the
-side conditions it proves ([wp_pure_hyp_hook], [wp_pure_goal_hook] below),
-when its premises are proved by [wp_pre]; [barocq_simpl "pure" erewrite]
-rewrites with it in a goal. A lemma whose premises are not proved does not
-rewrite. Its left-hand side must match the terms of the code syntactically:
-state it on variables or on the fields of records, not on the projections of
-a type class. *)
 
 (** ** Specifications
 
@@ -280,19 +252,14 @@ Elpi Accumulate lp:{{
 }}.
 
 (** The specifications recorded are the rule of [wp_run] for calls. *)
-Ltac wp_db := elpi wp_spec.
-Ltac wp_hook ::= wp_db.
+Ltac wp_hook ::= elpi wp_spec.
 
-(** ** Facts of lookups
+(** ** Facts from lookups
 
 An element looked up in a table comes with what the invariants of the table
 say about it, and with its relation to the abstract element. [Barocq.lookup L]
-records a lemma [L : ... -> t !! i = Some v -> ... -> Q] whose other premises
-(the invariants, or facts about [v]) are found in the context. When a run
-introduces lookups ([wp_lookup_hook]: after a read, and after a postcondition
-is opened), the facts [Q] of every recorded lemma that applies to them are
-added, split and in normal form; a lemma whose premises are not in the context
-adds nothing. Specifications then need not state these facts.
+records a lemma [L : ... -> t !! i = Some v -> ... -> Q] about lookup facts
+for the element v.
 
 Only the lookups that the step introduced are considered, once its facts are
 all in the context (e.g. the later conjuncts of the same postcondition); a
@@ -572,7 +539,7 @@ Tactic Notation "barocq_simpl" string(tag) "erewrite" "in" hyp(H) :=
 (** The pure functions recorded (tag "pure") are rewritten in the facts
 that a run introduces and in its side conditions. *)
 Ltac wp_pure_hyp_hook H ::= barocq_simpl "pure" erewrite in H.
-Ltac wp_pure_goal_hook ::= barocq_simpl "pure" erewrite.
+(*Ltac wp_pure_goal_hook ::= barocq_simpl "pure" erewrite.*)
 
 (** Fields of updated records ("records"), then the values of abstractions of
 words ("values"), leaving all other terms (in particular record updates)
@@ -580,9 +547,3 @@ untouched; [field_norm_goal] in the goal only. *)
 Ltac field_norm := barocq_simpl "records"; barocq_simpl "values".
 Ltac field_norm_goal := barocq_simpl "records" goal; barocq_simpl "values" goal.
 
-(** Lemmas with premises are tagged "cond", and rewritten with
-[barocq_simpl "cond" erewrite]: in the goal only, where their premises are
-found in the context or proved by [wp_pre]. For example, the values of sums
-and differences of words, where they do not wrap. *)
-Elpi Barocq.rewrite "cond" w2n_add.
-Elpi Barocq.rewrite "cond" w2n_sub.
