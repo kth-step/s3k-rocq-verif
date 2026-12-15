@@ -323,11 +323,3 @@ Ltac lookup_sync :=
   | H : <[?i := _]> ?t !! ?j = Some _ |- _ => rewrite list_lookup_insert_ne in H by wp_bound
   end.
 
-(** Split the conjunctions of the hypothesis [H]. *)
-Ltac split_hyp H :=
-  repeat match type of H with
-  | _ /\ _ => let H' := fresh "Hc" in destruct H as [H' H]
-  end.
-
-(** A word computed from bounded values is non-zero: a bound. *)
-Ltac word_nonzero := first [ done | wp_bound ].

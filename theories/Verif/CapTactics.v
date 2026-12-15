@@ -26,9 +26,8 @@ Ltac cr_unfold_goal :=
 
 (** ** Children
 
-[cap_child_facts] records the facts of a child read by revoke
-([ctable_inv_child]): a slot of a table with an invariant, at the index after
-the free extent of another slot read. *)
+[cap_child_facts] records the facts of a child read by [ctable_inv_child ]. *)
+(* FIXME: remove facts that could be added by lookup. This should introduce facts relating the two elements only. *)
 Ltac cap_child_facts :=
   repeat match goal with
   | Hi : ctable_inv _ _ ?t, Hb : ?t !! ?i = Some ?b, Hj : ?t !! ?k = Some ?bj |- _ =>
@@ -36,7 +35,7 @@ Ltac cap_child_facts :=
     lazymatch goal with _ : cap_abs bj = Some _ |- _ => fail | _ => idtac end;
     let H := fresh "Hchild" in
     pose proof (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_bound) Hj) as H;
-    cr_unfold; split_hyp H; cbv beta in H; split_hyp H
+    cr_unfold; destruct_and! H
   end.
 
 (** ** Bounds
