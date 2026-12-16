@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util proc.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp Abs Gen.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs Gen.
 From S3K.Verif Require Import AbsTactics Bits Config.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -74,18 +74,18 @@ Qed.
 sees a configuration there ([proc_pmp_get]). *)
 Lemma pmp_abs_is_set p j :
   j < length p.(types_pmp_t_addr) -> length p.(types_pmp_t_addr) <= 8 ->
-  bool_decide (Int64.and (Int64.shru p.(types_pmp_t_cfg) (Int64.repr (8 * Z.of_nat j)))
-                         (Int64.repr 255) <> Int64.repr 0) =
+  Int64.cmpu Cne (Int64.and (Int64.shru p.(types_pmp_t_cfg) (Int64.repr (8 * Z.of_nat j)))
+                            (Int64.repr 255)) (Int64.repr 0) =
   bool_decide (is_Some (pmp_abs p !! j ≫= pmpconf_view)).
 Proof.
-  intros Hj Hlen. rewrite bool_decide_not, pmp_abs_lookup.
+  intros Hj Hlen. rewrite pmp_abs_lookup.
   destruct (lookup_lt_is_Some_2 _ _ Hj) as [a ->]. cbn. unfold pmpconf_view. cbn.
   change (Int64.repr 0) with Int64.zero.
   pose proof (byte_at_eq_zero p.(types_pmp_t_cfg) j) as Hz.
-  destruct (decide (byte_at p.(types_pmp_t_cfg) j = Byte.zero)) as [E|E].
-  - rewrite bool_decide_eq_true_2 by (by apply Hz). rewrite bool_decide_eq_false_2; [done|].
-    by intros [? ?].
-  - rewrite bool_decide_eq_false_2 by (intros ?; apply E, Hz; done).
+  unfold Int64.cmpu. destruct (Int64.eq _ _) eqn:E; cbn.
+  - apply int64_eq_true, Hz in E. rewrite decide_True by done.
+    rewrite bool_decide_eq_false_2; [done|]. by intros [? ?].
+  - apply int64_eq_false in E. rewrite decide_False by (rewrite <- Hz; done).
     rewrite bool_decide_eq_true_2; [done|]. by eexists.
 Qed.
 
@@ -97,15 +97,13 @@ the implementation: bit [1] is busy, bit [2] is suspended. *)
 Lemma proc_busy_get_word q :
   proc_busy_get q = Int64.cmpu Cne (Int64.and q.(pstate) (Int64.repr 1)) (Int64.repr 0).
 Proof.
-  unfold proc_busy_get, Int64.cmpu. rewrite eq_dec_bool. change (Int64.repr 0) with Int64.zero.
-  by rewrite bool_decide_not.
+  unfold proc_busy_get. symmetry. case_bool_decide; wp_cond.
 Qed.
 
 Lemma proc_suspend_get_word q :
   proc_suspend_get q = Int64.cmpu Cne (Int64.and q.(pstate) (Int64.repr 2)) (Int64.repr 0).
 Proof.
-  unfold proc_suspend_get, Int64.cmpu. rewrite eq_dec_bool. change (Int64.repr 0) with Int64.zero.
-  by rewrite bool_decide_not.
+  unfold proc_suspend_get. symmetry. case_bool_decide; wp_cond.
 Qed.
 
 (** A process can be acquired iff neither flag is set. *)
@@ -113,13 +111,9 @@ Lemma proc_can_acquire_word q :
   Int64.eq (Int64.and q.(pstate) (Int64.or (Int64.repr 1) (Int64.repr 2))) (Int64.repr 0) =
   negb (proc_busy_get q || proc_suspend_get q).
 Proof.
-  rewrite proc_busy_get_word, proc_suspend_get_word. unfold Int64.cmpu.
-  change (Int64.repr 0) with Int64.zero. rewrite !eq_dec_bool.
+  unfold proc_busy_get, proc_suspend_get, Int64.one.
   pose proof (and_or_eq_zero q.(pstate) (Int64.repr 1) (Int64.repr 2)).
-  destruct (decide (Int64.and q.(pstate) (Int64.repr 1) = Int64.zero)),
-           (decide (Int64.and q.(pstate) (Int64.repr 2) = Int64.zero));
-    repeat first [ rewrite bool_decide_eq_true_2 by tauto | rewrite bool_decide_eq_false_2 by tauto ];
-    done.
+  repeat case_bool_decide; wp_cond.
 Qed.
 
 (** Acquiring sets the busy flag. *)

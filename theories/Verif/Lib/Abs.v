@@ -24,8 +24,7 @@ Proof.
   intros [= <-]. split; [|by intros ->; rewrite E'].
   destruct (Int64.eq w Int64.zero) eqn:E; [done|].
   intros [= Hw].
-  rewrite eq_dec_bool in E, E'.
-  apply bool_decide_eq_false_1 in E, E'.
+  apply int64_eq_false in E, E'.
   pose proof (unsigned_nonzero _ E). pose proof (unsigned_nonzero _ E').
   pose proof (Int64.unsigned_range w). pose proof (Int64.unsigned_range w').
   rewrite <- (Int64.repr_unsigned w), <- (Int64.repr_unsigned w').
@@ -44,7 +43,7 @@ Qed.
 
 (** A non-zero word is the identifier before it. *)
 Lemma id_abs_nonzero w : w <> Int64.zero -> id_abs w = Some (w2n w - 1).
-Proof. intros Hw. unfold id_abs. rewrite eq_dec_bool, bool_decide_eq_false_2 by done. done. Qed.
+Proof. intros Hw. unfold id_abs. by rewrite (proj2 (int64_eq_false _ _) Hw). Qed.
 
 (** A present identifier is not stored as zero. *)
 Lemma id_abs_Some_nonzero w p : id_abs w = Some p -> w <> Int64.zero.
@@ -55,7 +54,7 @@ implementation reads process [p] at [pid - 1]. *)
 Lemma id_abs_index w p : id_abs w = Some p -> w2n (Int64.sub w (Int64.repr 1)) = p.
 Proof.
   unfold id_abs. destruct (Int64.eq w Int64.zero) eqn:E; [done|]. intros [= <-].
-  rewrite eq_dec_bool in E. apply bool_decide_eq_false_1 in E. word_lia.
+  apply int64_eq_false in E. word_lia.
 Qed.
 
 (** ** Arrays *)

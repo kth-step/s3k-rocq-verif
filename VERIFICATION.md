@@ -252,15 +252,27 @@ them through `wp_bound_hook` (S3K: table lengths from `cap_wf`/`procs_wf`/
 
 ### 4.3 Normal form on entry
 
-Every fact is put in **normal form once, when it enters the context**:
-branch conditions, array reads, and opened postconditions (`wp_norm_hyp`, run
-by `wp_branch`, `wp_get_lt` and `wp_open`). Side conditions then only normalize
-their goal. This is the main reason the side conditions are cheap.
+Every fact is put in **normal form once, when it enters the context**. Side
+conditions then only normalize their goal. This is the main reason the side
+conditions are cheap. There are two normalizations, by where the fact comes
+from:
+
+- `wp_norm_cond` (run by `wp_branch`; `wp_cond` does the same to a goal) takes
+  a branch condition of the code. It is concrete, so it is normalized
+  aggressively: its boolean connectives (`negb`, `&&`, `||`) become
+  propositional ones (rewrite database `wp_bool`), then as below.
+- `wp_norm_post` (run by `wp_get_lt`, `wp_open` and for lookup facts) takes a
+  postcondition or a fact stated by hand. These often hold booleans of the
+  specification (`b = true`, `b = false`) that `abs_rw` rewrites the
+  specification with, so their connectives are left alone.
 
 In normal form:
 
-- Word comparisons (`Int64.ltu`, `cmpu`, `eq`) are `bool_decide`s on `w2n`
-  values, and `bool_decide P = true` is unfolded to `P`.
+- Word comparisons (`Int64.ltu`, `cmpu`, `cmp`, `eq`) are comparisons of the
+  values in `Z` (`Int64.unsigned`), or equations of words: `cmpu` and `cmp`
+  are unfolded (`Hint Unfold`), then `ltu a b = true` becomes
+  `unsigned a < unsigned b`, `eq a b = false` becomes `a <> b`, and so on.
+  `bool_decide P = true` is unfolded to `P`.
 - `usize` indices are `w2n` values, and `w2n (add a b)`/`w2n (sub a b)` are
   `nat` sums and differences where they provably do not wrap.
 - The pure functions of the program are rewritten to their meaning
@@ -268,11 +280,15 @@ In normal form:
 - Generic projections (`cr_owner v`, …) are reduced to the instance's record
   fields, and `int64_to_nat` becomes `w2n` (`wp_hyp_hook`).
 
-The rewrite database is `wp_norm`. What `wp_norm_hyp` is *not* for is
-documented in `WpTactics.v`: it does not derive facts and does not unfold
-definitions, and it must stay cheap and idempotent. Specifications must be
-**stated** in normal form; `wp_norm_hyp` only cleans up the terms that come
+The rewrite database is `wp_norm` (with `wp_bool` for branch conditions).
+Normalization does not derive facts and unfolds no definitions but the word
+comparisons, and it must stay cheap and idempotent. Specifications must be
+**stated** in normal form; `wp_norm_post` only cleans up the terms that come
 from substituting the call's arguments.
+
+A lemma that equates a boolean of the code with a decision of the
+specification (`b = bool_decide P`, e.g. the checks tagged `"pure"`) is proved
+by cases on the decision: `case_bool_decide; wp_cond`.
 
 ### 4.4 Elpi generators and databases (`Lib/Gen.v`)
 
@@ -284,7 +300,7 @@ the run tactics pick up new entries without being edited.
 |---|---|---|
 | `Barocq.words M "prefix"` | for each word constant `C`: `C_unsigned` (its value) and the Zify instance `C_zify` (registered by hand with `Add Zify CstOp`) | `word_lia` |
 | `Barocq.abs "F"` | projection and update lemmas of an abstraction function, tag `"abs"` | `barocq_simpl "abs"` |
-| `Barocq.rewrite "tag" L` | a hand-written equation under a tag (`"abs"`, `"cond"`, `"values"`, `"pure"`) | `barocq_simpl "tag"`; `"pure"` also by `wp_norm_hyp`, `wp_prepare` |
+| `Barocq.rewrite "tag" L` | a hand-written equation under a tag (`"abs"`, `"cond"`, `"values"`, `"pure"`) | `barocq_simpl "tag"`; `"pure"` also by `wp_norm_post`/`wp_norm_cond`, `wp_prepare` |
 | `Barocq.spec L` | a specification `... -> wp (C ...) Q`, indexed by `C` | `wp_db` (the `wp_hook` of `wp_run`) |
 | `Barocq.lookup L` | a lemma `t !! i = Some v -> ... -> Q`: the facts that come with a looked-up element | `wp_lookup_hook`, after reads and opened postconditions |
 
@@ -450,7 +466,8 @@ than by the `Hpost` names `wp_open` generates.
 1. State it on the abstraction, in the shape of §3.4, with preconditions that
    are component invariants (`procs_wf`, `*_inv`) and identifier facts
    (`pid_abs pid = Some p`, `p < PROC_CNT`). Put it in normal form: `w2n`
-   values, `bool_decide`/`decide` on `nat`, no raw `Int64.ltu`.
+   values or comparisons in `Z`, `bool_decide`/`decide` on `nat`, no raw
+   `Int64.ltu`.
 2. Prove it, usually `unfold Helper; wp_run;` plus a few lines.
 3. `Elpi Barocq.spec "Helper_spec".` From then on, every `wp_run` that meets
    a call of `Helper` uses it. No call site changes.

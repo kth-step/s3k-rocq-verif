@@ -292,7 +292,7 @@ Ltac wp_fact_add H :=
   | _ /\ _ =>
     let H1 := fresh "Hl" in let H2 := fresh "Hl" in
     destruct H as [H1 H2]; wp_fact_add H1; wp_fact_add H2
-  | _ => wp_norm_hyp H; wp_fact_dedup H
+  | _ => wp_norm_post H; wp_fact_dedup H
   end.
 
 (** The facts of the lemma [L] for the lookup [H], if its other premises are

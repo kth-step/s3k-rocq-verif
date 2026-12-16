@@ -19,11 +19,25 @@ in bounds ([wp_bound]) and 2. Preconditions of specifications ([wp_pre]). *)
 condition introduced as hypothesis to the context. *)
 (* FIXME separate bool_decide and arithmetic normalization *)
 Create Rewrite HintDb wp_norm.
-#[export] Hint Rewrite usize_to_nat_of_u64 usize_to_nat_of_u32 ltu_nat cmpu_le_nat cmpu_ge_nat cmpu_gt_nat cmpu_ne_eq eq_dec_bool
-  int_cmpu_ne_eq int_eq_dec_bool w2n_of_u32
+
+Create HintDb wp_norm.
+
+#[export] Hint Rewrite usize_to_nat_of_u64 usize_to_nat_of_u32 w2n_of_u32
   @length_insert I64_of_u64_id w2n_repr_0 w2n_repr_1 int_unsigned_repr_0 int_unsigned_repr_1 : wp_norm.
-#[export] Hint Rewrite <- @bool_decide_not @bool_decide_or @bool_decide_and : wp_norm.
+
+#[export] Hint Unfold Int64.cmpu Int64.cmp Int.cmpu : wp_norm.
+
+#[export] Hint Rewrite int64_ltu_true int64_ltu_false int64_eq_true int64_eq_false
+  int_eq_true int_eq_false : wp_norm.
+
 #[export] Hint Rewrite bool_decide_eq_true bool_decide_eq_false : wp_norm.
+
+(** Boolean connectives into propositional ones, for branch conditions only
+([wp_norm_cond]). *)
+Create Rewrite HintDb wp_bool.
+
+#[export] Hint Rewrite negb_true_iff negb_false_iff andb_true_iff andb_false_iff
+  orb_true_iff orb_false_iff : wp_bool.
 
 (** Record the bound implied by every known lookup once. *)
 Ltac wp_lookup_bounds :=
@@ -42,12 +56,8 @@ Ltac wp_bound_hook := idtac.
 
 (** ** Normal form on entry
 
-[wp_norm_hyp] normalizes a new hypothesis introduced in the context.
-
-Normal form: comparisons as propositions on [w2n] values, the pure functions
-of the program as their meaning (tag "pure", in [Gen]), [usize] indices as
-[w2n], [w2n] of sums and differences that do not wrap as sums and differences
-([wp_norm]), and what the project's hook adds. *)
+Branch conditions ([wp_norm_cond]) also make boolean connectives propositional;
+postconditions ([wp_norm_post]) keep them, for [abs_rw]. *)
 
 (** Project-specific normalization of a hypothesis entering the context. *)
 Ltac wp_hyp_hook H := idtac.
@@ -55,12 +65,22 @@ Ltac wp_hyp_hook H := idtac.
 (** Hook to handle pure Barocq terms in a hypothesis. *)
 Ltac wp_pure_hyp_hook H := idtac.
 
-Ltac wp_norm_hyp H :=
-  wp_pure_hyp_hook H;
+Ltac wp_norm_finish H :=
   autorewrite with wp_norm in H;
   rewrite ?bool_decide_spec in H;
   try apply dec_stable in H;
   wp_hyp_hook H.
+
+Ltac wp_norm_post H :=
+  wp_pure_hyp_hook H;
+  autounfold with wp_norm in H;
+  wp_norm_finish H.
+
+Ltac wp_norm_cond H :=
+  wp_pure_hyp_hook H;
+  autounfold with wp_norm in H;
+  autorewrite with wp_bool in H;
+  wp_norm_finish H.
 
 (** Prepare a side condition goal on bounds. *)
 Ltac wp_bound_prep :=
@@ -86,7 +106,7 @@ Ltac wp_pre :=
 
 (** Decide a concrete condition [b = true] / [b = false], or fail. *)
 Ltac wp_cond :=
-  first [ apply bool_decide_eq_true_2 | apply bool_decide_eq_false_2 | idtac ];
+  autounfold with wp_norm; autorewrite with wp_bool wp_norm;
   first [ done | word_lia | congruence ].
 
 (** ** Stepping *)
@@ -108,7 +128,7 @@ Ltac wp_branch :=
             is_var b; destruct b
           | apply wp_if_true; [solve [wp_cond] |]
           | apply wp_if_false; [solve [wp_cond] |]
-          | let H := fresh "Hcond" in apply wp_if; intros H; wp_norm_hyp H ]
+          | let H := fresh "Hcond" in apply wp_if; intros H; wp_norm_cond H ]
   end.
 
 Ltac wp_step :=
@@ -121,7 +141,7 @@ Ltac wp_step :=
       first [ eapply wp_get; [solve [wp_bound] |]
             | let H := fresh "Hv" in let M := fresh "Hmark" in
               pose proof I as M; apply wp_get_lt;
-              [solve [wp_bound] | intros ?v H; wp_norm_hyp H; wp_lookup_hook M; clear M]
+              [solve [wp_bound] | intros ?v H; wp_norm_post H; wp_lookup_hook M; clear M]
             | fail 1 "wp: Barray.get: the index is not proved in bounds by wp_bound" ]
   | |- wp (Barray.set _ _ _) _ =>
       first [ apply wp_set; [solve [wp_bound] |]
@@ -139,9 +159,9 @@ Ltac wp_open H :=
   cbv beta zeta in H;
   repeat match type of H with
   | ex _ => destruct H as [? H]
-  | _ /\ _ => let H' := fresh "Hpost" in destruct H as [H' H]; wp_norm_hyp H'
+  | _ /\ _ => let H' := fresh "Hpost" in destruct H as [H' H]; wp_norm_post H'
   end;
-  try wp_norm_hyp H;
+  try wp_norm_post H;
   wp_lookup_hook M; clear M.
 
 (** Use a specification [spec : ... -> wp m P] for the computation [m] at hand.

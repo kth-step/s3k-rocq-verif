@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WordZify Abs.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs.
 From S3K.Verif Require Import Bits CapAbs ProcAbs.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -216,31 +216,25 @@ numbers. They agree because the range of a capability ends below
 [MEM_ADDR_LIMIT] ([mem_cap_repr_wf]): a range whose end wraps does not fit in
 it. *)
 
-(** Arithmetic on the values of words, with the end of the range of the
-capability [b] below [MEM_ADDR_LIMIT] ([Hlim]) and the possible wrap-around of
-the sums [a + c] in the goal, an equivalence. *)
-Local Ltac mem_range_arith Hlim :=
+(** A check of the code as a decision [bool_decide P] of the specification, by
+cases on [P]; [intuition] takes apart the non-arithmetic propositions. *)
+Local Ltac mem_check Hlim :=
   let Hl := fresh "Hl" in
   assert (Hl : (Z.of_nat MEM_ADDR_LIMIT = 72057594037927936)%Z)
     by (unfold MEM_ADDR_LIMIT; rewrite Nat2Z.inj_pow; done);
-  unfold w2n in *;
+  unfold w2n in Hlim;
   apply Nat2Z.inj_le in Hlim; rewrite Nat2Z.inj_add, !Z2Nat.id, Hl in Hlim by apply Int64.unsigned_range;
   clear Hl;
-  repeat match goal with
-  | |- context[Int64.unsigned (Int64.add ?a ?c)] =>
-    let H := fresh "Hadd" in
-    destruct (unsigned_add_cases a c) as [[? H]|[? H]]; rewrite H; clear H
-  end;
-  repeat match goal with
-  | |- context[Int64.unsigned ?w] =>
-    lazymatch goal with
-    | _ : (0 <= Int64.unsigned w < _)%Z |- _ => fail
-    | _ => pose proof (Int64.unsigned_range w)
-    end
-  end;
-  change Int64.max_unsigned with 18446744073709551615%Z in *;
-  change Int64.modulus with 18446744073709551616%Z in *;
-  split; intros; intuition lia.
+  lazymatch goal with
+  | |- _ = bool_decide ?P =>
+    let HP := fresh "HP" in
+    destruct (decide P) as [HP|HP];
+    [ rewrite (bool_decide_eq_true_2 P HP);
+      autounfold with wp_norm; autorewrite with wp_bool wp_norm
+    | rewrite (bool_decide_eq_false_2 P HP);
+      apply not_true_iff_false; let E := fresh "E" in intros E; wp_norm_cond E; apply HP ];
+    intuition word_lia
+  end.
 
 (** The check of [Mem_derive], as the condition of [exec_mem_derive]. *)
 Lemma Mem_derivable_pure b csz base size perm :
@@ -254,10 +248,7 @@ Lemma Mem_derivable_pure b csz base size perm :
                rwx_decode (int64_to_byte perm) ⊆ perm_abs b.(types_mem_t_rwx)).
 Proof.
   intros Hlim Hp Hq. unfold Mem_derivable. rewrite Mem_perm_subset_pure by done.
-  rewrite !cmpu_ge_nat, !cmpu_ne_eq, !eq_zero_nat, !ltu_nat.
-  rewrite <- !bool_decide_not, <- !bool_decide_and. apply bool_decide_ext.
-  generalize (rwx_decode (int64_to_byte perm) ⊆ perm_abs b.(types_mem_t_rwx)). intros P.
-  clear Hp Hq. mem_range_arith Hlim.
+  clear Hp Hq. mem_check Hlim.
 Qed.
 
 (** Runs read the check as its condition, from the invariant of the parent. *)
@@ -316,12 +307,9 @@ Proof.
   { rewrite int64_to_byte_and, int64_to_byte_repr, Mem_pmpconf_byte_conf by lia.
     apply rwx_decode_and_7. }
   rewrite Mem_perm_subset_pure, Mem_perm_valid_pure, Hperm by done.
-  rewrite !cmpu_le_nat. rewrite <- !bool_decide_and. apply bool_decide_ext.
   pose proof (pmpconf_unpack_nonzero raw).
-  generalize (pperm ⊆ perm_abs b.(types_mem_t_rwx)) (PERM_WRITE ∈ pperm -> PERM_READ ∈ pperm)
-             (PERM_EXEC ∈ pperm -> PERM_READ ∈ pperm). intros P1 P2 P3.
-  subst pbase psize. clear Hq Hp Hperm.
-  mem_range_arith Hlim.
+  subst pperm pbase psize. clear Hq Hp Hperm.
+  mem_check Hlim.
 Qed.
 
 Elpi Barocq.rewrite "pure" Mem_valid_pmpconf_pure.

@@ -40,8 +40,7 @@ Lemma Tsl_not_derivable_pure b csz sz :
   bool_decide (w2n csz = 0 \/ w2n b.(types_tsl_t_cfree) <= w2n csz \/ w2n sz = 0 \/
                w2n b.(types_tsl_t_free) < w2n sz).
 Proof.
-  unfold Tsl_not_derivable. rewrite cmpu_le_nat, cmpu_gt_nat, !eq_zero_nat.
-  rewrite <- !bool_decide_or. apply bool_decide_ext. lia.
+  unfold Tsl_not_derivable. case_bool_decide; wp_cond.
 Qed.
 
 (** Runs read the check as its condition. *)

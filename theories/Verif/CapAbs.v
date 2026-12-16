@@ -82,7 +82,7 @@ Lemma cap_abs_nonempty b :
                       cfree := w2n (cr_free b);
                       csize := w2n (cr_size b);
                       cdata := cr_data b |}.
-Proof. intros Hne. unfold cap_abs. by rewrite eq_dec_bool, bool_decide_eq_false_2. Qed.
+Proof. intros Hne. unfold cap_abs. by rewrite (proj2 (int64_eq_false _ _) Hne). Qed.
 
 Lemma cap_abs_Some b c :
   cap_abs b = Some c ->
@@ -93,7 +93,7 @@ Lemma cap_abs_Some b c :
          cdata := cr_data b |}.
 Proof.
   unfold cap_abs. destruct (Int64.eq _ _) eqn:E; [done|].
-  rewrite eq_dec_bool in E; apply bool_decide_eq_false_1 in E.
+  apply int64_eq_false in E.
   by intros [= <-].
 Qed.
 
@@ -113,14 +113,13 @@ Proof.
   unfold cap_owner_get, cap_get, cap_table_abs.
   unfold_defs; rewrite array_abs_lookup.
   destruct (t !! i) as [b|]; [|done]; simpl.
-  rewrite (eq_dec_bool (cr_owner b)).
   unfold cap_abs.
-  destruct (Int64.eq (cr_free b) Int64.zero); simpl.
-  - (* empty slot: abstractly absent whoever the owner word is *)
-    by case_bool_decide.
-  - case_decide as Hown; case_bool_decide as Heq; try done.
-    + exfalso. apply Heq. by apply (id_abs_inj _ _ _ Hob).
-    + exfalso. apply Hown. by apply (id_abs_inj _ _ _ Hob).
+  (* an empty slot is abstractly absent whoever the owner word is *)
+  destruct (Int64.eq (cr_free b) Int64.zero); simpl; [by case_match|].
+  destruct (Int64.eq (cr_owner b) ob) eqn:Heq; [apply int64_eq_true in Heq | apply int64_eq_false in Heq];
+    case_decide as Hown; try done.
+  - exfalso. apply Hown. by subst ob.
+  - exfalso. apply Heq. by apply (id_abs_inj _ _ _ Hob).
 Qed.
 
 (** Abstract lookups are abstractions of concrete lookups. *)

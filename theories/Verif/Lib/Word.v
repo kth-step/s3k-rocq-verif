@@ -55,24 +55,25 @@ Decidable equality on words, so that word equations can be decided with
 
 (** ** Comparisons
 
-Comparisons on words are restated as decisions on their natural-number
-values, so that conditions can be discharged by [lia] or matched against
-decisions of the abstract model. *)
+Comparisons of words as comparisons of their values in [Z]; equality tests as
+equations of words. *)
 
-Lemma ltu_nat (a b : int64) :
-  Int64.ltu a b = bool_decide (w2n a < w2n b).
+Lemma int64_ltu_true (a b : int64) :
+  Int64.ltu a b = true <-> (Int64.unsigned a < Int64.unsigned b)%Z.
+Proof. unfold Int64.ltu. by destruct (Coqlib.zlt _ _). Qed.
+
+Lemma int64_ltu_false (a b : int64) :
+  Int64.ltu a b = false <-> (Int64.unsigned b <= Int64.unsigned a)%Z.
+Proof. unfold Int64.ltu. destruct (Coqlib.zlt _ _); split; done || lia. Qed.
+
+Lemma int64_eq_true (a b : int64) : Int64.eq a b = true <-> a = b.
 Proof.
-  unfold Int64.ltu, w2n.
-  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
-  destruct (Coqlib.zlt _ _); symmetry; [apply bool_decide_eq_true | apply bool_decide_eq_false]; lia.
+  split; [apply Int64.same_if_eq | intros ->; apply Int64.eq_true].
 Qed.
 
-Lemma eq_dec_bool (a b : int64) :
-  Int64.eq a b = bool_decide (a = b).
+Lemma int64_eq_false (a b : int64) : Int64.eq a b = false <-> a <> b.
 Proof.
-  destruct (Int64.eq a b) eqn:E; symmetry.
-  - apply bool_decide_eq_true. by apply Int64.same_if_eq.
-  - apply bool_decide_eq_false. intros ->. by rewrite Int64.eq_true in E.
+  rewrite <- not_true_iff_false, int64_eq_true. done.
 Qed.
 
 (** Barocq's signed view of an unsigned word does not change it. *)
@@ -83,57 +84,6 @@ Proof. apply Int64.repr_unsigned. Qed.
 Lemma unsigned_nonzero (w : int64) :
   w <> Int64.zero -> Int64.unsigned w <> 0%Z.
 Proof. intros Hw Hz. apply Hw. by rewrite <- (Int64.repr_unsigned w), Hz. Qed.
-
-(** Unsigned comparison as a decision on values. *)
-Lemma cmpu_le_nat (a b : int64) :
-  Int64.cmpu Integers.Cle a b = bool_decide (w2n a <= w2n b).
-Proof.
-  unfold Int64.cmpu. rewrite ltu_nat.
-  destruct (bool_decide_reflect (w2n b < w2n a)); simpl; symmetry;
-    [apply bool_decide_eq_false_2 | apply bool_decide_eq_true_2]; lia.
-Qed.
-
-Lemma cmpu_ge_nat (a b : int64) :
-  Int64.cmpu Integers.Cge a b = bool_decide (w2n b <= w2n a).
-Proof.
-  unfold Int64.cmpu. rewrite ltu_nat.
-  destruct (bool_decide_reflect (w2n a < w2n b)); simpl; symmetry;
-    [apply bool_decide_eq_false_2 | apply bool_decide_eq_true_2]; lia.
-Qed.
-
-Lemma cmpu_gt_nat (a b : int64) :
-  Int64.cmpu Integers.Cgt a b = bool_decide (w2n b < w2n a).
-Proof. unfold Int64.cmpu. apply ltu_nat. Qed.
-
-Lemma cmpu_ne_eq (a b : int64) :
-  Int64.cmpu Integers.Cne a b = negb (Int64.eq a b).
-Proof. done. Qed.
-
-(** Addition of words, which wraps when the sum of the values does not fit. *)
-Lemma unsigned_add_cases (a b : int64) :
-  (Int64.unsigned a + Int64.unsigned b <= Int64.max_unsigned /\
-   Int64.unsigned (Int64.add a b) = Int64.unsigned a + Int64.unsigned b)%Z \/
-  (Int64.max_unsigned < Int64.unsigned a + Int64.unsigned b /\
-   Int64.unsigned (Int64.add a b) = Int64.unsigned a + Int64.unsigned b - Int64.modulus)%Z.
-Proof.
-  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
-  rewrite Int64.add_unsigned, Int64.unsigned_repr_eq.
-  unfold Int64.max_unsigned.
-  destruct (Z_lt_dec (Int64.unsigned a + Int64.unsigned b) Int64.modulus).
-  - left. rewrite Z.mod_small; lia.
-  - right. split; [lia|].
-    rewrite <- (Z_mod_plus_full _ (-1)), Z.mod_small; lia.
-Qed.
-
-(** Comparison with zero as a decision on the value. *)
-Lemma eq_zero_nat (w : int64) :
-  Int64.eq w (Int64.repr 0) = bool_decide (w2n w = 0).
-Proof.
-  rewrite eq_dec_bool. apply bool_decide_ext. unfold w2n. split.
-  - by intros ->.
-  - intros H. pose proof (Int64.unsigned_range w).
-    rewrite <- (Int64.repr_unsigned w). f_equal. lia.
-Qed.
 
 (** A word given by its value, e.g. an error code built from an index. *)
 Lemma repr_of_unsigned (z : Z) (w : int64) :
@@ -156,22 +106,16 @@ Proof. apply Int64.repr_signed. Qed.
 
 (** ** 32-bit words
 
-Comparisons as decisions, as for 64-bit words. Their values are
-[Z.to_nat (Int.unsigned s)]; a 32-bit word converted to 64 bits keeps it. *)
+Their values are [Z.to_nat (Int.unsigned s)]; a 32-bit word converted to 64
+bits keeps it. *)
 
 #[export] Instance int_eq_dec : EqDecision int := Int.eq_dec.
 
-Lemma int_eq_dec_bool (a b : int) :
-  Int.eq a b = bool_decide (a = b).
-Proof.
-  destruct (Int.eq a b) eqn:E; symmetry.
-  - apply bool_decide_eq_true. by apply Int.same_if_eq.
-  - apply bool_decide_eq_false. intros ->. by rewrite Int.eq_true in E.
-Qed.
+Lemma int_eq_true (a b : int) : Int.eq a b = true <-> a = b.
+Proof. split; [apply Int.same_if_eq | intros ->; apply Int.eq_true]. Qed.
 
-Lemma int_cmpu_ne_eq (a b : int) :
-  Int.cmpu Integers.Cne a b = negb (Int.eq a b).
-Proof. done. Qed.
+Lemma int_eq_false (a b : int) : Int.eq a b = false <-> a <> b.
+Proof. rewrite <- not_true_iff_false, int_eq_true. done. Qed.
 
 Lemma w2n_of_u32 (x : int) : w2n (U64.of_u32 x) = Z.to_nat (Int.unsigned x).
 Proof.

@@ -176,8 +176,7 @@ Theorem syscall_mon_suspend_spec i b :
 Proof.
   assert (E : forall d : Decision (b <> Int64.zero),
              @bool_decide _ d = Int64.cmpu Integers.Cne b (Int64.repr 0)).
-  { intros d. rewrite cmpu_ne_eq, eq_dec_bool. change (Int64.repr 0) with Int64.zero.
-    rewrite <- bool_decide_not. apply bool_decide_ext. done. }
+  { intros d. symmetry. case_bool_decide; wp_cond. }
   unfold exec_syscall_mon_suspend. rewrite E. apply sys_keep_ok.
   exact (sys_op_of_cap_op _ _ (mon_suspend_spec kb p ob _ i _ Hinv Hob eq_refl)).
 Qed.
@@ -289,9 +288,9 @@ Theorem syscall_mon_reg_set_spec i reg v :
 Proof.
   apply sys_keep_ok. unfold Syscall_mon_reg_set, exec_syscall_mon_reg_set. cbv zeta.
   (* the same test on both sides *)
-  rewrite cmpu_reg_cnt, cmpu_ge_nat. case_bool_decide.
+  rewrite cmpu_reg_cnt. destruct (Int64.cmpu Integers.Cge reg Config_num_regs) eqn:Hc.
   - exact (sys_err _).
-  - exact (sys_op_of_cap_op _ _ (mon_reg_set_spec kb p ob _ i reg v Hinv Hob eq_refl ltac:(word_lia))).
+  - wp_norm_cond Hc. exact (sys_op_of_cap_op _ _ (mon_reg_set_spec kb p ob _ i reg v Hinv Hob eq_refl ltac:(word_lia))).
 Qed.
 
 (** *** Memory derive *)
@@ -413,8 +412,7 @@ Proof.
   apply sys_keep_ok. unfold sys_keep_spec, Syscall_mon_reg_get, exec_syscall_mon_reg_get. cbv zeta. rewrite cmpu_reg_cnt.
   destruct (Int64.cmpu Integers.Cge reg Config_num_regs) eqn:Hc.
   { exact (sys_err _). }
-  rewrite cmpu_ge_nat in Hc. apply bool_decide_eq_false_1 in Hc.
-  change (w2n Config_num_regs) with 32 in Hc.
+  wp_norm_cond Hc. change (Int64.unsigned Config_num_regs) with 32%Z in Hc.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
   unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
   rewrite kabs_kmon_tbl, kabs_kptable.

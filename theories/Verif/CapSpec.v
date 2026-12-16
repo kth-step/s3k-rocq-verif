@@ -70,7 +70,7 @@ Proof.
   wp_run.
   all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob).
   - (* in range *)
-    rewrite Hv, eq_dec_bool. case_bool_decide as Ho; [subst ob | done].
+    rewrite Hv. destruct (Int64.eq (cr_owner v) ob) eqn:Ho; [apply int64_eq_true in Ho; subst ob | done].
     assert (Hne : cr_free v <> Int64.zero).
     { intros Hz. by rewrite (cap_wf_empty _ _ Hwf _ _ Hv Hz), id_abs_zero in Hob. }
     exists v. by rewrite cap_abs_nonempty.
