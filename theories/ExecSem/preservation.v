@@ -5,9 +5,7 @@ From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 (** * Preservation of [kernel_wf]
 
 The two axioms below are theorems of the abstract model in HOL4, in
-[s3k-verif/src/proofs/wf/wfExecScript.sml], with the same names and hypotheses.
-They are not proved here: they are sound as far as [theories/ExecSem] is a
-faithful port of that model. *)
+[s3k-verif/src/proofs/wf/wfExecScript.sml], with the same names and hypotheses. *)
 
 Axiom exec_syscall_handler_wf : ∀ ks p p_opt b ks',
   kernel_wf ks →

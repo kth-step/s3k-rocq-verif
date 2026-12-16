@@ -14,8 +14,6 @@ Record kernel_t := mk_kernel_t {
 Definition sched_pids (κ : kernel_t) (h t : nat) : propset nat :=
   {[ p | ∃ len, sched_get κ.(ksched) h (t `mod` TSLOT_CNT) = Some (Some p, len) ]}.
 
-(** Well-formedness couples memory capabilities to process PMP entries and
-    time-slice capabilities to scheduler entries, in addition to local bounds. *)
 Definition kernel_wf (κ : kernel_t) : Prop :=
   length κ.(kptable) = PROC_CNT ∧
   ptable_wf κ.(kptable) ∧

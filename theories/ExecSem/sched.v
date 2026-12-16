@@ -28,8 +28,6 @@ Definition sched_get (sched : sched_t) (h i : nat) : option (option nat * nat) :
   | Some hsched => hsched_get hsched i
   end.
 
-(** Every nonempty time-slice capability has a matching base entry, and every
-    nonzero schedule entry is justified by such a capability on this hart. *)
 Definition hsched_wf (h : nat) (hsched : hsched_t) (tsl_tbl : tsl_table_t) : Prop :=
   hsched_size hsched = TSLOT_CNT ∧
   (∀ i ci, cap_get tsl_tbl i = Some (Some ci) ∧ ci.(cdata).(tfree) ≠ 0 ∧ ci.(cdata).(thart) = h →
@@ -41,7 +39,6 @@ Definition hsched_wf (h : nat) (hsched : hsched_t) (tsl_tbl : tsl_table_t) : Pro
                              ci.(cdata).(tfree) = len ∧ ci.(cdata).(tbase) = base ∧
                              ci.(cdata).(thart) = h).
 
-(** There is exactly one well-formed per-hart schedule for each modeled hart. *)
 Definition sched_wf (sched : sched_t) (tsl_tbl : tsl_table_t) : Prop :=
   length sched = HART_CNT ∧
   (∀ h hsched, sched !! h = Some hsched → hsched_wf h hsched tsl_tbl).

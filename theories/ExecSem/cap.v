@@ -44,7 +44,6 @@ Definition cap_owner (τ : cap_table_t) (p i : nat) : Prop :=
 
 (** ** Well-formedness *)
 
-(** Full and free capability ranges are half-open intervals of table indices. *)
 Definition cap_range (τ : cap_table_t) (i : nat) : propset nat :=
   match cap_get τ i with
   | None => ∅
@@ -60,19 +59,12 @@ Definition cap_frange (τ : cap_table_t) (i : nat) : propset nat :=
   end.
 
 Definition ctable_wf (τ : cap_table_t) (sz : nat) : Prop :=
-  (* For every existing capability, 0 < cfree ≤ csize. *)
   (∀ i c, cap_get τ i = Some (Some c) → 0 < c.(cfree) ∧ c.(cfree) ≤ c.(csize)) ∧
-  (* Every capability owned by a process has a valid process id. *)
   (∀ i p c, cap_get τ i = Some (Some c) ∧ c.(cowner) = Some p → p < PROC_CNT) ∧
-  (* Size of cap table *)
   (ctable_size τ = sz) ∧
-  (* Child indices are valid. *)
   (∀ i j, j ∈ cap_range τ i → j < ctable_size τ) ∧
-  (* Every index in the range belongs to some free range. *)
   (∀ i j, j ∈ cap_range τ i → ∃ k, j ∈ cap_frange τ k) ∧
-  (* Range of child is subset of parent's range. *)
   (∀ i j, j ∈ cap_range τ i → cap_range τ j ⊆ cap_range τ i) ∧
-  (* No other capabilities allocated in the free range. *)
   (∀ i j, i ≠ j ∧ j ∈ cap_frange τ i → cap_get τ j = Some None).
 
 End Cap.
@@ -136,8 +128,6 @@ Definition tsl_hart (τ : tsl_table_t) (i : nat) : propset nat :=
   | Some (Some c) => {[ c.(cdata).(thart) ]}
   end.
 
-(** Capabilities are ordered without overlap on each hart, children stay within
-    their parent frame, and free frames cover every hardware time slot. *)
 Definition tsl_table_wf (τ : tsl_table_t) : Prop :=
   ctable_wf τ TSL_TBL_SZ ∧
   (∀ i c, cap_get τ i = Some (Some c) →
@@ -146,7 +136,6 @@ Definition tsl_table_wf (τ : tsl_table_t) : Prop :=
   (∀ i j x y, i < j → cap_get τ i = Some (Some x) ∧ cap_get τ j = Some (Some y) →
               x.(cdata).(thart) = y.(cdata).(thart) →
               x.(cdata).(tbase) + x.(cdata).(tfree) ≤ y.(cdata).(tbase)) ∧
-  (* Capabilities outside a subtree start after the whole parent frame. *)
   (∀ i j x y, i + x.(csize) ≤ j → cap_get τ i = Some (Some x) ∧ cap_get τ j = Some (Some y) →
               x.(cdata).(thart) = y.(cdata).(thart) →
               x.(cdata).(tbase) + x.(cdata).(tsize) ≤ y.(cdata).(tbase)) ∧
@@ -180,8 +169,6 @@ Definition mem_range (τ : mem_table_t) (i : nat) : propset (nat * perm_t) :=
               ap.2 ∈ c.(cdata).(mperm) ]}
   end.
 
-(** Memory authority narrows down the capability tree, PMP slots are unique per
-    owner, and capability metadata agrees in both directions with the ptable. *)
 Definition mem_table_wf (memtbl : mem_table_t) (ptable : ptable_t) : Prop :=
   ctable_wf memtbl MEM_TBL_SZ ∧
   (∀ i j, j ∈ cap_range memtbl i → mem_range memtbl j ⊆ mem_range memtbl i) ∧
