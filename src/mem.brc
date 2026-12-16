@@ -42,7 +42,7 @@ defn napot_decode_size(addr: pmp_addr_t) : u64 =
 @always_inline
 defn clear_slot(ks: kstate, owner: pid_t, slot: pmp_slot_t) : kstate =
   if owner != invalid_pid && slot != 0u then
-    Proc::pmp_clear(ks, owner, (slot - 1u) as u64)
+    Proc::pmp_clear(ks, owner, slot - 1u)
   else
     ks
 
@@ -195,12 +195,12 @@ defn pmp_set(ks: kstate, owner: pid_t, i: index_t, reg: u64, raw: u64) : kstate 
     ks.errcode <- Error::success
   else if ks.mem_table[i].slot != 0u then
     ks.errcode <- Error::invalid_state
-  else if Proc::pmp_is_set(ks, owner, reg - 1UL) then
+  else if Proc::pmp_is_set(ks, owner, (reg - 1UL) as u32) then
     ks.errcode <- Error::invalid_state
   else if !valid_pmpconf(ks.mem_table[i], raw) then
     ks.errcode <- Error::invalid_argument
   else
-    let ks = Proc::pmp_set(ks, owner, reg - 1UL, pmpconf_byte(raw), pmpconf_addr(raw)) in
+    let ks = Proc::pmp_set(ks, owner, (reg - 1UL) as u32, pmpconf_byte(raw), pmpconf_addr(raw)) in
     let mem_table = ks.mem_table in
     let cap = mem_table[i].slot <- reg as pmp_slot_t in
     let mem_table = mem_table[i] <- cap in

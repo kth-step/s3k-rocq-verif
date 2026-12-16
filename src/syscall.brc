@@ -48,6 +48,14 @@ enum syscall {
 defn pid_get(ks: kstate, pid: pid_t) : kstate =
   ks.errcode <- pid as i64
 
+(* Continue with the process, without reloading its PMP configuration. *)
+@static
+@always_inline
+defn keep(ks: kstate, pid: pid_t) : kstate =
+  { ks with
+    active_pid <- pid,
+    reload <- false, }
+
 (* Release the process, and idle the hart until its timeout. The caller is
    released on the context switch. *)
 @static
@@ -55,13 +63,15 @@ defn pid_get(ks: kstate, pid: pid_t) : kstate =
 defn yield(ks: kstate) : kstate =
   { ks with
     active_pid <- invalid_pid,
+    reload <- false,
     errcode <- Error::success, }
 
 (* Continue with the process, reloading its PMP configuration. *)
 @static
 @always_inline
-defn sync(ks: kstate) : kstate =
+defn sync(ks: kstate, pid: pid_t) : kstate =
   { ks with
+    active_pid <- pid,
     reload <- true,
     errcode <- Error::success, }
 
@@ -215,6 +225,21 @@ defn mon_vreg_get(ks: kstate, pid: pid_t, i: index_t, vreg: u64) : kstate =
 defn get_ret(ks: kstate) : u64 =
   ks.errcode as u64
 
+(* On success, switch to the monitored process, reloading its PMP
+   configuration (selected by Mon::yield); on failure, continue with the
+   caller. *)
+@static
+defn mon_yield(ks: kstate, pid: pid_t, i: index_t) : kstate =
+  let ks = Mon::yield(ks, pid, i) in
+  if ks.errcode != Error::success then
+    keep(ks, pid)
+  else
+    ks
+
+(* Sets the selected process and reload as the sub-handlers of
+   exec_syscall_handler: (owner, 0) for the ordinary syscalls, (owner, 1) for
+   sync, (none, 0) for yield, and for mon_yield (target, 1) on success and
+   (owner, 0) on failure. *)
 @static
 defn dispatch(ks: kstate, pid: pid_t, call: syscall) : kstate =
   let a0 = Proc::get_reg(ks, pid, Reg_a0) in
@@ -223,48 +248,46 @@ defn dispatch(ks: kstate, pid: pid_t, call: syscall) : kstate =
   let a3 = Proc::get_reg(ks, pid, Reg_a3) in
   let a4 = Proc::get_reg(ks, pid, Reg_a4) in
   match call with
-    Syscall_pid_get => pid_get(ks, pid)
+    Syscall_pid_get => keep(pid_get(ks, pid), pid)
     Syscall_yield => yield(ks)
-    Syscall_sync => sync(ks)
-    Syscall_mem_introspect => mem_introspect(ks, pid, a0, a1)
-    Syscall_mem_derive => mem_derive(ks, pid, a0, a1, a2, a3, a4)
-    Syscall_mem_revoke => Mem::revoke(ks, pid, a0)
-    Syscall_mem_delete => Mem::delete(ks, pid, a0)
-    Syscall_mem_grant => mem_grant(ks, pid, a0, a1)
-    Syscall_tsl_introspect => tsl_introspect(ks, pid, a0, a1)
-    Syscall_tsl_derive => Tsl::derive(ks, pid, a0, a1, a2)
-    Syscall_tsl_revoke => Tsl::revoke(ks, pid, a0)
-    Syscall_tsl_delete => Tsl::delete(ks, pid, a0)
-    Syscall_tsl_grant => tsl_grant(ks, pid, a0, a1)
-    Syscall_mon_introspect => mon_introspect(ks, pid, a0, a1)
-    Syscall_mon_derive => Mon::derive(ks, pid, a0, a1)
-    Syscall_mon_revoke => Mon::revoke(ks, pid, a0)
-    Syscall_mon_delete => Mon::delete(ks, pid, a0)
-    Syscall_mon_grant => mon_grant(ks, pid, a0, a1)
-    Syscall_mem_set => mem_set(ks, pid, a0, a1, a2)
-    Syscall_mon_suspend => Mon::suspend(ks, pid, a0, a1 != 0UL)
-    Syscall_mon_yield => Mon::yield(ks, pid, a0)
-    Syscall_mon_reg_get => mon_reg_get(ks, pid, a0, a1)
-    Syscall_mon_reg_set => mon_reg_set(ks, pid, a0, a1, a2)
-    Syscall_mon_mem_set => mon_mem_set(ks, pid, a0, a1, a2, a3)
+    Syscall_sync => sync(ks, pid)
+    Syscall_mem_introspect => keep(mem_introspect(ks, pid, a0, a1), pid)
+    Syscall_mem_derive => keep(mem_derive(ks, pid, a0, a1, a2, a3, a4), pid)
+    Syscall_mem_revoke => keep(Mem::revoke(ks, pid, a0), pid)
+    Syscall_mem_delete => keep(Mem::delete(ks, pid, a0), pid)
+    Syscall_mem_grant => keep(mem_grant(ks, pid, a0, a1), pid)
+    Syscall_tsl_introspect => keep(tsl_introspect(ks, pid, a0, a1), pid)
+    Syscall_tsl_derive => keep(Tsl::derive(ks, pid, a0, a1, a2), pid)
+    Syscall_tsl_revoke => keep(Tsl::revoke(ks, pid, a0), pid)
+    Syscall_tsl_delete => keep(Tsl::delete(ks, pid, a0), pid)
+    Syscall_tsl_grant => keep(tsl_grant(ks, pid, a0, a1), pid)
+    Syscall_mon_introspect => keep(mon_introspect(ks, pid, a0, a1), pid)
+    Syscall_mon_derive => keep(Mon::derive(ks, pid, a0, a1), pid)
+    Syscall_mon_revoke => keep(Mon::revoke(ks, pid, a0), pid)
+    Syscall_mon_delete => keep(Mon::delete(ks, pid, a0), pid)
+    Syscall_mon_grant => keep(mon_grant(ks, pid, a0, a1), pid)
+    Syscall_mem_set => keep(mem_set(ks, pid, a0, a1, a2), pid)
+    Syscall_mon_suspend => keep(Mon::suspend(ks, pid, a0, a1 != 0UL), pid)
+    Syscall_mon_yield => mon_yield(ks, pid, a0)
+    Syscall_mon_reg_get => keep(mon_reg_get(ks, pid, a0, a1), pid)
+    Syscall_mon_reg_set => keep(mon_reg_set(ks, pid, a0, a1, a2), pid)
+    Syscall_mon_mem_set => keep(mon_mem_set(ks, pid, a0, a1, a2, a3), pid)
     (* Virtual registers *)
-    Syscall_vreg_get => vreg_get(ks, pid, a0)
-    Syscall_vreg_set => vreg_set(ks, pid, a0, a1)
-    Syscall_mon_vreg_get => mon_vreg_get(ks, pid, a0, a1)
-    Syscall_mon_vreg_set => Mon::vreg_set(ks, pid, a0, a1, a2)
-    _ => ks.errcode <- Error::invalid_syscall
+    Syscall_vreg_get => keep(vreg_get(ks, pid, a0), pid)
+    Syscall_vreg_set => keep(vreg_set(ks, pid, a0, a1), pid)
+    Syscall_mon_vreg_get => keep(mon_vreg_get(ks, pid, a0, a1), pid)
+    Syscall_mon_vreg_set => keep(Mon::vreg_set(ks, pid, a0, a1, a2), pid)
+    _ => keep(ks.errcode <- Error::invalid_syscall, pid)
   end
 
-(* Handles a syscall of the active process (exec_syscall_handler). Sets
+(* Handles a syscall of the active process pid (exec_syscall_handler). Sets
    active_pid to the next process (invalid_pid to idle the hart), and reload if
    its PMP configuration must be reloaded. Called with the kernel lock held. *)
-defn handler(ks: kstate) : kstate =
-  let pid = ks.active_pid in
-  let ks = ks.reload <- false in
+defn handler(ks: kstate, pid: pid_t) : kstate =
   let call = Proc::get_reg(ks, pid, Reg_a7) in
   let ks =
     if call >= (Syscall_max as u64) then
-      ks.errcode <- Error::invalid_syscall
+      keep(ks.errcode <- Error::invalid_syscall, pid)
     else
       dispatch(ks, pid, call as syscall)
   in

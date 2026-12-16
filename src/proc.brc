@@ -93,11 +93,11 @@ defn suspend_set(ks: kstate, pid: pid_t, suspend: bool) : kstate =
 
 @static
 @always_inline
-defn pmp_cfg_shift(slot: u64) : u64 =
-  slot << 3UL
+defn pmp_cfg_shift(slot: u32) : u64 =
+  (slot as u64) << 3UL
 
 (* Sets PMP entry slot to configuration byte conf and address addr. *)
-defn pmp_set(ks: kstate, pid: pid_t, slot: u64, conf: u64, addr: pmp_addr_t) : kstate =
+defn pmp_set(ks: kstate, pid: pid_t, slot: u32, conf: u64, addr: pmp_addr_t) : kstate =
   let pid = pid - 1ul in
   let procs = ks.procs in
   let proc = procs[pid] in
@@ -113,7 +113,7 @@ defn pmp_set(ks: kstate, pid: pid_t, slot: u64, conf: u64, addr: pmp_addr_t) : k
   let procs = procs[pid] <- proc in
   ks.procs <- procs
 
-defn pmp_clear(ks: kstate, pid: pid_t, slot: u64) : kstate =
+defn pmp_clear(ks: kstate, pid: pid_t, slot: u32) : kstate =
   let pid = pid - 1ul in
   let procs = ks.procs in
   let proc = procs[pid] in
@@ -131,7 +131,7 @@ defn pmp_clear(ks: kstate, pid: pid_t, slot: u64) : kstate =
 (* A PMP entry is present iff its configuration byte is non-zero. *)
 @static
 @always_inline
-defn pmp_is_set(ks: kstate, pid: pid_t, slot: u64) : bool =
+defn pmp_is_set(ks: kstate, pid: pid_t, slot: u32) : bool =
   ((ks.procs[pid - 1ul].pmp.cfg >> pmp_cfg_shift(slot)) & 0xFFUL) != 0UL
 
 (* Virtual registers (trap and exception state) *)

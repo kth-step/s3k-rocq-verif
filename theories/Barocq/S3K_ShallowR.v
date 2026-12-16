@@ -434,10 +434,10 @@ Definition Proc_suspend_set (ks: Types_kstate) (pid: u64) (suspend: bool) : opti
   else
     Proc_set_state ks pid state.
 
-Definition Proc_pmp_cfg_shift (slot: u64) : u64 :=
-  slot <<₆₄ 3UL.
+Definition Proc_pmp_cfg_shift (slot: u32) : u64 :=
+  (U64.of_u32 slot) <<₆₄ 3UL.
 
-Definition Proc_pmp_set (ks: Types_kstate) (pid: u64) (slot: u64) (conf: u64) (addr: u64) : option Types_kstate :=
+Definition Proc_pmp_set (ks: Types_kstate) (pid: u64) (slot: u32) (conf: u64) (addr: u64) : option Types_kstate :=
   let pid := pid -₆₄ 1UL in
   let procs := ks.(types_kstate_procs) in
   let* proc := procs.[pid] in
@@ -453,7 +453,7 @@ Definition Proc_pmp_set (ks: Types_kstate) (pid: u64) (slot: u64) (conf: u64) (a
   let* procs := procs.[pid <- proc] in
   ret (ks <| types_kstate_procs := procs |>).
 
-Definition Proc_pmp_clear (ks: Types_kstate) (pid: u64) (slot: u64) : option Types_kstate :=
+Definition Proc_pmp_clear (ks: Types_kstate) (pid: u64) (slot: u32) : option Types_kstate :=
   let pid := pid -₆₄ 1UL in
   let procs := ks.(types_kstate_procs) in
   let* proc := procs.[pid] in
@@ -466,7 +466,7 @@ Definition Proc_pmp_clear (ks: Types_kstate) (pid: u64) (slot: u64) : option Typ
   let* procs := procs.[pid <- proc] in
   ret (ks <| types_kstate_procs := procs |>).
 
-Definition Proc_pmp_is_set (ks: Types_kstate) (pid: u64) (slot: u64) : option bool :=
+Definition Proc_pmp_is_set (ks: Types_kstate) (pid: u64) (slot: u32) : option bool :=
   let* b1 := ks.(types_kstate_procs).[(pid -₆₄ 1UL)] in
   ret (Int64.cmpu Cne ((b1.(types_proc_t_pmp).(types_pmp_t_cfg) >>u₆₄ (Proc_pmp_cfg_shift slot)) &₆₄ 255UL) 0UL).
 
@@ -589,9 +589,9 @@ Definition Exception_illegal_instruction : u64 := 2UL.
 
 Definition Exception_mret : u64 := 807403635UL.
 
-Definition Exception_handler (ks: Types_kstate) (cause: u64) (tval: u64) : option Types_kstate :=
+Definition Exception_handler (ks: Types_kstate) (pid: u64) (cause: u64) (tval: u64) : option Types_kstate :=
   let procs := ks.(types_kstate_procs) in
-  let i := ks.(types_kstate_active_pid) -₆₄ 1UL in
+  let i := pid -₆₄ 1UL in
   let* proc := procs.[i] in
   let* proc :=
     if ((Int64.eq cause Exception_illegal_instruction) && (Int64.eq tval Exception_mret)) then
@@ -964,7 +964,7 @@ Definition Mem_napot_decode_size (addr: u64) : u64 :=
 
 Definition Mem_clear_slot (ks: Types_kstate) (owner: u64) (slot: u32) : option Types_kstate :=
   if ((Int64.cmpu Cne owner Types_invalid_pid) && (Int.cmpu Cne slot 0U)) then
-    Proc_pmp_clear ks owner (U64.of_u32 (slot -₃₂ 1U))
+    Proc_pmp_clear ks owner (slot -₃₂ 1U)
   else
     ret ks.
 
@@ -1108,7 +1108,7 @@ Definition Mem_pmp_set (ks: Types_kstate) (owner: u64) (i: u64) (reg: u64) (raw:
     if (Int.cmpu Cne b4.(types_mem_t_slot) 0U) then
       ret (ks <| types_kstate_errcode := Error_invalid_state |>)
     else
-      let* b5 := Proc_pmp_is_set ks owner (reg -₆₄ 1UL) in
+      let* b5 := Proc_pmp_is_set ks owner (U32.of_u64 (reg -₆₄ 1UL)) in
       if b5 then
         ret (ks <| types_kstate_errcode := Error_invalid_state |>)
       else
@@ -1116,7 +1116,7 @@ Definition Mem_pmp_set (ks: Types_kstate) (owner: u64) (i: u64) (reg: u64) (raw:
         if (negb (Mem_valid_pmpconf b6 raw)) then
           ret (ks <| types_kstate_errcode := Error_invalid_argument |>)
         else
-          let* ks := Proc_pmp_set ks owner (reg -₆₄ 1UL) (Mem_pmpconf_byte raw) (Mem_pmpconf_addr raw) in
+          let* ks := Proc_pmp_set ks owner (U32.of_u64 (reg -₆₄ 1UL)) (Mem_pmpconf_byte raw) (Mem_pmpconf_addr raw) in
           let mem_table := ks.(types_kstate_mem_table) in
           let* cap :=
             let* b7 := mem_table.[i] in
@@ -1152,11 +1152,14 @@ Definition Mem_introspect_size (ks: Types_kstate) (j: u64) : option u64 :=
 Definition Syscall_pid_get (ks: Types_kstate) (pid: u64) : Types_kstate :=
   ks <| types_kstate_errcode := I64.of_u64 pid |>.
 
-Definition Syscall_yield (ks: Types_kstate) : Types_kstate :=
-  (ks <| types_kstate_active_pid := Types_invalid_pid |>) <| types_kstate_errcode := Error_success |>.
+Definition Syscall_keep (ks: Types_kstate) (pid: u64) : Types_kstate :=
+  (ks <| types_kstate_active_pid := pid |>) <| types_kstate_reload := false |>.
 
-Definition Syscall_sync (ks: Types_kstate) : Types_kstate :=
-  (ks <| types_kstate_reload := true |>) <| types_kstate_errcode := Error_success |>.
+Definition Syscall_yield (ks: Types_kstate) : Types_kstate :=
+  ((ks <| types_kstate_active_pid := Types_invalid_pid |>) <| types_kstate_reload := false |>) <| types_kstate_errcode := Error_success |>.
+
+Definition Syscall_sync (ks: Types_kstate) (pid: u64) : Types_kstate :=
+  ((ks <| types_kstate_active_pid := pid |>) <| types_kstate_reload := true |>) <| types_kstate_errcode := Error_success |>.
 
 Definition Syscall_mem_introspect (ks: Types_kstate) (pid: u64) (i: u64) (j: u64) : option Types_kstate :=
   let* err := Mem_introspect_check ks pid i j in
@@ -1285,6 +1288,13 @@ Definition Syscall_mon_vreg_get (ks: Types_kstate) (pid: u64) (i: u64) (vreg: u6
 Definition Syscall_get_ret (ks: Types_kstate) : u64 :=
   U64.of_i64 ks.(types_kstate_errcode).
 
+Definition Syscall_mon_yield (ks: Types_kstate) (pid: u64) (i: u64) : option Types_kstate :=
+  let* ks := Mon_yield ks pid i in
+  if (Int64.cmp Cne ks.(types_kstate_errcode) Error_success) then
+    ret (Syscall_keep ks pid)
+  else
+    ret ks.
+
 Definition Syscall_dispatch (ks: Types_kstate) (pid: u64) (call: Syscall_syscall) : option Types_kstate :=
   let* a0 := Proc_get_reg ks pid Types_Reg_a0 in
   let* a1 := Proc_get_reg ks pid Types_Reg_a1 in
@@ -1293,72 +1303,95 @@ Definition Syscall_dispatch (ks: Types_kstate) (pid: u64) (call: Syscall_syscall
   let* a4 := Proc_get_reg ks pid Types_Reg_a4 in
   match call with
   | Syscall_Syscall_pid_get =>
-      ret (Syscall_pid_get ks pid)
+      let b1 := Syscall_pid_get ks pid in
+      ret (Syscall_keep b1 pid)
   | Syscall_Syscall_yield =>
       ret (Syscall_yield ks)
   | Syscall_Syscall_sync =>
-      ret (Syscall_sync ks)
+      ret (Syscall_sync ks pid)
   | Syscall_Syscall_mem_introspect =>
-      Syscall_mem_introspect ks pid a0 a1
+      let* b2 := Syscall_mem_introspect ks pid a0 a1 in
+      ret (Syscall_keep b2 pid)
   | Syscall_Syscall_mem_derive =>
-      Syscall_mem_derive ks pid a0 a1 a2 a3 a4
+      let* b3 := Syscall_mem_derive ks pid a0 a1 a2 a3 a4 in
+      ret (Syscall_keep b3 pid)
   | Syscall_Syscall_mem_revoke =>
-      Mem_revoke ks pid a0
+      let* b4 := Mem_revoke ks pid a0 in
+      ret (Syscall_keep b4 pid)
   | Syscall_Syscall_mem_delete =>
-      Mem_delete ks pid a0
+      let* b5 := Mem_delete ks pid a0 in
+      ret (Syscall_keep b5 pid)
   | Syscall_Syscall_mem_grant =>
-      Syscall_mem_grant ks pid a0 a1
+      let* b6 := Syscall_mem_grant ks pid a0 a1 in
+      ret (Syscall_keep b6 pid)
   | Syscall_Syscall_tsl_introspect =>
-      Syscall_tsl_introspect ks pid a0 a1
+      let* b7 := Syscall_tsl_introspect ks pid a0 a1 in
+      ret (Syscall_keep b7 pid)
   | Syscall_Syscall_tsl_derive =>
-      Tsl_derive ks pid a0 a1 a2
+      let* b8 := Tsl_derive ks pid a0 a1 a2 in
+      ret (Syscall_keep b8 pid)
   | Syscall_Syscall_tsl_revoke =>
-      Tsl_revoke ks pid a0
+      let* b9 := Tsl_revoke ks pid a0 in
+      ret (Syscall_keep b9 pid)
   | Syscall_Syscall_tsl_delete =>
-      Tsl_delete ks pid a0
+      let* b10 := Tsl_delete ks pid a0 in
+      ret (Syscall_keep b10 pid)
   | Syscall_Syscall_tsl_grant =>
-      Syscall_tsl_grant ks pid a0 a1
+      let* b11 := Syscall_tsl_grant ks pid a0 a1 in
+      ret (Syscall_keep b11 pid)
   | Syscall_Syscall_mon_introspect =>
-      Syscall_mon_introspect ks pid a0 a1
+      let* b12 := Syscall_mon_introspect ks pid a0 a1 in
+      ret (Syscall_keep b12 pid)
   | Syscall_Syscall_mon_derive =>
-      Mon_derive ks pid a0 a1
+      let* b13 := Mon_derive ks pid a0 a1 in
+      ret (Syscall_keep b13 pid)
   | Syscall_Syscall_mon_revoke =>
-      Mon_revoke ks pid a0
+      let* b14 := Mon_revoke ks pid a0 in
+      ret (Syscall_keep b14 pid)
   | Syscall_Syscall_mon_delete =>
-      Mon_delete ks pid a0
+      let* b15 := Mon_delete ks pid a0 in
+      ret (Syscall_keep b15 pid)
   | Syscall_Syscall_mon_grant =>
-      Syscall_mon_grant ks pid a0 a1
+      let* b16 := Syscall_mon_grant ks pid a0 a1 in
+      ret (Syscall_keep b16 pid)
   | Syscall_Syscall_mem_set =>
-      Syscall_mem_set ks pid a0 a1 a2
+      let* b17 := Syscall_mem_set ks pid a0 a1 a2 in
+      ret (Syscall_keep b17 pid)
   | Syscall_Syscall_mon_suspend =>
-      Mon_suspend ks pid a0 (Int64.cmpu Cne a1 0UL)
+      let* b18 := Mon_suspend ks pid a0 (Int64.cmpu Cne a1 0UL) in
+      ret (Syscall_keep b18 pid)
   | Syscall_Syscall_mon_yield =>
-      Mon_yield ks pid a0
+      Syscall_mon_yield ks pid a0
   | Syscall_Syscall_mon_reg_get =>
-      Syscall_mon_reg_get ks pid a0 a1
+      let* b19 := Syscall_mon_reg_get ks pid a0 a1 in
+      ret (Syscall_keep b19 pid)
   | Syscall_Syscall_mon_reg_set =>
-      Syscall_mon_reg_set ks pid a0 a1 a2
+      let* b20 := Syscall_mon_reg_set ks pid a0 a1 a2 in
+      ret (Syscall_keep b20 pid)
   | Syscall_Syscall_mon_mem_set =>
-      Syscall_mon_mem_set ks pid a0 a1 a2 a3
+      let* b21 := Syscall_mon_mem_set ks pid a0 a1 a2 a3 in
+      ret (Syscall_keep b21 pid)
   | Syscall_Syscall_vreg_get =>
-      Syscall_vreg_get ks pid a0
+      let* b22 := Syscall_vreg_get ks pid a0 in
+      ret (Syscall_keep b22 pid)
   | Syscall_Syscall_vreg_set =>
-      Syscall_vreg_set ks pid a0 a1
+      let* b23 := Syscall_vreg_set ks pid a0 a1 in
+      ret (Syscall_keep b23 pid)
   | Syscall_Syscall_mon_vreg_get =>
-      Syscall_mon_vreg_get ks pid a0 a1
+      let* b24 := Syscall_mon_vreg_get ks pid a0 a1 in
+      ret (Syscall_keep b24 pid)
   | Syscall_Syscall_mon_vreg_set =>
-      Mon_vreg_set ks pid a0 a1 a2
+      let* b25 := Mon_vreg_set ks pid a0 a1 a2 in
+      ret (Syscall_keep b25 pid)
   | _ =>
-      ret (ks <| types_kstate_errcode := Error_invalid_syscall |>)
+      ret (Syscall_keep (ks <| types_kstate_errcode := Error_invalid_syscall |>) pid)
   end.
 
-Definition Syscall_handler (ks: Types_kstate) : option Types_kstate :=
-  let pid := ks.(types_kstate_active_pid) in
-  let ks := ks <| types_kstate_reload := false |> in
+Definition Syscall_handler (ks: Types_kstate) (pid: u64) : option Types_kstate :=
   let* call := Proc_get_reg ks pid Types_Reg_a7 in
   let* ks :=
     if (Int64.cmpu Cge call (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) then
-      ret (ks <| types_kstate_errcode := Error_invalid_syscall |>)
+      ret (Syscall_keep (ks <| types_kstate_errcode := Error_invalid_syscall |>) pid)
     else
       let* b1 := Syscall_syscall_of_Z (U64.to_Z call) in
       Syscall_dispatch ks pid b1
