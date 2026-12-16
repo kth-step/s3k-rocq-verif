@@ -10,18 +10,9 @@ From S3K.Verif Require Import AbsTactics Bits Config.
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
-(** * Abstraction of process control blocks
+(** * Abstraction of process control blocks *)
 
-The registers and the state flags are words in both the specification and the
-implementation, and are kept as they are. The trap state ([types_proc_t_trap],
-for the exception handling extension) and the stored identifier
-([types_proc_t_pid]) have no counterpart in the specification. *)
-
-(** ** PMP configuration
-
-The implementation stores the configuration bytes of the eight PMP entries in
-one word, entry [i] in byte [i]; the specification stores them with the
-addresses, one [pmpconf_t] per entry. *)
+(** ** PMP configuration *)
 
 Definition pmp_abs (p : Types_pmp_t) : pmp_t :=
   imap (fun i a => {| wpmp_conf := byte_at p.(types_pmp_t_cfg) i; wpmp_addr := a |})

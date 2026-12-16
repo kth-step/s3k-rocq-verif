@@ -7,12 +7,9 @@ From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs.
 From S3K.Verif Require Import Bits CapAbs CapInv ProcAbs.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
-(** * Abstraction of memory capabilities
-
-As [wmem_cap_abs] of HOL4. *)
+(** * Abstraction of memory capabilities *)
 
 (** The PMP slot of a capability is stored one-based (as [wpmp_slot_abs]); zero
 means none. Larger values than [PMP_CNT] mean none as well. *)

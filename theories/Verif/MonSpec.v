@@ -14,10 +14,6 @@ Local Open Scope nat_scope.
 
 (** * Specifications of the monitor helpers *)
 
-(** [Mon_valid_access] decides abstract authorization. When it succeeds, it
-returns the slot, and what the check establishes: its owner, and that it is not
-empty ([cap_read_post]). Its bounds, its abstraction and the process it controls come with its
-lookup. *)
 Lemma Mon_valid_access_spec ks ob o i :
   mon_inv ks.(types_kstate_mon_table) ->
   pid_abs ob = Some o ->

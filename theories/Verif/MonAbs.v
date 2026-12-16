@@ -6,7 +6,6 @@ From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs.
 From S3K.Verif Require Import CapAbs CapInv.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
 (** * Abstraction of monitor capabilities *)

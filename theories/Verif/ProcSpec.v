@@ -7,22 +7,9 @@ From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs.
 From S3K.Verif Require Import Bits ProcAbs KernelAbs KernelInv KernelTactics.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
-(** * Specifications of the process helpers
-
-Each helper of the [Proc] module has one specification, stated on the
-abstraction of the process table, [array_abs proc_abs kb.(types_kstate_procs)]
-(the normal form of [kptable (kabs kb)]): the process [pid] (one-based) is [p]
-(zero-based), below [PROC_CNT], and the process table satisfies [procs_wf]. No
-concrete process record is needed.
-
-- A read returns the abstract process [proc] found by [ptable_get], and how
-  its result is computed from [proc], as the specification computes it.
-- An update returns the state with a new process table [procs'], whose
-  abstraction is the result of the primitive of the specification, and which
-  keeps [procs_wf]. *)
+(** * Specifications of the process helpers *)
 
 (** Turn the index [pid - 1] into a variable [q] with [w2n q = p], and
 substitute [p]: the concrete code then reads the table at [w2n q], where the
@@ -62,7 +49,6 @@ Proof. intros Hw. by apply (procs_wf_insert_same_pmp _ _ pr). Qed.
 
 End State.
 
-(** Used by [wp_run] on calls of [Proc_get_state] and [Proc_set_state]. *)
 Elpi Barocq.spec "Proc_get_state_spec".
 Elpi Barocq.spec "Proc_set_state_spec".
 

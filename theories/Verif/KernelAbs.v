@@ -38,8 +38,6 @@ Proof. done. Qed.
 
 Elpi Barocq.rewrite "abs" array_abs_insert.
 Elpi Barocq.rewrite "abs" ptable_set_insert.
-Elpi Barocq.rewrite "cond" sched_abs_set.
-Elpi Barocq.rewrite "cond" sched_get_lookup.
 
 (** ** Process updates *)
 

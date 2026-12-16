@@ -10,7 +10,6 @@ From S3K.Verif Require Import Bits CapAbs CapInv CapTactics CapSpec ProcAbs MemA
 
 Import IntopNotations.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
 (** * Specifications of the memory helpers *)
@@ -41,10 +40,6 @@ Proof.
     rewrite id_abs_nonzero by done. barocq_simpl "cond" erewrite. done.
 Qed.
 
-(** [Mem_valid_access] decides abstract authorization. When it succeeds, it
-returns the slot, and what the check establishes: its owner, and that it is not
-empty ([cap_read_post]). Its bounds, its abstraction and the facts of [mem_slot_wf] come with its
-lookup. *)
 Lemma Mem_valid_access_spec ks ob o i :
   mem_inv ks.(types_kstate_mem_table) ->
   pid_abs ob = Some o ->

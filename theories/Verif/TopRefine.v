@@ -6,12 +6,12 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec preservation.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word WordZify Wp WpTactics Abs AbsTactics.
-From S3K.Verif Require Import CapAbs CapTactics ProcAbs SchedAbs KernelAbs KernelInv KernelTactics
+From S3K.Verif Require Import AbsTactics CapAbs CapTactics ProcAbs SchedAbs KernelAbs KernelInv KernelTactics
   CapSpec ProcSpec SchedSpec SyscallSpec.
 
 Import IntopNotations.
+
 Local Open Scope option_monad_scope.
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
 (** * Top-level refinement theorems
@@ -21,20 +21,12 @@ scheduler implements [exec_sched]. See VERIFICATION.md, § What is proved. *)
 
 (** ** Scheduler *)
 
-(** The final states of the scheduler: the invariant is preserved, and the
-abstract result is the abstraction of the concrete state and active process,
-with the timeout as the end of the slot. *)
 Local Ltac sched_finish :=
   ks_settle; split; [repr_finish|]; eexists; split;
   [ barocq_simpl "records" goal; apply (f_equal Some);
     f_equal; try f_equal; first [kabs_eq | abs_ids; reflexivity]
-  | barocq_simpl "records" goal; symmetry; by apply nat_to_int64_add ].
+  | barocq_simpl "records" goal; apply int64_eq_unsigned; word_lia ].
 
-(** A plain run, with the invariants of the schedule ([sched_shape],
-[sched_procs]) that the reads of the entry take. The specification reads the
-slot at [t mod TSLOT_CNT]: [TSLOT_CNT] is the implementation's constant. The
-test of the process against zero decides the match of the specification on its
-abstraction ([abs_id_cases], in [ks_settle]). *)
 Theorem sched_refine kb h t :
   kinv kb -> w2n h < HART_CNT ->
   wp (Sched_sched kb h t) (fun kb' => repr_wf kb' /\ exists fin,
@@ -50,7 +42,7 @@ Qed.
 
 (** ** Syscalls
 
-The glue code [trap.S] releases the caller after the handler, when the next
+[trap.S] releases the caller after syscall handler, when the next
 process differs from the caller (VERIFICATION.md, § Trusted base). *)
 
 Definition proc_release (kb : Types_kstate) (pid : int64) : option Types_kstate :=
@@ -59,12 +51,12 @@ Definition proc_release (kb : Types_kstate) (pid : int64) : option Types_kstate 
 
 Definition syscall_step (kb : Types_kstate) : option Types_kstate :=
   let p := kb.(types_kstate_active_pid) in
-  let* kb' := Syscall_handler kb in
+  let* kb' := Syscall_handler kb p in
   if Int64.eq kb'.(types_kstate_active_pid) p then ret kb' else proc_release kb' p.
 
 (** *** The epilogue *)
 
-(** The release by the glue code clears the busy flag of the process. *)
+(** [proc_release] clears the busy flag of the process. *)
 Lemma proc_release_spec kb pid p :
   procs_wf kb.(types_kstate_procs) -> pid_abs pid = Some p -> p < PROC_CNT ->
   wp (proc_release kb pid) (fun kb' => exists procs',
@@ -114,7 +106,7 @@ Proof.
   all: barocq_simpl "abs" goal; rewrite ?kabs_kptable.
   all: ptable_explicit.
   all: repeat match goal with H : array_abs proc_abs ?t = _ |- _ => rewrite H in *; clear H end.
-  all: unfold exec_syscall_retl, ptable_busy_upd, ptable_upd, ptable_get, ptable_set in *.
+  all: unfold exec_syscall_retl, ptable_busy_upd, ptable_upd, ptable_get, ptable_set in *; unfold_defs.
   all: repeat match goal with
        | H : <[?p := ?a]> _ !! ?p = Some _ |- _ =>
          rewrite list_lookup_insert_eq in H by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia);
@@ -125,7 +117,7 @@ Proof.
   all: abs_rw.
   (* the process: the same registers, written in another order *)
   all: match goal with H : array_abs proc_abs _ !! _ = Some ?x |- _ => destruct x as [regs pmp st] end.
-  all: unfold proc_reg_set, proc_busy_set, proc_reg_get in *; cbn in *.
+  all: unfold proc_reg_set, proc_busy_set, proc_reg_get in *; cbn in *; unfold_defs.
   all: rewrite ?list_lookup_insert_eq by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia); cbn.
   all: try rewrite decide_False by (rewrite ?length_insert; lia).
   all: rewrite ?list_insert_insert_eq, ?U64_of_i64_id, (list_insert_insert_ne _ 0 12) by lia; reflexivity.
@@ -190,11 +182,11 @@ Elpi Accumulate lp:{{
     coq.ltac.call "sys_arm_apply" [trm (global L)] G GL.
   solve _ _ :- coq.ltac.fail _ "sys_arm: no specification for this sub-handler".
 }}.
+
 Ltac sys_arm := elpi sys_arm_find.
 
 Lemma dispatch_refine kb ob p pr r :
   kinv kb -> pid_abs ob = Some p ->
-  kb.(types_kstate_active_pid) = ob -> kb.(types_kstate_reload) = false ->
   kb.(types_kstate_procs) !! p = Some pr ->
   length pr.(types_proc_t_regs) = REG_CNT ->
   proc_busy_get (proc_abs pr) = true ->
@@ -202,11 +194,11 @@ Lemma dispatch_refine kb ob p pr r :
   ~ (24 <= w2n r < 28) ->
   sys_op_spec ob p
     (if Int64.cmpu Integers.Cge r (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))
-     then ret (kb <| types_kstate_errcode := Error_invalid_syscall |>)
+     then ret (Syscall_keep (kb <| types_kstate_errcode := Error_invalid_syscall |>) ob)
      else let* b1 := Syscall_syscall_of_Z (U64.to_Z r) in Syscall_dispatch kb ob b1)
     (exec_syscall_handler (kabs kb) p).
 Proof.
-  intros Hinv Hob Hact Hrel Hpr Hregs Hbusy Ha7 Hext.
+  intros Hinv Hob Hpr Hregs Hbusy Ha7 Hext.
   assert (Harg : forall n w, pr.(types_proc_t_regs) !! n = Some w -> proc_reg_get (proc_abs pr) n = w).
   { intros n w H. unfold proc_reg_get. rewrite proc_abs_pregs. by apply list_lookup_total_correct. }
   assert (Hrng : forall x, reg_t2num (reg_abs x) < length pr.(types_proc_t_regs))
@@ -215,10 +207,10 @@ Proof.
   unfold proc_get_args. rewrite decide_False by (rewrite proc_abs_pregs, Hregs; unfold REG_CNT; lia).
   cbv iota. cbn [args_a0 args_a1 args_a2 args_a3 args_a4 args_a7]. rewrite (Harg _ _ Ha7).
   destruct (Int64.cmpu Integers.Cge r (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) eqn:Hc;
-    rewrite cmpu_ge_nat in Hc; change (w2n (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) with 28 in Hc.
-  { apply bool_decide_eq_true_1 in Hc. rewrite decode_large by lia.
+    wp_norm_cond Hc;
+    change (Int64.unsigned (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) with 28%Z in Hc.
+  { rewrite decode_large by (unfold w2n; lia).
     eapply syscall_invalid_spec; eassumption. }
-  apply bool_decide_eq_false_1 in Hc.
   destruct (Syscall_syscall_of_Z_total (U64.to_Z r)) as (c & Hof & Hz).
   { unfold U64.to_Z, w2n in *. pose proof (Int64.unsigned_range r). lia. }
   assert (Hw : w2n r = Z.to_nat (Syscall_syscall_to_Z c)) by (rewrite Hz; reflexivity).
@@ -233,10 +225,7 @@ Proof.
   destruct c; decode_compute; cbv iota; first [exfalso; cbn in Hw; lia | sys_arm].
 Qed.
 
-(** *** The syscall handler
-
-Under the invariant, for a call by a running process [p] that is not one of
-the virtual register extensions. *)
+(** *** The syscall handler *)
 
 Theorem syscall_refine kb p :
   kinv kb ->
@@ -259,21 +248,18 @@ Proof.
   destruct (kinv_proc _ _ Hinv Hlt) as (pr & Hpr & Hregs & _).
   rewrite kabs_kptable, (ptable_get_abs _ _ _ Hpr) in Hget. injection Hget as <-.
   assert (Hext' := Hext (proc_abs pr) eq_refl).
-  set (kb0 := kb <| types_kstate_reload := false |>).
-  assert (Hinv0 : kinv kb0) by (split; [apply repr_wf_set_reload, Hrepr | exact (proj2 Hinv)]).
-  assert (Hpr0 : types_kstate_procs kb0 !! p = Some pr) by exact Hpr.
-  unfold syscall_step, Syscall_handler. cbv zeta. fold kb0.
+  unfold syscall_step, Syscall_handler. cbv zeta.
   apply wp_bind.
   apply wp_bind. eapply wp_mono.
-  { apply (Proc_get_reg_spec kb0 _ p (repr_wf_procs_wf _ (proj1 Hinv0)) Hob Hlt Types_Reg_a7). }
+  { apply (Proc_get_reg_spec kb _ p (repr_wf_procs_wf _ Hrepr) Hob Hlt Types_Reg_a7). }
   intros r (proc & Hget & _ & Ea7). cbv beta.
-  rewrite (ptable_get_abs _ _ _ Hpr0) in Hget. injection Hget as <-.
+  rewrite (ptable_get_abs _ _ _ Hpr) in Hget. injection Hget as <-.
   change (reg_t2num (reg_abs Types_Reg_a7)) with reg_a7 in Ea7. rewrite <- Ea7 in Hext'.
   assert (Hr : pr.(types_proc_t_regs) !! reg_a7 = Some r).
   { rewrite Ea7. unfold proc_reg_get. rewrite proc_abs_pregs.
     apply list_lookup_lookup_total_lt. rewrite Hregs. compute. lia. }
   apply wp_bind. eapply wp_mono.
-  { apply (dispatch_refine kb0 (types_kstate_active_pid kb) p pr r Hinv0 Hob eq_refl eq_refl Hpr0 Hregs Hb Hr Hext'). }
+  { apply (dispatch_refine kb (types_kstate_active_pid kb) p pr r Hinv Hob Hpr Hregs Hb Hr Hext'). }
   intros kb1 [Ha Hr1]. cbv beta.
   exact (epilogue kb1 _ p _ Hob Hlt Ha Hr1).
 Qed.

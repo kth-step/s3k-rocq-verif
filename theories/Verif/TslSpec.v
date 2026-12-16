@@ -10,15 +10,20 @@ From S3K.Verif Require Import CapAbs CapInv CapTactics CapSpec KernelAbs KernelI
 
 Import IntopNotations.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
 (** * Specifications of the time slice helpers *)
 
-(** [Tsl_valid_access] decides abstract authorization. When it succeeds, it
-returns the slot, and what the check establishes: its owner, and that it is not
-empty ([cap_read_post]). Its bounds, its abstraction and its hart and slots come with its
-lookup. *)
+Lemma Tsl_not_derivable_pure b csz sz :
+  Tsl_not_derivable b csz sz =
+  bool_decide (w2n csz = 0 \/ w2n b.(types_tsl_t_cfree) <= w2n csz \/ w2n sz = 0 \/
+               w2n b.(types_tsl_t_free) < w2n sz).
+Proof.
+  unfold Tsl_not_derivable. case_bool_decide; wp_cond.
+Qed.
+
+Elpi Barocq.rewrite "pure" Tsl_not_derivable_pure.
+
 Lemma Tsl_valid_access_spec ks ob o i :
   tsl_inv ks.(types_kstate_tsl_table) ->
   pid_abs ob = Some o ->
