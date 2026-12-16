@@ -31,11 +31,12 @@ Lemma Mem_clear_slot_spec kb owner slot :
 Proof.
   intros Hw Hslot Hown. unfold Mem_clear_slot, Types_invalid_pid.
   wp_run.
-  all: eexists; split_and!; [first [reflexivity | symmetry; apply kstate_set_procs_eta] | | eassumption].
   - (* the entry of the slot of the owner *)
+    eexists; split_and!; [reflexivity | | eassumption].
     rewrite id_abs_nonzero by word_lia. barocq_simpl "cond" erewrite. cbn [ptable_pmp_try_clear].
     eassumption.
   - (* no owner, or no slot *)
+    exists kb.(types_kstate_procs); split_and!; [by destruct kb | | done].
     destruct (decide (owner = Int64.zero)) as [->|Ho]; [done|].
     rewrite id_abs_nonzero by done. barocq_simpl "cond" erewrite. done.
 Qed.

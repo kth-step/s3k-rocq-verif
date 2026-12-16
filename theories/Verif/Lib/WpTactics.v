@@ -85,7 +85,6 @@ Ltac wp_pre :=
   first [ done | eassumption | solve [wp_pre_hook] | wp_bound ].
 
 (** Decide a concrete condition [b = true] / [b = false], or fail. *)
-(* TODO does this ever succeed? *)
 Ltac wp_cond :=
   first [ apply bool_decide_eq_true_2 | apply bool_decide_eq_false_2 | idtac ];
   first [ done | word_lia | congruence ].

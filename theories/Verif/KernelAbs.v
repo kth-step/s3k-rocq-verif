@@ -54,10 +54,6 @@ Proof.
   rewrite <- kabs_kptable. by destruct (kabs kb).
 Qed.
 
-(** A state with its own process table. *)
-Lemma kstate_set_procs_eta kb : kb <| types_kstate_procs := kb.(types_kstate_procs) |> = kb.
-Proof. by destruct kb. Qed.
-
 (** ** The epilogue of a syscall: result registers
 
 An arm writes the result registers with [Proc_set_reg], whose specification
