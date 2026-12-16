@@ -5,7 +5,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
-From S3K.Verif Require Import CapAbs CapTactics CapSpec KernelAbs KernelInv KernelTactics ProcSpec.
+From S3K.Verif Require Import CapAbs CapInv CapTactics CapSpec KernelAbs KernelInv KernelTactics ProcSpec.
 
 Import IntopNotations.
 

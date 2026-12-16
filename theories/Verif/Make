@@ -12,6 +12,7 @@ AbsTactics.v
 Bits.v
 Config.v
 CapAbs.v
+CapInv.v
 CapTactics.v
 MonAbs.v
 TslAbs.v

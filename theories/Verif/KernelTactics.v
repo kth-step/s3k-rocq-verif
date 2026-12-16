@@ -5,7 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word WordZify Wp WpTactics Abs AbsTactics.
-From S3K.Verif Require Import AbsTactics CapAbs CapTactics MemAbs KernelAbs KernelInv.
+From S3K.Verif Require Import AbsTactics CapAbs CapInv CapTactics MemAbs KernelAbs KernelInv.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
