@@ -110,6 +110,10 @@ Proof. unfold MEM_ADDR_LIMIT. rewrite Nat2Z.inj_pow. reflexivity. Qed.
   mkcst _ _ MEM_ADDR_LIMIT Inj_nat_Z (2 ^ 56)%Z MEM_ADDR_LIMIT_Z.
 Add Zify CstOp MEM_ADDR_LIMIT_zify.
 
+#[global] Arguments MEM_ADDR_LIMIT : simpl never.
+#[global] Arguments PMP_CNT : simpl never.
+#[global] Arguments REG_CNT : simpl never.
+
 
 (** The conversions of the specification between words and [nat]. *)
 Lemma nat_to_int64_unsigned n :

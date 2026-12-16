@@ -7,22 +7,7 @@ From S3K.Verif Require Import CapAbs CapInv.
 
 (** * Tactics for capability-table refinement
 
-Generic over capability kinds: they only use the [CapRepr] interface and the
-lemmas of [CapAbs]. They read [CapRepr] projections through whatever instance
-is used, and rewrite fields of updated records with the lemmas recorded in
-[barocq.db], so that a new capability kind needs no tactic of its own. *)
-
-(** ** Concrete fields
-
-Read the generic projections [cr_owner], [cr_free], [cr_size] and [cr_data]
-as the concrete record fields, whatever the [CapRepr] instance. *)
-Ltac cr_unfold :=
-  simpl cr_owner in *; simpl cr_free in *; simpl cr_size in *; simpl cr_data in *.
-
-(** The same in the goal only. Usually followed by [field_norm] (in [Gen]),
-for the fields of updated records that this exposes. *)
-Ltac cr_unfold_goal :=
-  simpl cr_owner; simpl cr_free; simpl cr_size; simpl cr_data.
+Only use the generic [CapRepr] interface and the lemmas of [CapAbs]. *)
 
 (** ** Children
 
@@ -35,24 +20,11 @@ Ltac cap_child_facts :=
     lazymatch goal with _ : cap_abs bj = Some _ |- _ => fail | _ => idtac end;
     let H := fresh "Hchild" in
     pose proof (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_bound) Hj) as H;
-    cr_unfold; destruct_and! H
+    cbn in *; destruct_and! H
   end.
 
-(** ** Bounds
+(** ** Bounds *)
 
-The fields of the capabilities are bounded by the size of the table
-([cap_wf_range], [cap_wf_free_le]), which is small: sums of them do not
-overflow.
-
-[cap_table_facts] records, for every table with an invariant in the context,
-its [cap_wf] and its length. It is part of [wp_bound_hook] (in
-[KernelTactics]), so that every side condition knows them, before any slot is
-looked up (e.g. the bound of the first read).
-
-[cap_slot_bounds] records the bounds of every slot looked up in such a table.
-A run does not need it: the slots it looks up come with their bounds
-([cap_lookup_wf] etc., recorded with [Barocq.lookup]). It is for the lookups
-that do not come from a run, e.g. in the final state ([cap_bounds] is both). *)
 Ltac cap_table_facts :=
   (* the invariant of a table, from the invariant of the table with its slots *)
   repeat match goal with
@@ -82,8 +54,3 @@ Ltac cap_slot_bounds :=
   end.
 
 Ltac cap_bounds := cap_table_facts; cap_slot_bounds.
-
-(** Fields of the abstract capabilities and of their data. *)
-Ltac cap_fields :=
-  cr_unfold_goal; barocq_simpl "records" goal;
-  cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm].

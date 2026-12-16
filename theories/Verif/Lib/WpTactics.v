@@ -212,7 +212,6 @@ Ltac wp_step_sync sync :=
   | |- wp (Option.ret _) _ => wp_step
   | |- wp (Some _) _ => wp_step
   | |- wp (Option.bind _ _) _ => wp_step
-  | |- wp (Option.bind2 _ _) _ => wp_step
   | |- wp _ _ => wp_step; sync ()
   end.
 

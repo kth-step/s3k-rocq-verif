@@ -147,13 +147,9 @@ Proof. unfold perm_abs. by rewrite byte_of_u32_of_u64. Qed.
 (** Fields of capabilities set by the code, as the abstraction reads them. *)
 Lemma pmp_slot_abs_repr_0 : pmp_slot_abs (Int.repr 0) = None.
 Proof. done. Qed.
-(* Applied after the simplification of fields of updated records ("records"),
-   by [cr_unfold] and [field_norm]. *)
+
 Elpi Barocq.rewrite "values" perm_abs_of_u64.
 Elpi Barocq.rewrite "values" pmp_slot_abs_repr_0.
-(* The slots of the specification, decided by the words of the code
-   ([pmp_slot_abs_zero], [pmp_slot_abs_nonzero]); the argument of the PMP
-   syscalls is a 64-bit word that fits in 32 bits ([u32_of_u64_nat]). *)
 Elpi Barocq.rewrite "cond" pmp_slot_abs_zero.
 Elpi Barocq.rewrite "cond" pmp_slot_abs_nonzero.
 Elpi Barocq.rewrite "cond" u32_of_u64_nat.

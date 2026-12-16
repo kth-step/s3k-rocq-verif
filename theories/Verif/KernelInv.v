@@ -6,32 +6,17 @@ From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs Gen.
 From S3K.Verif Require Import AbsTactics CapAbs CapInv ProcAbs KernelAbs.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
-(** * Invariant of the kernel state
+(** * Invariant of the kernel state *)
 
-As [wkernel_wf] of HOL4, the invariant has two parts: the well-formedness
-[kernel_wf] of the abstract state, from the specification, and [repr_wf],
-facts about the concrete representation that the abstraction forgets. The
-preservation of [kernel_wf] by the operations of the specification does not
-depend on the implementation. *)
+(** ** Representation well-formedness *)
 
-(** ** Representation
-
-As [wkernel_repr_wf] of HOL4, with in addition what follows from representing
-an empty capability slot by its free extent ([cap_repr_wf]). Unlike HOL4, it
-says nothing about the configuration of PMP entries ([wproc_wf],
-[wpmpconf_wf]): no refinement proof needs it. *)
-
-(** A non-empty monitor capability controls a process ([wmon_cap_wf]); the
-abstraction cannot tell the identifiers [0] and [1] apart. *)
+(* Monitor capability: pid always valid. *)
 Definition mon_cap_repr_wf (b : Types_mon_t) : Prop :=
   b.(types_mon_t_cfree) <> Int64.zero -> b.(types_mon_t_pid) <> Int64.zero.
 
-(** A memory capability is within the address space, its slot is a PMP entry,
-and its permissions are the three permission bits ([wmem_cap_wf]); the
-abstraction maps larger slots to none and ignores the other bits. *)
+(* Memory capability *)
 Definition mem_cap_repr_wf (b : Types_mem_t) : Prop :=
   w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT /\
   Z.to_nat (Int.unsigned b.(types_mem_t_slot)) <= PMP_CNT /\

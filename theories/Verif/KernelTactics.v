@@ -39,7 +39,7 @@ Ltac sched_table_facts :=
   end.
 
 Ltac wp_bound_hook ::=
-  cap_table_facts; proc_table_facts; sched_table_facts; cr_unfold_goal; barocq_simpl "records" goal;
+  cap_table_facts; proc_table_facts; sched_table_facts; cbn; barocq_simpl "records" goal;
   change int64_to_nat with w2n.
 
 (** Preconditions that are not bounds: a process identifier given by a word
@@ -50,24 +50,21 @@ Ltac wp_pre_hook ::=
   | |- id_abs _ = Some _ => eapply id_abs_nonzero; wp_bound
   end.
 
-(** Facts entering the context: their header projections and [int64_to_nat].
-Not the configuration parameters: specifications state their preconditions with
-them, which side conditions only read as the implementation's constants. *)
+(* Simplify the generic capability projection for hypothesis entering contex *)
 Ltac wp_hyp_hook H ::=
-  simpl cr_owner in H; simpl cr_free in H; simpl cr_size in H; simpl cr_data in H;
-  change int64_to_nat with w2n in H.
+  simpl cr_owner in H; simpl cr_free in H; simpl cr_size in H; simpl cr_data in H.
 
 (** ** The abstraction of final states *)
 
 (** Error codes: equal by computation, or a success code carrying a natural
 number equal to the value of the concrete word. *)
 Ltac err_eq :=
-  rewrite ?I64_of_u64_id; cr_unfold_goal; field_norm_goal;
+  rewrite ?I64_of_u64_id; cbn; field_norm_goal;
   first [ reflexivity
         | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_bound ].
 
 Ltac kabs_norm :=
-  repeat progress (cr_unfold_goal; field_norm_goal;
+  repeat progress (cbn; field_norm_goal;
                    barocq_simpl "abs" goal; barocq_simpl "cond" erewrite;
                    autorewrite with wp_norm;
                    abs_ids; abs_results).
@@ -124,7 +121,7 @@ satisfies the kind-specific part of the invariant. *)
 (all fields set to zero), or it is not empty (its free extent is non-zero). *)
 Ltac repr_slot_zero :=
   let Hz := fresh "Hz" in
-  intros Hz; cap_bounds; cr_unfold; field_norm;
+  intros Hz; cap_bounds; cbn in *; field_norm;
   first [ repeat match goal with |- context[?v <| _ := _ |>] => is_var v; destruct v end;
           reflexivity
         | exfalso; match type of Hz with
@@ -135,7 +132,7 @@ Ltac repr_slot_zero :=
 capability it was made from. *)
 Ltac repr_mon_slot :=
   let Hnz := fresh "Hnz" in
-  unfold mon_cap_repr_wf; intros Hnz; cap_bounds; cr_unfold; field_norm;
+  unfold mon_cap_repr_wf; intros Hnz; cap_bounds; cbn in *; field_norm;
   first [ exfalso; apply Hnz; reflexivity
         | eapply repr_wf_mon_pid; eassumption ].
 
@@ -154,7 +151,7 @@ bounds; a slot set to none is zero. *)
    on another bound, e.g. [_ <= MEM_ADDR_LIMIT], would unify [PMP_CNT] with
    [MEM_ADDR_LIMIT = 2 ^ 56] and compute the unary [nat], which never ends. *)
 Ltac repr_mem_slot :=
-  unfold mem_cap_repr_wf; cr_unfold_goal; field_norm_goal;
+  unfold mem_cap_repr_wf; cbn; field_norm_goal;
   split_and!;
   first [ assumption
         | lazymatch goal with
@@ -190,14 +187,7 @@ Ltac repr_finish :=
 (** ** Final states
 
 [ks_settle] reduces the abstract side of the leaves of [ks_run] to the
-abstract result. It puts it in the normal form of the abstraction ("abs",
-[cap_get] and the size of abstracted tables), rewrites it with what the run
-established ([abs_rw]), and then, until the goal no longer changes, decodes
-the abstractions that the specification branches on where the context decides
-them ("cond", e.g. the PMP slots and empty slots; [abs_id_cases] for
-identifiers), rewrites with the results of the run, and takes the decisions
-([abs_decide]). A child carved from the end of a free extent has its base as
-[a + (b - c)], the form of the specification. *)
+abstract result. *)
 Ltac ks_settle :=
   cbn; field_norm; idx_norm;
   barocq_simpl "abs" goal;
@@ -215,16 +205,7 @@ Ltac ks_finish :=
     split; [apply some_pair_eq; [kabs_eq | err_eq] | repr_finish ]
   end.
 
-(** ** Stepping both sides
-
-[ks_run] is [wp_run] stepping both sides of a refinement together. It first puts
-the abstract side of the goal in the normal form of the abstraction ("abs"), in
-which the specifications of the helpers are stated, once: it only mentions the
-abstraction of the initial state. It then runs the concrete side, and after
-each step rewrites the abstract side with the results the step established
-([abs_rw]), and takes the tests decided by a hypothesis or by the size of a
-process table ([procs_wf]). On a goal without an abstract side, it is
-[wp_run]. *)
+(** ** Stepping both sides *)
 Ltac ks_sync :=
   cbn;
   abs_rw;

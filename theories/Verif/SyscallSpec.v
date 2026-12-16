@@ -417,7 +417,7 @@ Proof.
   unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
   rewrite kabs_kmon_tbl, kabs_kptable.
   pose proof Hplt. ks_run.
-  all: cap_fields; cbn [negb]; abs_decide; cbv iota; sys_ret_finish.
+  all: cbn; barocq_simpl "records" goal; cbn; abs_decide; cbv iota; sys_ret_finish.
 Qed.
 
 (** *** Yield to a monitored process
@@ -433,7 +433,7 @@ Proof.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
   rewrite kabs_kmon_tbl, kabs_kptable.
   ks_run.
-  all: cap_fields; cbn [negb]; cbv iota.
+  all: cbn; barocq_simpl "records" goal; cbn; cbv iota.
   2-3: unfold Syscall_keep; split;
     [ rewrite (sys_finish_same _ false) by (barocq_simpl "records" goal; done);
       barocq_simpl "abs" goal; barocq_simpl "records" goal; reflexivity
