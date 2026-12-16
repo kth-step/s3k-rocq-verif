@@ -217,10 +217,12 @@ Ltac wp_step_sync sync :=
   end.
 
 (** Error report for [wp_run]. *)
-(* FIXME suppress error message during regular build *)
 Module WpReport.
   Import Ltac2.Ltac2.
   Ltac2 Type exn ::= [ WpStepApplies ].
+
+  (** Enable with [#[local] Ltac2 Set WpReport.debug := true.] *)
+  Ltac2 mutable debug : bool := false.
 
   (** The message of a failure, without the wrapper [Init.Internal err:( )]
   that Ltac2 puts around the errors of Ltac1. *)
@@ -239,15 +241,17 @@ Module WpReport.
     end.
 
   Ltac2 report (m : constr) (step : unit -> unit) :=
-    match Control.case (fun () => step (); Control.zero WpStepApplies) with
-    | Err WpStepApplies => ()
-    | Err e =>
-      Message.print
-        (Message.concat (Message.of_string "wp_run: stopped at ")
-          (Message.concat (Message.of_constr m)
-            (Message.concat (Message.break 1 2) (Message.of_string (message_of_exn e)))))
-    | Val _ => ()
-    end.
+    if debug then
+      match Control.case (fun () => step (); Control.zero WpStepApplies) with
+      | Err WpStepApplies => ()
+      | Err e =>
+        Message.print
+          (Message.concat (Message.of_string "wp_run: stopped at ")
+            (Message.concat (Message.of_constr m)
+              (Message.concat (Message.break 1 2) (Message.of_string (message_of_exn e)))))
+      | Val _ => ()
+      end
+    else ().
   (** From Ltac1: the computation [m] and the [sync] thunk of the run. *)
   Ltac2 report1 (m : Ltac1.t) (sync : Ltac1.t) :=
     report (Option.get (Ltac1.to_constr m))
