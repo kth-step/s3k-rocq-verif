@@ -224,53 +224,53 @@ Qed.
 
 (** *** PMP entries
 
-The entry [slot] (zero-based), below the number of entries. *)
+The entry [slot] (zero-based, a 32-bit word), below the number of entries. *)
 
 Lemma Proc_pmp_is_set_spec slot :
-  w2n slot < PMP_CNT ->
+  Z.to_nat (Int.unsigned slot) < PMP_CNT ->
   wp (Proc_pmp_is_set kb pid slot) (fun b => exists proc,
     ptable_get p (array_abs proc_abs kb.(types_kstate_procs)) = Some proc /\
     length proc.(ppmp) = PMP_CNT /\
-    if b then exists e, proc_pmp_get proc (num2pmpreg_t (w2n slot)) = Some e
-    else proc_pmp_get proc (num2pmpreg_t (w2n slot)) = None).
+    if b then exists e, proc_pmp_get proc (num2pmpreg_t (Z.to_nat (Int.unsigned slot))) = Some e
+    else proc_pmp_get proc (num2pmpreg_t (Z.to_nat (Int.unsigned slot))) = None).
 Proof.
   intros Hs. unfold Proc_pmp_is_set, Proc_pmp_cfg_shift. pid_index Hpid.
-  rewrite shl_3 by word_lia. wp_run. idx_norm.
+  rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm.
   rewrite pmp_abs_is_set by word_lia.
   eexists. split_and!; [eassumption | by rewrite proc_abs_ppmp, pmp_abs_length |].
   unfold proc_pmp_get. rewrite proc_abs_ppmp, pmpreg_t2num_num2pmpreg_t by done.
-  destruct (pmp_abs _ !! w2n slot ≫= pmpconf_view) eqn:E; cbn; [by eexists | done].
+  destruct (pmp_abs _ !! Z.to_nat (Int.unsigned slot) ≫= pmpconf_view) eqn:E; cbn; [by eexists | done].
 Qed.
 
 (** Setting an entry to the configuration given by the configuration byte
 [conf] and the address [addr] ([pmpconf_of]). Stated on the arguments only, so
 that [wp_run] applies it to a call. *)
 Lemma Proc_pmp_set_spec slot conf addr :
-  w2n slot < PMP_CNT ->
+  Z.to_nat (Int.unsigned slot) < PMP_CNT ->
   wp (Proc_pmp_set kb pid slot conf addr) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
-    ptable_pmp_upd p (num2pmpreg_t (w2n slot)) (Some (pmpconf_of conf addr))
+    ptable_pmp_upd p (num2pmpreg_t (Z.to_nat (Int.unsigned slot))) (Some (pmpconf_of conf addr))
       (array_abs proc_abs kb.(types_kstate_procs)) =
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
   intros Hs. unfold Proc_pmp_set, Proc_pmp_cfg_shift. pid_index Hpid.
-  rewrite shl_3 by word_lia. wp_run. idx_norm. simplify_eq.
+  rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm. simplify_eq.
   (* the entries of the process, as the specification sets them ([pmp_abs_set]) *)
   eexists; split_and!; [reflexivity | apply ptable_pmp_upd_set | eapply procs_wf_set_pmp];
     try done; apply pmp_abs_set; word_lia.
 Qed.
 
 Lemma Proc_pmp_clear_spec slot :
-  w2n slot < PMP_CNT ->
+  Z.to_nat (Int.unsigned slot) < PMP_CNT ->
   wp (Proc_pmp_clear kb pid slot) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
-    ptable_pmp_upd p (num2pmpreg_t (w2n slot)) None (array_abs proc_abs kb.(types_kstate_procs)) =
+    ptable_pmp_upd p (num2pmpreg_t (Z.to_nat (Int.unsigned slot))) None (array_abs proc_abs kb.(types_kstate_procs)) =
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
   intros Hs. unfold Proc_pmp_clear, Proc_pmp_cfg_shift. pid_index Hpid.
-  rewrite shl_3 by word_lia. wp_run. idx_norm. simplify_eq.
+  rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm. simplify_eq.
   (* the entries of the process, as the specification clears them ([pmp_abs_clear]) *)
   eexists; split_and!; [reflexivity | apply ptable_pmp_upd_set | eapply procs_wf_set_pmp];
     try done; apply pmp_abs_clear; word_lia.

@@ -35,6 +35,16 @@ Proof.
   apply Int64.unsigned_range_2.
 Qed.
 
+(** And so does a 32-bit index. *)
+Lemma usize_to_nat_of_u32 (i : int) :
+  usize_to_nat (USIZE.of_u32 i) = Z.to_nat (Int.unsigned i).
+Proof.
+  unfold usize_to_nat, USIZE.of_u32. f_equal.
+  apply Ptrofs.unsigned_repr. pose proof (Int.unsigned_range i).
+  replace Ptrofs.max_unsigned with Int64.max_unsigned by done.
+  change Int.modulus with 4294967296%Z in *. change Int64.max_unsigned with 18446744073709551615%Z. lia.
+Qed.
+
 Local Opaque Archi.ptr64 Wordsize_Ptrofs.wordsize.
 
 (** ** Machine integers

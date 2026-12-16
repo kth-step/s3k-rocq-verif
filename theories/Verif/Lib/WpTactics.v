@@ -19,7 +19,7 @@ in bounds ([wp_bound]) and 2. Preconditions of specifications ([wp_pre]). *)
 condition introduced as hypothesis to the context. *)
 (* FIXME separate bool_decide and arithmetic normalization *)
 Create Rewrite HintDb wp_norm.
-#[export] Hint Rewrite usize_to_nat_of_u64 ltu_nat cmpu_le_nat cmpu_ge_nat cmpu_gt_nat cmpu_ne_eq eq_dec_bool
+#[export] Hint Rewrite usize_to_nat_of_u64 usize_to_nat_of_u32 ltu_nat cmpu_le_nat cmpu_ge_nat cmpu_gt_nat cmpu_ne_eq eq_dec_bool
   int_cmpu_ne_eq int_eq_dec_bool w2n_of_u32
   @length_insert I64_of_u64_id w2n_repr_0 w2n_repr_1 int_unsigned_repr_0 int_unsigned_repr_1 : wp_norm.
 #[export] Hint Rewrite <- @bool_decide_not @bool_decide_or @bool_decide_and : wp_norm.
@@ -73,7 +73,7 @@ Ltac wp_bound :=
   wp_bound_prep;
   first [ done | eassumption | congruence | word_lia ].
 
-#[export] Hint Rewrite w2n_add w2n_sub int_unsigned_sub_nat w2n_modu using wp_bound : wp_norm.
+#[export] Hint Rewrite w2n_add w2n_sub int_unsigned_sub_nat w2n_modu u32_of_u64_nat using wp_bound : wp_norm.
 
 (** Project-specific solver of preconditions that are not bounds. It
 must solve the goal or fail. *)
