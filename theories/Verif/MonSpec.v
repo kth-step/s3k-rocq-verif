@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics CapSpec KernelAbs KernelInv KernelTactics ProcSpec.
 
 Import IntopNotations.
@@ -73,7 +73,7 @@ Proof.
   destruct (decide (types_mon_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    barocq_simpl "pure" erewrite. f_equal. f_equal. symmetry. by apply nat_to_int64_S_pred, Hpid.
+    barocq_simpl "pure" erewrite. f_equal. f_equal. specialize (Hpid Hnz). word_lia.
 Qed.
 
 (** The specifications above are used by [wp_run] on calls of the helpers. *)

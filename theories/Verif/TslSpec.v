@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
 From S3K.Verif Require Import CapAbs CapTactics CapSpec KernelAbs KernelInv KernelTactics SchedAbs
   SchedSpec.
 
@@ -55,7 +55,7 @@ Proof.
   destruct (decide (types_tsl_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    barocq_simpl "pure" erewrite. f_equal. by rewrite nat_to_int64_w2n.
+    barocq_simpl "pure" erewrite. repeat f_equal. word_lia.
 Qed.
 
 Lemma Tsl_introspect_raw1_spec ks j v :
@@ -72,7 +72,7 @@ Proof.
   intros Hv Hrepr. unfold Tsl_introspect_raw1. wp_run. idx_norm. simplify_eq.
   destruct (decide (types_tsl_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
-  - rewrite cap_abs_nonempty by done. cbn. by rewrite !nat_to_int64_w2n.
+  - rewrite cap_abs_nonempty by done. cbn. repeat f_equal; word_lia.
 Qed.
 
 (** The specifications above are used by [wp_run] on calls of the helpers. *)

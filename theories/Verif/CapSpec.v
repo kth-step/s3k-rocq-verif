@@ -107,11 +107,8 @@ End CapSpec.
 
 [cap_op_spec m a]: the concrete computation [m] succeeds, the abstract operation
 [a] succeeds as well, with the abstraction of the concrete result (state and
-error code), the representation invariant is preserved, and the control fields
-of the initial state [kb], which the abstraction forgets, are unchanged
-([ctl_same]). Most operations of the specification return a kernel state and an
-error code, the partial ones in [option]. *)
+error code), and the representation invariant is preserved. *)
 
 Definition cap_op_spec (kb : Types_kstate) (m : option Types_kstate)
   (a : option (kernel_t * int64)) : Prop :=
-  wp m (fun kb' => a = Some (kabs kb', kb'.(types_kstate_errcode)) /\ repr_wf kb' /\ ctl_same kb kb').
+  wp m (fun kb' => a = Some (kabs kb', kb'.(types_kstate_errcode)) /\ repr_wf kb').

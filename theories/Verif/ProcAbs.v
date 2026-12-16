@@ -5,7 +5,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util proc.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs Gen.
-From S3K.Verif Require Import AbsTactics Bits S3KGen.
+From S3K.Verif Require Import AbsTactics Bits Config.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.

@@ -3,20 +3,14 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap exec.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif Require Import AbsTactics.
-From S3K.Verif.Lib Require Import Word Wp Abs Gen.
+From S3K.Verif Require Import AbsTactics Config.
+From S3K.Verif.Lib Require Import Word Wp WordZify Abs Gen.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
-(** * Abstraction of concrete capability tables
+(** * Abstraction of concrete capability tables *)
 
-Concrete capabilities of every kind (monitor, time slice, memory) share a
-header (owner, free extent, size) and differ in their data. A [CapRepr]
-instance tells how to read the header and the abstract data off a concrete
-capability record, and which record is the empty slot; abstraction,
-invariant and commuting lemmas are then generic. *)
-
+(** [B]: Barocq capability type, [A]: abstract capability data type. *)
 Class CapRepr (B A : Type) := {
   cr_owner : B -> int64;
   cr_free : B -> int64;
@@ -35,7 +29,7 @@ Context {B A : Type} `{!CapRepr B A}.
 
 (** ** Abstraction *)
 
-(** A slot with no free extent is empty, as in HOL's [wmon_cap_abs]. *)
+(** A slot with cfree 0 is physically deleted and zeroed entirely. *)
 Definition cap_abs (b : B) : option (cap_t A) :=
   if Int64.eq (cr_free b) Int64.zero then None
   else Some {| cowner := id_abs (cr_owner b);
@@ -45,41 +39,32 @@ Definition cap_abs (b : B) : option (cap_t A) :=
 
 Definition cap_table_abs (t : list B) : cap_table_t A := array_abs cap_abs t.
 
-(** ** Invariant
+(** ** Invariant *)
 
-[cap_wf] collects the facts about a concrete table that the refinement proofs
-use. It follows from the well-formedness of the abstract table
-([ctable_wf]) and [cap_repr_wf], which says what the abstraction forgets: an
-empty slot (no free extent) is the zero record ([cap_wf_of_ctable_wf] below). *)
-
+(** Representation well-formedness. If cfree is zero, then the capability
+is zeroed. *)
 Definition cap_repr_wf (t : list B) : Prop :=
   Forall (fun b => cr_free b = Int64.zero -> b = cr_zero) t.
 
+(** Well-formedness also present at the abstract level expressed concretely. *)
 Record cap_wf (sz : int64) (t : list B) : Prop := {
   cap_wf_len : length t = w2n sz;
   cap_wf_empty : forall i b, t !! i = Some b ->
     cr_free b = Int64.zero -> cr_owner b = Int64.zero;
-  (* The owner of a slot, if any, is a process. *)
   cap_wf_owner : forall i b p, t !! i = Some b -> id_abs (cr_owner b) = Some p -> p < PROC_CNT;
-  (* The following follow from HOL's [ctable_wf] ([cap_get_bound] and nesting). *)
   cap_wf_free_le : forall i b, t !! i = Some b -> w2n (cr_free b) <= w2n (cr_size b);
-  (* Every slot, empty or not, is within the table: the fields of a capability
-     are bounded by the size of the table, so that their sums do not overflow. *)
   cap_wf_range : forall i b, t !! i = Some b -> i + w2n (cr_size b) <= length t;
   cap_wf_child : forall i b bj, t !! i = Some b -> cr_free b <> Int64.zero ->
     w2n (cr_free b) < w2n (cr_size b) ->
     t !! (i + w2n (cr_free b)) = Some bj -> cr_free bj <> Int64.zero ->
     w2n (cr_free b) + w2n (cr_free bj) <= w2n (cr_size b);
-  (* The most recently derived child, if any, is not empty. *)
   cap_wf_child_nonempty : forall i b bj, t !! i = Some b -> cr_free b <> Int64.zero ->
     w2n (cr_free b) < w2n (cr_size b) ->
     t !! (i + w2n (cr_free b)) = Some bj -> cr_free bj <> Int64.zero;
 }.
 
-(** The invariant of one table, as the refinement proofs use it: [cap_wf],
-[cap_repr_wf], and a property [P] of each non-empty slot, specific to the kind
-of capability (e.g. the process a monitor capability controls exists). A read
-of the table returns what it says about the slot read. *)
+(** Capability table general well-formeness, representation well-formedness, and invariants
+about each capability slot. *)
 Record ctable_inv (sz : int64) (P : B -> Prop) (t : list B) : Prop := {
   ctable_inv_wf : cap_wf sz t;
   ctable_inv_repr : cap_repr_wf t;
@@ -91,7 +76,6 @@ Record ctable_inv (sz : int64) (P : B -> Prop) (t : list B) : Prop := {
 Lemma cap_abs_empty b : cr_free b = Int64.zero -> cap_abs b = None.
 Proof. unfold cap_abs. intros ->. done. Qed.
 
-(** A non-empty slot is the capability given by its fields. *)
 Lemma cap_abs_nonempty b :
   cr_free b <> Int64.zero ->
   cap_abs b = Some {| cowner := id_abs (cr_owner b);
@@ -100,7 +84,6 @@ Lemma cap_abs_nonempty b :
                       cdata := cr_data b |}.
 Proof. intros Hne. unfold cap_abs. by rewrite eq_dec_bool, bool_decide_eq_false_2. Qed.
 
-(** A non-empty slot and its abstract capability. *)
 Lemma cap_abs_Some b c :
   cap_abs b = Some c ->
   cr_free b <> Int64.zero /\
@@ -221,9 +204,8 @@ Proof.
     pose proof (Hdisj i k (conj Hne Hki')) as E. rewrite (Hget _ _ Hbk Hnk) in E. done.
 Qed.
 
-(** The child read by revoke: the slot after the free extent of a non-empty
-slot [b] that has children. It is not empty, its free extent fits in the
-extent of [b], and it has the properties of the slots of the table. *)
+(** Invariants relating a capability and it's child *)
+(* FIXME: cut down *)
 Lemma ctable_inv_child sz P t i b bj :
   ctable_inv sz P t -> t !! i = Some b -> cr_free b <> Int64.zero ->
   w2n (cr_free b) < w2n (cr_size b) -> t !! (i + w2n (cr_free b)) = Some bj ->
@@ -246,12 +228,7 @@ Proof.
   - exact (Hslot _ _ Hbj Hnej).
 Qed.
 
-(** ** Facts of a slot looked up
-
-What a run learns about a slot when it is looked up ([Barocq.lookup] below):
-its bounds and the length of the table, from [cap_wf] (which proofs about a
-table with a [ctable_inv] also put in the context, e.g. [mon_facts]); its
-property [P] and its abstraction, if it is not empty. *)
+(** ** Facts of a slot looked up *)
 
 Lemma cap_lookup_wf sz t i b :
   t !! i = Some b -> cap_wf sz t ->
@@ -263,8 +240,6 @@ Proof.
     | exact (cap_wf_len _ _ Hwf)].
 Qed.
 
-(** The owner of a slot, if it is the process [p] (e.g. the caller, whose
-authorization established it): [p] is a process. *)
 Lemma cap_lookup_owner sz t i b p :
   t !! i = Some b -> cap_wf sz t -> id_abs (cr_owner b) = Some p -> p < PROC_CNT.
 Proof. intros Hb Hwf. exact (cap_wf_owner _ _ Hwf _ _ _ Hb). Qed.
@@ -286,42 +261,16 @@ Elpi Barocq.lookup "cap_lookup_owner".
 Elpi Barocq.lookup "cap_lookup_slot".
 Elpi Barocq.lookup "cap_lookup_abs".
 
-(** ** Words as the specification encodes them *)
-
-Lemma nat_to_int64_w2n w : nat_to_int64 (w2n w) = w.
-Proof.
-  unfold nat_to_int64, w2n. rewrite Z2Nat.id by apply Int64.unsigned_range.
-  apply Int64.repr_unsigned.
-Qed.
-
-(** A non-zero identifier stored one-based, as the specification encodes it. *)
-Lemma nat_to_int64_add a b n : w2n b = n -> nat_to_int64 (w2n a + n) = Int64.add a b.
-Proof.
-  intros <-. unfold nat_to_int64, w2n, Int64.add. f_equal.
-  pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b). lia.
-Qed.
-
-Lemma nat_to_int64_S_pred w : w <> Int64.zero -> nat_to_int64 (S (w2n w - 1)) = w.
-Proof.
-  intros Hw. apply unsigned_nonzero in Hw. pose proof (Int64.unsigned_range w).
-  replace (S (w2n w - 1)) with (w2n w) by (unfold w2n; lia). apply nat_to_int64_w2n.
-Qed.
-
-(** The owner as the specification encodes it ([Some p] as [p + 1]) is the
-stored word. *)
 Lemma id_abs_word w :
   match id_abs w with None => Int64.zero | Some v => nat_to_int64 (S v) end = w.
 Proof.
   destruct (id_abs w) as [v|] eqn:E.
   - pose proof (id_abs_Some_nonzero _ _ E) as Hnz. apply unsigned_nonzero in Hnz.
     unfold id_abs in E. destruct (Int64.eq w Int64.zero); [done|]. injection E as <-.
-    pose proof (Int64.unsigned_range w).
-    replace (S (w2n w - 1)) with (w2n w) by (unfold w2n; lia). apply nat_to_int64_w2n.
+    word_lia.
   - symmetry. by apply id_abs_None.
 Qed.
 
-
-(** ** Header of a capability *)
 
 (** The packed header of the fields of a capability, as the specification packs
 their abstraction (that of a non-empty capability, [cap_abs_nonempty]). *)
@@ -329,20 +278,15 @@ Lemma Types_cap_header_pack_pure owner free size :
   Types_cap_header_pack owner free size =
   cap_header_pack (match id_abs owner with None => Int64.zero | Some v => nat_to_int64 (S v) end)
                   (nat_to_int64 (w2n free)) (nat_to_int64 (w2n size)).
-Proof. rewrite id_abs_word, !nat_to_int64_w2n. reflexivity. Qed.
+Proof. rewrite id_abs_word. f_equal; word_lia. Qed.
 
 Elpi Barocq.rewrite "pure" Types_cap_header_pack_pure.
 
-(** ** Table equations
-
-The normal form of the abstraction ([kabs_norm], in [KernelTactics]), for
-capability tables: the abstraction pushed through concrete inserts, abstract
-updates as inserts, and each slot either empty or the capability given by its
-fields, whichever its free extent shows (lemmas with premises, tagged
-"cond"). *)
 Lemma cap_set_insert {A} (l : cap_table_t A) i v : cap_set l (i, v) = <[i := v]> l.
 Proof. done. Qed.
 
+Elpi Barocq.rewrite "abs" cap_get_abs.
+Elpi Barocq.rewrite "abs" cap_table_abs_size.
 Elpi Barocq.rewrite "abs" cap_table_abs_insert.
 Elpi Barocq.rewrite "abs" cap_set_insert.
 Elpi Barocq.rewrite "cond" cap_abs_empty.

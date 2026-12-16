@@ -58,14 +58,7 @@ Proof.
   rewrite eq_dec_bool in E. apply bool_decide_eq_false_1 in E. word_lia.
 Qed.
 
-(** ** Options *)
-
-Lemma fmap_Some_eq {A B} (f : A -> B) (x : A) : f <$> Some x = Some (f x).
-Proof. done. Qed.
-
-(** ** Arrays
-
-A Barocq array is abstracted element-wise. *)
+(** ** Arrays *)
 
 Definition array_abs {A B} (f : A -> B) (t : list A) : list B := f <$> t.
 
@@ -86,7 +79,3 @@ Proof. apply list_fmap_insert. Qed.
 
 End array_abs.
 
-(** ** Pairs *)
-
-Lemma some_pair_eq {A B} (a a' : A) (b b' : B) : a = a' -> b = b' -> Some (a, b) = Some (a', b').
-Proof. by intros -> ->. Qed.

@@ -69,7 +69,6 @@ The verification work is structured as follows:
  │   ├── Abs.v           # Data-refinement combinators
  │   └── AbsTactics.v    # Tactics for the abstract side of a refinement
  ├── Bits.v              # Bit fields of machine words (flags, bytes)
- ├── S3KGen.v            # Generated lemmas about the S3K shallow embedding
  ├── Config.v            # Link of the specification's configuration to the implementation's
  ├── CapAbs.v            # Abstraction of capability tables
  ├── CapTactics.v        # Tactics for capability tables, generic over kinds

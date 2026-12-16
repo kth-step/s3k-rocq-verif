@@ -73,11 +73,36 @@ Proof.
   intros Ha Hb. unfold sys_finish. rewrite Ha, Int64.eq_true, Hb, Hob. reflexivity.
 Qed.
 
-Lemma sys_op_of_cap_op m a : cap_op_spec kb m a -> sys_op_spec ob p m (exec_syscall_finish p a).
+(** The control fields, which the abstraction forgets and [cap_op_spec] does
+not speak of, are those of [kb] in the result of a successful [m]. *)
+Definition ctl_frame (m : option Types_kstate) : Prop :=
+  forall kb', m = Some kb' ->
+  kb'.(types_kstate_active_pid) = ob /\ kb'.(types_kstate_reload) = false.
+
+Lemma sys_op_of_cap_op m a :
+  ctl_frame m -> cap_op_spec kb m a -> sys_op_spec ob p m (exec_syscall_finish p a).
 Proof.
-  intros H. eapply wp_mono; [exact H|]. intros kb' (-> & Hr & Ha & Hl). split; [|done].
-  rewrite (sys_finish_same _ false) by congruence. reflexivity.
+  intros Hf (kb' & Hm & -> & Hr). exists kb'. split; [done|]. split; [|done].
+  destruct (Hf _ Hm). rewrite (sys_finish_same _ false) by done. reflexivity.
 Qed.
+
+(** [ctl_frame m]: [m] is unfolded down to updates of [kb]. *)
+Local Ltac head_of t := lazymatch t with ?f _ => head_of f | _ => t end.
+
+Local Ltac ctl_frame :=
+  intros ?kb' ?Hm;
+  repeat match goal with
+  | H : (let _ := _ in _) = Some _ |- _ => cbv zeta in H
+  | H : Option.bind ?m _ = Some _ |- _ =>
+      let E := fresh "E" in destruct m eqn:E; cbn [Option.bind] in H; [|discriminate H]
+  | H : Option.ret _ = Some _ |- _ => injection H as H
+  | H : Some _ = Some _ |- _ => injection H as H
+  | H : (if ?b then _ else _) = Some _ |- _ => destruct b
+  | H : ?l = @Some Types_kstate _ |- _ =>
+      let h := head_of l in is_const h; unfold h in H
+  end;
+  subst; barocq_simpl "records" goal; cbn [types_kstate_active_pid types_kstate_reload];
+  split; congruence.
 
 (** An arm that only sets the error code. *)
 Lemma sys_err e :
@@ -124,35 +149,35 @@ Qed.
 
 Theorem syscall_mon_delete_spec i :
   sys_op_spec ob p (Mon_delete kb ob i) (exec_syscall_mon_delete (kabs kb) p i).
-Proof. exact (sys_op_of_cap_op _ _ (mon_delete_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. refine (sys_op_of_cap_op _ _ _ (mon_delete_spec kb p ob _ i Hinv Hob eq_refl)). ctl_frame. Qed.
 
 Theorem syscall_mon_derive_spec i cs :
   sys_op_spec ob p (Mon_derive kb ob i cs) (exec_syscall_mon_derive (kabs kb) p i cs).
-Proof. exact (sys_op_of_cap_op _ _ (mon_derive_spec kb p ob _ i _ cs Hinv Hob eq_refl eq_refl)). Qed.
+Proof. refine (sys_op_of_cap_op _ _ _ (mon_derive_spec kb p ob _ i _ cs Hinv Hob eq_refl eq_refl)). ctl_frame. Qed.
 
 Theorem syscall_mon_revoke_spec i :
   sys_op_spec ob p (Mon_revoke kb ob i) (exec_syscall_mon_revoke (kabs kb) p i).
-Proof. exact (sys_op_of_cap_op _ _ (mon_revoke_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. refine (sys_op_of_cap_op _ _ _ (mon_revoke_spec kb p ob _ i Hinv Hob eq_refl)). ctl_frame. Qed.
 
 Theorem syscall_tsl_delete_spec i :
   sys_op_spec ob p (Tsl_delete kb ob i) (exec_syscall_tsl_delete (kabs kb) p i).
-Proof. exact (sys_op_of_cap_op _ _ (tsl_delete_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. refine (sys_op_of_cap_op _ _ _ (tsl_delete_spec kb p ob _ i Hinv Hob eq_refl)). ctl_frame. Qed.
 
 Theorem syscall_tsl_derive_spec i cs ts :
   sys_op_spec ob p (Tsl_derive kb ob i cs ts) (exec_syscall_tsl_derive (kabs kb) p i cs ts).
-Proof. exact (sys_op_of_cap_op _ _ (tsl_derive_spec kb p ob _ i _ cs _ ts Hinv Hob eq_refl eq_refl eq_refl)). Qed.
+Proof. refine (sys_op_of_cap_op _ _ _ (tsl_derive_spec kb p ob _ i _ cs _ ts Hinv Hob eq_refl eq_refl eq_refl)). ctl_frame. Qed.
 
 Theorem syscall_tsl_revoke_spec i :
   sys_op_spec ob p (Tsl_revoke kb ob i) (exec_syscall_tsl_revoke (kabs kb) p i).
-Proof. exact (sys_op_of_cap_op _ _ (tsl_revoke_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. refine (sys_op_of_cap_op _ _ _ (tsl_revoke_spec kb p ob _ i Hinv Hob eq_refl)). ctl_frame. Qed.
 
 Theorem syscall_mem_delete_spec i :
   sys_op_spec ob p (Mem_delete kb ob i) (exec_syscall_mem_delete (kabs kb) p i).
-Proof. exact (sys_op_of_cap_op _ _ (mem_delete_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. refine (sys_op_of_cap_op _ _ _ (mem_delete_spec kb p ob _ i Hinv Hob eq_refl)). ctl_frame. Qed.
 
 Theorem syscall_mem_revoke_spec i :
   sys_op_spec ob p (Mem_revoke kb ob i) (exec_syscall_mem_revoke (kabs kb) p i).
-Proof. exact (sys_op_of_cap_op _ _ (mem_revoke_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. refine (sys_op_of_cap_op _ _ _ (mem_revoke_spec kb p ob _ i Hinv Hob eq_refl)). ctl_frame. Qed.
 
 Theorem syscall_mon_suspend_spec i b :
   sys_op_spec ob p (Mon_suspend kb ob i (Int64.cmpu Integers.Cne b (Int64.repr 0)))
@@ -163,7 +188,7 @@ Proof.
   { intros d. rewrite cmpu_ne_eq, eq_dec_bool. change (Int64.repr 0) with Int64.zero.
     rewrite <- bool_decide_not. apply bool_decide_ext. done. }
   unfold exec_syscall_mon_suspend. rewrite E.
-  exact (sys_op_of_cap_op _ _ (mon_suspend_spec kb p ob _ i _ Hinv Hob eq_refl)).
+  refine (sys_op_of_cap_op _ _ _ (mon_suspend_spec kb p ob _ i _ Hinv Hob eq_refl)). ctl_frame.
 Qed.
 
 (** *** Calls through a monitor capability *)
@@ -200,27 +225,27 @@ Qed.
 Theorem syscall_mon_grant_spec i j :
   sys_op_spec ob p (Syscall_mon_grant kb ob i j) (exec_syscall_mon_grant (kabs kb) p i j).
 Proof.
-  exact (sys_mon_target i (fun t => Mon_transfer kb ob j t)
+  refine (sys_mon_target i (fun t => Mon_transfer kb ob j t)
     (fun ci => let '(ks', err) := exec_mon_transfer (kabs kb) p (w2n j) ci.(cdata).(mpid) in
                exec_syscall_ret1 ks' p false err)
-    (fun t c Ht _ => sys_op_of_cap_op _ _ (mon_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))).
+    (fun t c Ht _ => sys_op_of_cap_op _ _ _ (mon_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))). all: ctl_frame.
 Qed.
 
 Theorem syscall_tsl_grant_spec i j :
   sys_op_spec ob p (Syscall_tsl_grant kb ob i j) (exec_syscall_tsl_grant (kabs kb) p i j).
 Proof.
-  exact (sys_mon_target i (fun t => Tsl_transfer kb ob j t)
+  refine (sys_mon_target i (fun t => Tsl_transfer kb ob j t)
     (fun ci => let '(ks', err) := exec_tsl_transfer (kabs kb) p (w2n j) ci.(cdata).(mpid) in
                exec_syscall_ret1 ks' p false err)
-    (fun t c Ht _ => sys_op_of_cap_op _ _ (tsl_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))).
+    (fun t c Ht _ => sys_op_of_cap_op _ _ _ (tsl_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))). all: ctl_frame.
 Qed.
 
 Theorem syscall_mem_grant_spec i j :
   sys_op_spec ob p (Syscall_mem_grant kb ob i j) (exec_syscall_mem_grant (kabs kb) p i j).
 Proof.
-  exact (sys_mon_target i (fun t => Mem_transfer kb ob j t)
+  refine (sys_mon_target i (fun t => Mem_transfer kb ob j t)
     (fun ci => exec_syscall_finish p (exec_mem_transfer (kabs kb) p (w2n j) ci.(cdata).(mpid)))
-    (fun t c Ht _ => sys_op_of_cap_op _ _ (mem_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))).
+    (fun t c Ht _ => sys_op_of_cap_op _ _ _ (mem_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))). all: ctl_frame.
 Qed.
 
 (** *** PMP set *)
@@ -240,8 +265,8 @@ Proof.
   intros Hown. unfold sys_op_spec. wp_branch.
   - rewrite word2pmpreg_opt_large by word_lia. exact (sys_err _).
   - rewrite word2pmpreg_opt_slot by word_lia.
-    exact (sys_op_of_cap_op _ _ (mem_pmp_set_spec kb own ownb _ i reg conf Hinv Hown eq_refl
-             ltac:(word_lia))).
+    refine (sys_op_of_cap_op _ _ _ (mem_pmp_set_spec kb own ownb _ i reg conf Hinv Hown eq_refl
+             ltac:(word_lia))). ctl_frame.
 Qed.
 
 Theorem syscall_mem_set_spec i reg conf :
@@ -275,7 +300,7 @@ Proof.
   (* the same test on both sides *)
   rewrite cmpu_reg_cnt, cmpu_ge_nat. case_bool_decide.
   - exact (sys_err _).
-  - exact (sys_op_of_cap_op _ _ (mon_reg_set_spec kb p ob _ i reg v Hinv Hob eq_refl ltac:(word_lia))).
+  - refine (sys_op_of_cap_op _ _ _ (mon_reg_set_spec kb p ob _ i reg v Hinv Hob eq_refl ltac:(word_lia))). ctl_frame.
 Qed.
 
 (** *** Memory derive *)
@@ -293,8 +318,8 @@ Proof.
     2: { intros []. apply (f_equal int64_to_byte) in Hcond.
          by rewrite int64_to_byte_and, int64_to_byte_and_255, int64_to_byte_repr in Hcond by lia. }
     rewrite <- (int64_to_byte_and_255 perm).
-    exact (sys_op_of_cap_op _ _ (mem_derive_spec kb p ob _ i _ cs _ b _ s _ _
-             Hinv Hob eq_refl eq_refl eq_refl eq_refl Hcond eq_refl)).
+    refine (sys_op_of_cap_op _ _ _ (mem_derive_spec kb p ob _ i _ cs _ b _ s _ _
+             Hinv Hob eq_refl eq_refl eq_refl eq_refl Hcond eq_refl)). ctl_frame.
 Qed.
 
 (** *** Arms writing result registers

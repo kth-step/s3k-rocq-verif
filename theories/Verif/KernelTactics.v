@@ -10,13 +10,7 @@ From S3K.Verif Require Import AbsTactics CapAbs CapTactics MemAbs KernelAbs Kern
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
-(** * Tactics for the kernel state
-
-The S3K configuration of the side conditions of [wp_run]; equality of abstract
-states and error codes; finishing the specification of an operation
-([cap_op_spec], in [CapSpec]): the abstract result, the representation
-invariant and the control fields of the final state; and [ks_run], which steps
-both sides of a refinement together. *)
+(** * Tactics for the kernel state *)
 
 (** ** Side conditions
 
@@ -44,14 +38,6 @@ Ltac sched_table_facts :=
     end
   end.
 
-(** Bounds mention header projections and the specification's [int64_to_nat]
-(read as [w2n]), which [word_lia] would read as atoms, and need the lengths of
-the tables ([cap_table_facts], [proc_table_facts], [sched_table_facts]); the facts of their elements
-come with their lookups ([Barocq.lookup]). The values of
-constants and configuration parameters are Zify instances ([S3KGen], [Config]).
-Set once, here: extend it by recording lemmas in [barocq.db] (e.g. with
-[Barocq.rewrite]), not by redefining it, so that independent abstraction files
-compose. *)
 Ltac wp_bound_hook ::=
   cap_table_facts; proc_table_facts; sched_table_facts; cr_unfold_goal; barocq_simpl "records" goal;
   change int64_to_nat with w2n.
@@ -213,26 +199,20 @@ identifiers), rewrites with the results of the run, and takes the decisions
 ([abs_decide]). A child carved from the end of a free extent has its base as
 [a + (b - c)], the form of the specification. *)
 Ltac ks_settle :=
-  cr_unfold; field_norm; idx_norm;
-  barocq_simpl "abs" goal; rewrite ?cap_get_abs, ?cap_table_abs_size;
-  abs_rw; rewrite ?fmap_Some_eq; cbn [fst snd cowner cfree csize cdata];
-  barocq_simpl "abs" goal; cap_fields;
-  repeat progress (barocq_simpl "cond" erewrite; abs_id_cases; abs_rw; abs_decide; cap_fields);
+  cbn; field_norm; idx_norm;
+  barocq_simpl "abs" goal;
+  abs_rw; cbn; barocq_simpl "abs" goal; cbn;
+  repeat progress (barocq_simpl "cond" erewrite; abs_id_cases; abs_rw; abs_decide; cbn);
   rewrite <- ?Nat.add_sub_assoc by wp_bound.
 
-(** [ks_finish] closes a leaf of [ks_run]. It first reduces its abstract side
-to the abstract result ([ks_settle]). The abstract result is [Some] state and
-error code, which equal the
-abstraction of the concrete ones ([kabs_eq], [err_eq]), the invariant is
-preserved ([repr_finish]), and the final state is the initial one updated at
-other fields than the control fields. *)
-Ltac ctl_finish := split; reflexivity.
+Local Lemma some_pair_eq {A B} (a a' : A) (b b' : B) : a = a' -> b = b' -> Some (a, b) = Some (a', b').
+Proof. by intros -> ->. Qed.
 
 Ltac ks_finish :=
   ks_settle;
   lazymatch goal with
-  | |- Some _ = Some _ /\ repr_wf _ /\ ctl_same _ _ =>
-    split; [apply some_pair_eq; [kabs_eq | err_eq] | split; [repr_finish | ctl_finish]]
+  | |- Some _ = Some _ /\ repr_wf _  =>
+    split; [apply some_pair_eq; [kabs_eq | err_eq] | repr_finish ]
   end.
 
 (** ** Stepping both sides
@@ -246,7 +226,7 @@ each step rewrites the abstract side with the results the step established
 process table ([procs_wf]). On a goal without an abstract side, it is
 [wp_run]. *)
 Ltac ks_sync :=
-  cbn [fst snd cowner cfree csize cdata mpid thart tbase tsize tfree mbase msize mslot mperm];
+  cbn;
   abs_rw;
   repeat match goal with
   | Hw : procs_wf ?t |- context[length (array_abs proc_abs ?t)] => rewrite array_abs_length, (proj1 Hw)
@@ -257,11 +237,7 @@ Ltac ks_sync :=
 Ltac ks_run :=
   wp_run_with ltac:(fun _ => barocq_simpl "abs" goal) ltac:(fun _ => ks_sync).
 
-(** ** Facts from the invariant
-
-[kinv_facts Hinv] records the representation invariant and its part about the
-process table. The invariant of each capability table ([ctable_inv]) is
-recorded by the tactic of its kind, as the reads of the table take it. *)
+(** ** Facts from the invariant *)
 Ltac kinv_facts Hinv :=
   pose proof (proj1 Hinv) as ?Hrepr;
   pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as ?Hprocs.

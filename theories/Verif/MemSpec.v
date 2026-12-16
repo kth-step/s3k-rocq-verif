@@ -115,7 +115,7 @@ Proof.
   intros Hv Hrepr. unfold Mem_introspect_base. wp_run. idx_norm. simplify_eq.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
-  - rewrite cap_abs_nonempty by done. cbn. by rewrite nat_to_int64_w2n.
+  - rewrite cap_abs_nonempty by done. cbn. word_lia.
 Qed.
 
 Lemma Mem_introspect_size_spec ks j v :
@@ -127,7 +127,7 @@ Proof.
   intros Hv Hrepr. unfold Mem_introspect_size. wp_run. idx_norm. simplify_eq.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
-  - rewrite cap_abs_nonempty by done. cbn. by rewrite nat_to_int64_w2n.
+  - rewrite cap_abs_nonempty by done. cbn. word_lia.
 Qed.
 
 (** The specifications above are used by [wp_run] on calls of the helpers. *)

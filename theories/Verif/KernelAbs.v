@@ -5,21 +5,12 @@ From S3K.ExecSem Require Import util cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs.
 From S3K.Verif Require Import AbsTactics CapAbs.
-From S3K.Verif Require Export MonAbs TslAbs MemAbs ProcAbs SchedAbs.
-(* Exported: the tactics of [KernelTactics] and below use the generated and
-   configuration lemmas, which are only active where [S3KGen] and [Config]
-   are imported. *)
 From S3K.Verif.Lib Require Export Gen.
-From S3K.Verif Require Export S3KGen Config.
+From S3K.Verif Require Export MonAbs TslAbs MemAbs ProcAbs SchedAbs Config.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
-(** * Abstraction of the kernel state
-
-As [wkernel_abs] of HOL4: the abstraction is a function, defined field by
-field. The fields [sched_timeout], [active_pid], [reload] and [errcode] of the
-concrete state are outputs of the Barocq functions, and are not abstracted. *)
+(** * Abstraction of the kernel state *)
 
 Definition kabs (kb : Types_kstate) : kernel_t := {|
   kptable := array_abs proc_abs kb.(types_kstate_procs);
@@ -37,11 +28,6 @@ and its updates, e.g.
 and [kabs_set_types_kstate_errcode : kabs (kb <| types_kstate_errcode := e |>) = kabs kb]. *)
 Elpi Barocq.abs "kabs".
 
-(** ** Final states
-
-Equality of abstract states, field by field, and the equations of the
-normal form of the abstraction ([kabs_norm], in [KernelTactics]). *)
-
 Lemma kernel_t_ext k k' :
   kptable k = kptable k' -> ktsl_tbl k = ktsl_tbl k' -> kmon_tbl k = kmon_tbl k' ->
   kmem_tbl k = kmem_tbl k' -> ksched k = ksched k' -> k = k'.
@@ -54,15 +40,6 @@ Elpi Barocq.rewrite "abs" array_abs_insert.
 Elpi Barocq.rewrite "abs" ptable_set_insert.
 Elpi Barocq.rewrite "cond" sched_abs_set.
 Elpi Barocq.rewrite "cond" sched_get_lookup.
-
-(** ** Control fields
-
-The fields of the kernel state that the abstraction forgets: the active
-process and the reload flag. [ctl_same kb kb']: they are the same in [kb]
-and [kb']. *)
-Definition ctl_same (kb kb' : Types_kstate) : Prop :=
-  kb'.(types_kstate_active_pid) = kb.(types_kstate_active_pid) /\
-  kb'.(types_kstate_reload) = kb.(types_kstate_reload).
 
 (** ** Process updates *)
 
