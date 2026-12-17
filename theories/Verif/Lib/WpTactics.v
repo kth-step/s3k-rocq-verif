@@ -57,7 +57,7 @@ Ltac wp_bound_hook := idtac.
 (** ** Normal form on entry
 
 Branch conditions ([wp_norm_cond]) also make boolean connectives propositional;
-postconditions ([wp_norm_post]) keep them, for [abs_rw]. *)
+postconditions ([wp_norm_post]) keep them, for [wp_post_rw]. *)
 
 (** Project-specific normalization of a hypothesis entering the context. *)
 Ltac wp_hyp_hook H := idtac.
@@ -75,6 +75,45 @@ Ltac wp_norm_post H :=
   wp_pure_hyp_hook H;
   autounfold with wp_norm in H;
   wp_norm_finish H.
+
+(** A fact that a postcondition established, kept as a copy for [wp_post_rw]. *)
+Inductive post_fact (P : Prop) : Prop := PostFact (_ : P).
+
+Definition post_fact_get {P} (H : post_fact P) : P := match H with PostFact _ h => h end.
+
+Ltac wp_mark_post H :=
+  lazymatch type of H with
+  | _ = _ => let H' := fresh "Hrw" in pose proof (PostFact _ H) as H'
+  | _ => idtac
+  end.
+
+(** [wp_merge] merges two results of the same read ([a = Some x],
+[a = Some y], with [y] a variable). *)
+Ltac wp_merge :=
+  repeat match goal with
+  | H1 : ?a = Some ?x, H2 : ?a = Some ?y |- _ =>
+    is_var y; assert_fails (constr_eq x y);
+    rewrite H1 in H2; injection H2 as <-
+  end.
+
+(** [wp_post_rw] rewrites the equations that postconditions established
+both in goal and in hypotheses. *)
+Ltac wp_post_rw :=
+  wp_merge;
+  repeat match goal with
+  | H : post_fact (?a = ?b) |- _ =>
+    lazymatch b with context[a] => fail | _ => idtac end;
+    first [ lazymatch goal with |- context[a] => progress rewrite (post_fact_get H) end
+          | match goal with
+            | H' : ?T |- _ =>
+              assert_fails (constr_eq H' H);
+              lazymatch T with
+              | a = b => fail
+              | context[a] => progress rewrite (post_fact_get H) in H'
+              end
+            end ]
+  end;
+  cbv iota.
 
 Ltac wp_norm_cond H :=
   wp_pure_hyp_hook H;
@@ -141,7 +180,7 @@ Ltac wp_step :=
       first [ eapply wp_get; [solve [wp_bound] |]
             | let H := fresh "Hv" in let M := fresh "Hmark" in
               pose proof I as M; apply wp_get_lt;
-              [solve [wp_bound] | intros ?v H; wp_norm_post H; wp_lookup_hook M; clear M]
+              [solve [wp_bound] | intros ?v H; wp_norm_post H; wp_mark_post H; wp_lookup_hook M; clear M]
             | fail 1 "wp: Barray.get: the index is not proved in bounds by wp_bound" ]
   | |- wp (Barray.set _ _ _) _ =>
       first [ apply wp_set; [solve [wp_bound] |]
@@ -159,9 +198,9 @@ Ltac wp_open H :=
   cbv beta zeta in H;
   repeat match type of H with
   | ex _ => destruct H as [? H]
-  | _ /\ _ => let H' := fresh "Hpost" in destruct H as [H' H]; wp_norm_post H'
+  | _ /\ _ => let H' := fresh "Hpost" in destruct H as [H' H]; wp_norm_post H'; try wp_mark_post H'
   end;
-  try wp_norm_post H;
+  try wp_norm_post H; try wp_mark_post H;
   wp_lookup_hook M; clear M.
 
 (** Use a specification [spec : ... -> wp m P] for the computation [m] at hand.

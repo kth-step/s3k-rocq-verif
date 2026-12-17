@@ -5,7 +5,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
-From S3K.Verif Require Import CapAbs CapInv CapTactics CapSpec KernelAbs KernelInv KernelTactics ProcSpec.
+From S3K.Verif Require Import GenAbs CapAbs CapInv CapTactics CapSpec KernelAbs KernelInv KernelTactics ProcSpec.
 
 Import IntopNotations.
 
@@ -14,39 +14,42 @@ Local Open Scope nat_scope.
 
 (** * Specifications of the monitor helpers *)
 
-Lemma Mon_valid_access_spec ks ob o i :
+Lemma Mon_valid_access_spec ks ob i :
   mon_inv ks.(types_kstate_mon_table) ->
-  pid_abs ob = Some o ->
-  wp (Mon_valid_access ks ob i) (cap_read_post ks.(types_kstate_mon_table) o i).
+  ob <> Int64.zero ->
+  wp (Mon_valid_access ks ob i) (cap_read_post ks.(types_kstate_mon_table) ob i).
 Proof. intros Hi. unfold Mon_valid_access. apply (@cap_read_spec _ _ mon_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** [Mon_get_pid] returns the process controlled by an authorized monitor
 capability, and zero otherwise. *)
-Lemma Mon_get_pid_spec ks ob o i :
+Lemma Mon_get_pid_spec ks ob i :
   mon_wf ks.(types_kstate_mon_table) ->
-  pid_abs ob = Some o ->
+  ob <> Int64.zero ->
   wp (Mon_get_pid ks ob i) (fun p =>
     let t := ks.(types_kstate_mon_table) in
-    match cap_owner_get (mon_table_abs t) o (w2n i) with
+    match cap_owner_get (mon_table_abs t) (w2n ob - 1) (w2n i) with
     | Some c => exists v, t !! w2n i = Some v /\ mon_abs v = Some c /\
                           p = v.(types_mon_t_pid)
     | None => p = Int64.zero
     end).
 Proof.
-  intros Hwf Hob.
+  intros Hwf Hnz.
   unfold Mon_get_pid, Mon_valid_access.
-  wp_apply (@cap_read_spec _ _ mon_repr _ _ _ _ i Hwf Hob).
-  all: wp_run; ks_settle; eauto using cap_abs_nonempty.
+  wp_apply (@cap_read_spec _ _ mon_repr _ _ _ i Hwf Hnz).
+  all: wp_run; wp_post_rw; try done.
+  eexists; split_and!; [reflexivity | | reflexivity].
+  barocq_simpl "cond" erewrite. cbn. wp_post_rw. reflexivity.
 Qed.
 
 (** ** Introspection *)
 
-Lemma Mon_introspect_check_spec ks ob o i j :
+Lemma Mon_introspect_check_spec ks ob i j :
   mon_wf ks.(types_kstate_mon_table) ->
-  pid_abs ob = Some o ->
-  wp (Mon_introspect_check ks ob i j) (cap_introspect_post ks.(types_kstate_mon_table) o i j).
+  ob <> Int64.zero ->
+  wp (Mon_introspect_check ks ob i j)
+    (cap_introspect_post ks.(types_kstate_mon_table) (w2n ob - 1) i j).
 Proof.
-  intros Hwf Hob. unfold Mon_introspect_check.
+  intros Hwf Hnz. unfold Mon_introspect_check.
   apply (@cap_introspect_check_spec _ _ mon_repr Config_mon_table_size); [done|].
   unfold Mon_valid_access. by apply (@cap_read_spec _ _ mon_repr).
 Qed.
@@ -91,25 +94,26 @@ Local Ltac mon_facts Hinv :=
 
 (** ** Delete and transfer *)
 
-Theorem mon_delete_spec kb oa ob ia ib :
+Theorem mon_delete_spec kb ob ia ib :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  cap_op_spec kb (Mon_delete kb ob ib) (Some (exec_mon_delete (kabs kb) oa ia)).
+  cap_op_spec kb (Mon_delete kb ob ib) (Some (exec_mon_delete (kabs kb) (w2n ob - 1) ia)).
 Proof.
-  intros Hinv Hob <-. mon_facts Hinv.
+  intros Hinv Hnz <-. mon_facts Hinv.
   unfold cap_op_spec, Mon_delete, exec_mon_delete.
   ks_run; ks_finish.
 Qed.
 
-Theorem mon_transfer_spec kb oa ob ia ib ta tb :
+Theorem mon_transfer_spec kb ob ia ib tb :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  pid_abs tb = Some ta ->
-  cap_op_spec kb (Mon_transfer kb ob ib tb) (Some (exec_mon_transfer (kabs kb) oa ia ta)).
+  tb <> Int64.zero ->
+  cap_op_spec kb (Mon_transfer kb ob ib tb)
+    (Some (exec_mon_transfer (kabs kb) (w2n ob - 1) ia (w2n tb - 1))).
 Proof.
-  intros Hinv Hob <- Htb. mon_facts Hinv.
+  intros Hinv Hnz <- Htb. mon_facts Hinv.
   unfold cap_op_spec, Mon_transfer, exec_mon_transfer.
   ks_run; ks_finish.
 Qed.
@@ -117,14 +121,14 @@ Qed.
 (** ** Derive *)
 
 (** The child is owned by the owner of its parent, that is, the caller. *)
-Theorem mon_derive_spec kb oa ob ia ib csa csb :
+Theorem mon_derive_spec kb ob ia ib csa csb :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
   w2n csb = csa ->
-  cap_op_spec kb (Mon_derive kb ob ib csb) (exec_mon_derive (kabs kb) oa ia csa).
+  cap_op_spec kb (Mon_derive kb ob ib csb) (exec_mon_derive (kabs kb) (w2n ob - 1) ia csa).
 Proof.
-  intros Hinv Hob <- <-. mon_facts Hinv.
+  intros Hinv Hnz <- <-. mon_facts Hinv.
   unfold cap_op_spec, Mon_derive, exec_mon_derive.
   ks_run; ks_finish.
 Qed.
@@ -134,27 +138,27 @@ Qed.
 Proved whole: [ks_run] steps both sides together (see [KernelTactics]), and the child
 read at the end of the free extent of the capability is not empty and fits in
 it ([cap_child_facts]). *)
-Theorem mon_revoke_spec kb oa ob ia ib :
+Theorem mon_revoke_spec kb ob ia ib :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  cap_op_spec kb (Mon_revoke kb ob ib) (exec_mon_revoke (kabs kb) oa ia).
+  cap_op_spec kb (Mon_revoke kb ob ib) (exec_mon_revoke (kabs kb) (w2n ob - 1) ia).
 Proof.
-  intros Hinv Hob <-. mon_facts Hinv.
+  intros Hinv Hnz <-. mon_facts Hinv.
   unfold cap_op_spec, Mon_revoke, Mon_revoke_once, exec_mon_revoke.
-  ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  ks_run. all: idx_norm; lookup_sync; wp_merge; cap_child_facts.
   all: ks_finish.
 Qed.
 
 (** ** Suspend *)
 
-Theorem mon_suspend_spec kb oa ob ia ib b :
+Theorem mon_suspend_spec kb ob ia ib b :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  cap_op_spec kb (Mon_suspend kb ob ib b) (exec_mon_suspend (kabs kb) oa ia b).
+  cap_op_spec kb (Mon_suspend kb ob ib b) (exec_mon_suspend (kabs kb) (w2n ob - 1) ia b).
 Proof.
-  intros Hinv Hob <-. mon_facts Hinv.
+  intros Hinv Hnz <-. mon_facts Hinv.
   unfold cap_op_spec, Mon_suspend, exec_mon_suspend.
   ks_run; ks_finish.
 Qed.
@@ -164,14 +168,14 @@ Qed.
 The register [reg] is below the number of registers (checked by the callers,
 as the specification's syscall does). *)
 
-Theorem mon_reg_set_spec kb oa ob ia ib reg v :
+Theorem mon_reg_set_spec kb ob ia ib reg v :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
   w2n reg < REG_CNT ->
-  cap_op_spec kb (Mon_reg_set kb ob ib reg v) (exec_mon_reg_set (kabs kb) oa ia (w2n reg) v).
+  cap_op_spec kb (Mon_reg_set kb ob ib reg v) (exec_mon_reg_set (kabs kb) (w2n ob - 1) ia (w2n reg) v).
 Proof.
-  intros Hinv Hob <- Hreg. mon_facts Hinv.
+  intros Hinv Hnz <- Hreg. mon_facts Hinv.
   unfold cap_op_spec, Mon_reg_set, exec_mon_reg_set.
   ks_run; ks_finish.
 Qed.
@@ -180,20 +184,20 @@ Qed.
 
 Setting a virtual register of a controlled process leaves the abstraction of
 the state unchanged. *)
-Lemma Mon_vreg_set_spec kb oa ob ib vreg v :
+Lemma Mon_vreg_set_spec kb ob ib vreg v :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   wp (Mon_vreg_set kb ob ib vreg v) (fun kb' => kabs kb' = kabs kb /\ repr_wf kb').
 Proof.
-  intros Hinv Hob. mon_facts Hinv.
+  intros Hinv Hnz. mon_facts Hinv.
   unfold Mon_vreg_set.
   ks_run.
   all: split; [barocq_simpl "abs" goal; first [reflexivity | assumption]
               | apply repr_wf_set_errcode; auto].
 Qed.
 
-Lemma Mon_vreg_get_check_spec kb oa ob ib vreg :
+Lemma Mon_vreg_get_check_spec kb ob ib vreg :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   wp (Mon_vreg_get_check kb ob ib vreg) (fun _ => True).
-Proof. intros Hinv Hob. mon_facts Hinv. unfold Mon_vreg_get_check. ks_run; done. Qed.
+Proof. intros Hinv Hnz. mon_facts Hinv. unfold Mon_vreg_get_check. ks_run; done. Qed.

@@ -6,7 +6,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec preservation.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word WordZify Wp WpTactics Abs AbsTactics.
-From S3K.Verif Require Import AbsTactics CapAbs CapTactics ProcAbs SchedAbs KernelAbs KernelInv KernelTactics
+From S3K.Verif Require Import GenAbs CapAbs CapTactics ProcAbs SchedAbs KernelAbs KernelInv KernelTactics
   CapSpec ProcSpec SchedSpec SyscallSpec.
 
 Import IntopNotations.
@@ -24,7 +24,7 @@ scheduler implements [exec_sched]. See VERIFICATION.md, § What is proved. *)
 Local Ltac sched_finish :=
   ks_settle; split; [repr_finish|]; eexists; split;
   [ barocq_simpl "records" goal; apply (f_equal Some);
-    f_equal; try f_equal; first [kabs_eq | abs_ids; reflexivity]
+    f_equal; try f_equal; first [kabs_eq | wp_post_rw; reflexivity]
   | barocq_simpl "records" goal; apply int64_eq_unsigned; word_lia ].
 
 Theorem sched_refine kb h t :
@@ -112,9 +112,9 @@ Proof.
          rewrite list_lookup_insert_eq in H by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia);
          injection H as <-
        end.
-  all: abs_merge; barocq_simpl "records" goal; rewrite ?kabs_kptable; abs_rw.
+  all: wp_merge; barocq_simpl "records" goal; rewrite ?kabs_kptable; wp_post_rw.
   all: rewrite ?list_lookup_insert_eq by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia).
-  all: abs_rw.
+  all: wp_post_rw.
   (* the process: the same registers, written in another order *)
   all: match goal with H : array_abs proc_abs _ !! _ = Some ?x |- _ => destruct x as [regs pmp st] end.
   all: unfold proc_reg_set, proc_busy_set, proc_reg_get in *; cbn in *; unfold_defs.

@@ -4,7 +4,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util cap kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WpTactics Gen Abs AbsTactics.
-From S3K.Verif Require Import CapAbs CapInv CapTactics KernelAbs KernelInv KernelTactics.
+From S3K.Verif Require Import GenAbs CapAbs CapInv CapTactics KernelAbs KernelInv KernelTactics.
 
 Import BarrayNotations.
 (* [S3K_ShallowR] opens [Z_scope]. *)
@@ -26,16 +26,16 @@ etc., in [CapAbs]). A notation, so that [wp_open] splits it. *)
 (* Its arguments are used in positions of different scopes; they are terms of
    known types, so the scopes do not matter. *)
 #[warnings="-inconsistent-scopes"]
-Notation cap_read_post t o i :=
+Notation cap_read_post t ob i :=
   (fun b : bool =>
      if b then
        exists v, t !! w2n i = Some v /\
-         cap_owner_get (cap_table_abs t) o (w2n i) =
+         cap_owner_get (cap_table_abs t) (w2n ob - 1) (w2n i) =
            Some {| cowner := id_abs (cr_owner v); cfree := w2n (cr_free v);
                    csize := w2n (cr_size v); cdata := cr_data v |} /\
-         id_abs (cr_owner v) = Some o /\
+         cr_owner v = ob /\
          cr_free v <> Int64.zero
-     else cap_owner_get (cap_table_abs t) o (w2n i) = None) (only parsing).
+     else cap_owner_get (cap_table_abs t) (w2n ob - 1) (w2n i) = None) (only parsing).
 
 (** The result of the check of introspection ([cap_introspect_check_spec]):
 capability [i] of table [t] is authorized for [o] and [j] is in its range, as
@@ -59,14 +59,14 @@ Context {B A : Type} `{!CapRepr B A}.
 (** Authorization: capability [i] of table [t] (of size [sz]) is owned by
 [ob], with what is known of the slot read ([cap_read_post]). A slot owned by a
 process is not empty ([cap_wf_empty]). *)
-Lemma cap_read_spec (sz : int64) (t : list B) ob o i :
+Lemma cap_read_spec (sz : int64) (t : list B) ob i :
   cap_wf sz t ->
-  id_abs ob = Some o ->
+  ob <> Int64.zero ->
   wp (if Int64.ltu i sz then
         let* b := t.[USIZE.of_u64 i] in ret (Int64.eq (cr_owner b) ob)
-      else ret false) (cap_read_post t o i).
+      else ret false) (cap_read_post t ob i).
 Proof.
-  intros Hwf Hob.
+  intros Hwf Hnz. pose proof (id_abs_nonzero _ Hnz) as Hob.
   wp_run.
   all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob).
   - (* in range *)
@@ -82,9 +82,9 @@ Qed.
 
 (** The check of introspection: [i] is an authorized capability and [j] is in
 its range. [va] is the authorization of [i] (the module's [valid_access]). *)
-Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) o i j :
+Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) ob i j :
   cap_wf sz t ->
-  wp va (cap_read_post t o i) ->
+  wp va (cap_read_post t ob i) ->
   wp (let* b1 := va in
       if negb b1 then ret Error_invalid_access
       else
@@ -92,7 +92,7 @@ Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) o i
         if (Int64.ltu j i) || (Int64.cmpu Cge j (Int64.add i (cr_size b2)))
         then ret Error_invalid_access
         else ret Error_success)
-     (cap_introspect_post t o i j).
+     (cap_introspect_post t (w2n ob - 1) i j).
 Proof.
   intros Hwf Hva.
   (* the authorization decides the abstract side *)

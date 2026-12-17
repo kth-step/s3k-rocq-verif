@@ -5,7 +5,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
-From S3K.Verif Require Import AbsTactics Bits CapAbs CapInv CapTactics ProcAbs MemAbs KernelAbs KernelInv
+From S3K.Verif Require Import GenAbs Bits CapAbs CapInv CapTactics ProcAbs MemAbs KernelAbs KernelInv
   KernelTactics CapSpec ProcSpec MonSpec TslSpec MemSpec.
 
 Local Open Scope option_monad_scope.
@@ -72,6 +72,12 @@ Context (kb : Types_kstate) (ob : int64) (p : nat).
 Hypothesis Hinv : kinv kb.
 Hypothesis Hob : pid_abs ob = Some p.
 
+Lemma sys_pid_nz : ob <> Int64.zero.
+Proof. exact (id_abs_Some_nonzero _ _ Hob). Qed.
+
+Lemma sys_pid_idx : w2n ob - 1 = p.
+Proof. exact (proj2 (id_abs_Some _ _ Hob)). Qed.
+
 (** An arm that keeps the caller running: the epilogue is [exec_syscall_ret1]. *)
 Lemma sys_finish_same kb' b :
   kb'.(types_kstate_active_pid) = ob -> kb'.(types_kstate_reload) = b ->
@@ -99,6 +105,10 @@ Qed.
 
 Lemma sys_op_of_cap_op m a : cap_op_spec kb m a -> sys_keep_spec m (exec_syscall_finish p a).
 Proof. intros H. eapply wp_mono; [exact H|]. by intros kb' [-> Hr]. Qed.
+
+(** An operation specified on the caller's word. *)
+Local Ltac cap_op H :=
+  let X := fresh in pose proof H as X; rewrite sys_pid_idx in X; exact (sys_op_of_cap_op _ _ X).
 
 (** An arm that only sets the error code. *)
 Lemma sys_err e :
@@ -140,35 +150,35 @@ Qed.
 
 Theorem syscall_mon_delete_spec i :
   sys_op_spec ob p (sys_keep ob (Mon_delete kb ob i)) (exec_syscall_mon_delete (kabs kb) p i).
-Proof. apply sys_keep_ok. exact (sys_op_of_cap_op _ _ (mon_delete_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. apply sys_keep_ok. cap_op (mon_delete_spec kb ob _ i Hinv sys_pid_nz eq_refl). Qed.
 
 Theorem syscall_mon_derive_spec i cs :
   sys_op_spec ob p (sys_keep ob (Mon_derive kb ob i cs)) (exec_syscall_mon_derive (kabs kb) p i cs).
-Proof. apply sys_keep_ok. exact (sys_op_of_cap_op _ _ (mon_derive_spec kb p ob _ i _ cs Hinv Hob eq_refl eq_refl)). Qed.
+Proof. apply sys_keep_ok. cap_op (mon_derive_spec kb ob _ i _ cs Hinv sys_pid_nz eq_refl eq_refl). Qed.
 
 Theorem syscall_mon_revoke_spec i :
   sys_op_spec ob p (sys_keep ob (Mon_revoke kb ob i)) (exec_syscall_mon_revoke (kabs kb) p i).
-Proof. apply sys_keep_ok. exact (sys_op_of_cap_op _ _ (mon_revoke_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. apply sys_keep_ok. cap_op (mon_revoke_spec kb ob _ i Hinv sys_pid_nz eq_refl). Qed.
 
 Theorem syscall_tsl_delete_spec i :
   sys_op_spec ob p (sys_keep ob (Tsl_delete kb ob i)) (exec_syscall_tsl_delete (kabs kb) p i).
-Proof. apply sys_keep_ok. exact (sys_op_of_cap_op _ _ (tsl_delete_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. apply sys_keep_ok. cap_op (tsl_delete_spec kb ob _ i Hinv sys_pid_nz eq_refl). Qed.
 
 Theorem syscall_tsl_derive_spec i cs ts :
   sys_op_spec ob p (sys_keep ob (Tsl_derive kb ob i cs ts)) (exec_syscall_tsl_derive (kabs kb) p i cs ts).
-Proof. apply sys_keep_ok. exact (sys_op_of_cap_op _ _ (tsl_derive_spec kb p ob _ i _ cs _ ts Hinv Hob eq_refl eq_refl eq_refl)). Qed.
+Proof. apply sys_keep_ok. cap_op (tsl_derive_spec kb ob _ i _ cs _ ts Hinv sys_pid_nz eq_refl eq_refl eq_refl). Qed.
 
 Theorem syscall_tsl_revoke_spec i :
   sys_op_spec ob p (sys_keep ob (Tsl_revoke kb ob i)) (exec_syscall_tsl_revoke (kabs kb) p i).
-Proof. apply sys_keep_ok. exact (sys_op_of_cap_op _ _ (tsl_revoke_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. apply sys_keep_ok. cap_op (tsl_revoke_spec kb ob _ i Hinv sys_pid_nz eq_refl). Qed.
 
 Theorem syscall_mem_delete_spec i :
   sys_op_spec ob p (sys_keep ob (Mem_delete kb ob i)) (exec_syscall_mem_delete (kabs kb) p i).
-Proof. apply sys_keep_ok. exact (sys_op_of_cap_op _ _ (mem_delete_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. apply sys_keep_ok. cap_op (mem_delete_spec kb ob _ i Hinv sys_pid_nz eq_refl). Qed.
 
 Theorem syscall_mem_revoke_spec i :
   sys_op_spec ob p (sys_keep ob (Mem_revoke kb ob i)) (exec_syscall_mem_revoke (kabs kb) p i).
-Proof. apply sys_keep_ok. exact (sys_op_of_cap_op _ _ (mem_revoke_spec kb p ob _ i Hinv Hob eq_refl)). Qed.
+Proof. apply sys_keep_ok. cap_op (mem_revoke_spec kb ob _ i Hinv sys_pid_nz eq_refl). Qed.
 
 Theorem syscall_mon_suspend_spec i b :
   sys_op_spec ob p (sys_keep ob (Mon_suspend kb ob i (Int64.cmpu Integers.Cne b (Int64.repr 0))))
@@ -178,7 +188,7 @@ Proof.
              @bool_decide _ d = Int64.cmpu Integers.Cne b (Int64.repr 0)).
   { intros d. symmetry. case_bool_decide; wp_cond. }
   unfold exec_syscall_mon_suspend. rewrite E. apply sys_keep_ok.
-  exact (sys_op_of_cap_op _ _ (mon_suspend_spec kb p ob _ i _ Hinv Hob eq_refl)).
+  cap_op (mon_suspend_spec kb ob _ i (Int64.cmpu Integers.Cne b (Int64.repr 0)) Hinv sys_pid_nz eq_refl).
 Qed.
 
 (** *** Calls through a monitor capability *)
@@ -186,7 +196,7 @@ Qed.
 (** The arms that first read the process controlled by capability [i]. *)
 Lemma sys_mon_target i (f : int64 -> option Types_kstate)
     (g : cap_t mon_t -> option (kernel_t * option nat * bool)) :
-  (forall t c, pid_abs t = Some c.(cdata).(mpid) ->
+  (forall t c, t <> Int64.zero -> w2n t - 1 = c.(cdata).(mpid) ->
      cap_owner_get (kmon_tbl (kabs kb)) p (w2n i) = Some c ->
      sys_keep_spec (f t) (g c)) ->
   sys_keep_spec
@@ -201,13 +211,14 @@ Lemma sys_mon_target i (f : int64 -> option Types_kstate)
 Proof.
   intros Hf. unfold sys_keep_spec.
   pose proof (kinv_mon_wf _ Hinv) as Hwf.
-  wp_apply (Mon_get_pid_spec _ _ _ i Hwf Hob).
-  rewrite kabs_kmon_tbl in *.
+  wp_apply (Mon_get_pid_spec _ _ i Hwf sys_pid_nz).
+  rewrite sys_pid_idx, kabs_kmon_tbl in *.
   destruct (cap_owner_get (mon_table_abs (types_kstate_mon_table kb)) p (w2n i)) as [c|] eqn:Hc.
   - destruct Hpost as (v & Hv & Hva & ->).
-    destruct (mon_target _ _ _ _ Hinv Hv Hva) as (Htarget & _).
+    destruct (mon_target _ _ _ _ Hinv Hv Hva) as [Htarget _].
+    apply id_abs_Some in Htarget as [Hz Ht].
     apply wp_if_false.
-    + apply Int64.eq_false. eapply id_abs_Some_nonzero. exact Htarget.
+    + by apply Int64.eq_false.
     + by apply Hf.
   - subst r. apply wp_if_true; [reflexivity|]. exact (sys_err _).
 Qed.
@@ -215,33 +226,36 @@ Qed.
 Theorem syscall_mon_grant_spec i j :
   sys_op_spec ob p (sys_keep ob (Syscall_mon_grant kb ob i j)) (exec_syscall_mon_grant (kabs kb) p i j).
 Proof.
-  apply sys_keep_ok. exact (sys_mon_target i (fun t => Mon_transfer kb ob j t)
+  apply sys_keep_ok. apply (sys_mon_target i (fun t => Mon_transfer kb ob j t)
     (fun ci => let '(ks', err) := exec_mon_transfer (kabs kb) p (w2n j) ci.(cdata).(mpid) in
-               exec_syscall_ret1 ks' p false err)
-    (fun t c Ht _ => sys_op_of_cap_op _ _ (mon_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))).
+               exec_syscall_ret1 ks' p false err)).
+  intros t c Hz Ht _. pose proof (mon_transfer_spec kb ob _ j t Hinv sys_pid_nz eq_refl Hz) as X.
+  rewrite sys_pid_idx, Ht in X. exact (sys_op_of_cap_op _ _ X).
 Qed.
 
 Theorem syscall_tsl_grant_spec i j :
   sys_op_spec ob p (sys_keep ob (Syscall_tsl_grant kb ob i j)) (exec_syscall_tsl_grant (kabs kb) p i j).
 Proof.
-  apply sys_keep_ok. exact (sys_mon_target i (fun t => Tsl_transfer kb ob j t)
+  apply sys_keep_ok. apply (sys_mon_target i (fun t => Tsl_transfer kb ob j t)
     (fun ci => let '(ks', err) := exec_tsl_transfer (kabs kb) p (w2n j) ci.(cdata).(mpid) in
-               exec_syscall_ret1 ks' p false err)
-    (fun t c Ht _ => sys_op_of_cap_op _ _ (tsl_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))).
+               exec_syscall_ret1 ks' p false err)).
+  intros t c Hz Ht _. pose proof (tsl_transfer_spec kb ob _ j t Hinv sys_pid_nz eq_refl Hz) as X.
+  rewrite sys_pid_idx, Ht in X. exact (sys_op_of_cap_op _ _ X).
 Qed.
 
 Theorem syscall_mem_grant_spec i j :
   sys_op_spec ob p (sys_keep ob (Syscall_mem_grant kb ob i j)) (exec_syscall_mem_grant (kabs kb) p i j).
 Proof.
-  apply sys_keep_ok. exact (sys_mon_target i (fun t => Mem_transfer kb ob j t)
-    (fun ci => exec_syscall_finish p (exec_mem_transfer (kabs kb) p (w2n j) ci.(cdata).(mpid)))
-    (fun t c Ht _ => sys_op_of_cap_op _ _ (mem_transfer_spec kb p ob _ j _ t Hinv Hob eq_refl Ht))).
+  apply sys_keep_ok. apply (sys_mon_target i (fun t => Mem_transfer kb ob j t)
+    (fun ci => exec_syscall_finish p (exec_mem_transfer (kabs kb) p (w2n j) ci.(cdata).(mpid)))).
+  intros t c Hz Ht _. pose proof (mem_transfer_spec kb ob _ j t Hinv sys_pid_nz eq_refl Hz) as X.
+  rewrite sys_pid_idx, Ht in X. exact (sys_op_of_cap_op _ _ X).
 Qed.
 
 (** *** PMP set *)
 
 Lemma sys_mem_set own ownb i reg conf :
-  pid_abs ownb = Some own ->
+  ownb <> Int64.zero -> w2n ownb - 1 = own ->
   sys_keep_spec
     (if Int64.cmpu Integers.Cgt reg Config_max_pmp_slot
      then ret (kb <| types_kstate_errcode := Error_invalid_argument |>)
@@ -252,16 +266,16 @@ Lemma sys_mem_set own ownb i reg conf :
          exec_syscall_finish p (exec_mem_pmp_set (kabs kb) own (w2n i) pmpreg (pmpconf_unpack conf))
      end).
 Proof.
-  intros Hown. unfold sys_keep_spec. wp_branch.
+  intros Hz <-. unfold sys_keep_spec. wp_branch.
   - rewrite word2pmpreg_opt_large by word_lia. exact (sys_err _).
   - rewrite word2pmpreg_opt_slot by word_lia.
-    exact (sys_op_of_cap_op _ _ (mem_pmp_set_spec kb own ownb _ i reg conf Hinv Hown eq_refl
+    exact (sys_op_of_cap_op _ _ (mem_pmp_set_spec kb ownb _ i reg conf Hinv Hz eq_refl
              ltac:(word_lia))).
 Qed.
 
 Theorem syscall_mem_set_spec i reg conf :
   sys_op_spec ob p (sys_keep ob (Syscall_mem_set kb ob i reg conf)) (exec_syscall_mem_set (kabs kb) p i reg conf).
-Proof. apply sys_keep_ok. exact (sys_mem_set p ob i reg conf Hob). Qed.
+Proof. apply sys_keep_ok. exact (sys_mem_set p ob i reg conf sys_pid_nz sys_pid_idx). Qed.
 
 Theorem syscall_mon_mem_set_spec i j reg conf :
   sys_op_spec ob p (sys_keep ob (Syscall_mon_mem_set kb ob i j reg conf))
@@ -274,7 +288,7 @@ Proof.
                    exec_syscall_finish p
                      (exec_mem_pmp_set (kabs kb) ci.(cdata).(mpid) (w2n j) pmpreg (pmpconf_unpack conf))
                end)
-    (fun t c Ht _ => sys_mem_set c.(cdata).(mpid) t j reg conf Ht)).
+    (fun t c Hz Ht _ => sys_mem_set c.(cdata).(mpid) t j reg conf Hz Ht)).
 Qed.
 
 (** *** Registers of a monitored process *)
@@ -290,7 +304,7 @@ Proof.
   (* the same test on both sides *)
   rewrite cmpu_reg_cnt. destruct (Int64.cmpu Integers.Cge reg Config_num_regs) eqn:Hc.
   - exact (sys_err _).
-  - wp_norm_cond Hc. exact (sys_op_of_cap_op _ _ (mon_reg_set_spec kb p ob _ i reg v Hinv Hob eq_refl ltac:(word_lia))).
+  - wp_norm_cond Hc. cap_op (mon_reg_set_spec kb ob _ i reg v Hinv sys_pid_nz eq_refl ltac:(word_lia)).
 Qed.
 
 (** *** Memory derive *)
@@ -308,8 +322,8 @@ Proof.
     2: { intros []. apply (f_equal int64_to_byte) in Hcond.
          by rewrite int64_to_byte_and, int64_to_byte_and_255, int64_to_byte_repr in Hcond by lia. }
     rewrite <- (int64_to_byte_and_255 perm).
-    exact (sys_op_of_cap_op _ _ (mem_derive_spec kb p ob _ i _ cs _ b _ s _ _
-             Hinv Hob eq_refl eq_refl eq_refl eq_refl Hcond eq_refl)).
+    cap_op (mem_derive_spec kb ob _ i _ cs _ b _ s _ _
+              Hinv sys_pid_nz eq_refl eq_refl eq_refl eq_refl Hcond eq_refl).
 Qed.
 
 (** *** Arms writing result registers
@@ -322,6 +336,11 @@ Hypothesis Hregs : length pr.(types_proc_t_regs) = REG_CNT.
 
 Lemma Hplt : p < PROC_CNT.
 Proof. pose proof (lookup_lt_Some _ _ _ Hpr). by rewrite (repr_wf_nprocs _ (proj1 Hinv)) in *. Qed.
+
+(** State the caller by its word, as the helpers' specifications do. *)
+Local Ltac sys_pid_words :=
+  pose proof Hplt; pose proof sys_pid_nz; pose proof Hpr;
+  rewrite <- sys_pid_idx in *; pose proof (id_abs_nonzero _ sys_pid_nz).
 
 (** An arm that writes result registers and sets the error code: the writes,
 specified by [Proc_set_reg_spec], are the update of the registers of the
@@ -348,7 +367,7 @@ Proof.
   apply sys_keep_ok. unfold sys_keep_spec, Syscall_mon_introspect, exec_syscall_mon_introspect, exec_mon_introspect.
   change int64_to_nat with w2n. cbv zeta. rewrite kabs_kmon_tbl.
   pose proof (kinv_mon_wf _ Hinv) as Hwf.
-  wp_apply (Mon_introspect_check_spec _ _ _ i j Hwf Hob).
+  wp_apply (Mon_introspect_check_spec _ _ i j Hwf sys_pid_nz). rewrite sys_pid_idx in *.
   destruct (cap_owner_get (mon_table_abs (types_kstate_mon_table kb)) p (w2n i)) as [c|].
   2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct (decide (w2n i <= w2n j /\ w2n j < w2n i + csize c)) as [Hd|Hd].
@@ -368,7 +387,7 @@ Proof.
   apply sys_keep_ok. unfold sys_keep_spec, Syscall_tsl_introspect, exec_syscall_tsl_introspect, exec_tsl_introspect.
   change int64_to_nat with w2n. cbv zeta. rewrite kabs_ktsl_tbl.
   pose proof (kinv_tsl_wf _ Hinv) as Hwf.
-  wp_apply (Tsl_introspect_check_spec _ _ _ i j Hwf Hob).
+  wp_apply (Tsl_introspect_check_spec _ _ i j Hwf sys_pid_nz). rewrite sys_pid_idx in *.
   destruct (cap_owner_get (tsl_table_abs (types_kstate_tsl_table kb)) p (w2n i)) as [c|].
   2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct (decide (w2n i <= w2n j /\ w2n j < w2n i + csize c)) as [Hd|Hd].
@@ -388,7 +407,7 @@ Proof.
   apply sys_keep_ok. unfold sys_keep_spec, Syscall_mem_introspect, exec_syscall_mem_introspect, exec_mem_introspect.
   change int64_to_nat with w2n. cbv zeta. rewrite kabs_kmem_tbl.
   pose proof (kinv_mem_wf _ Hinv) as Hwf.
-  wp_apply (Mem_introspect_check_spec _ _ _ i j Hwf Hob).
+  wp_apply (Mem_introspect_check_spec _ _ i j Hwf sys_pid_nz). rewrite sys_pid_idx in *.
   destruct (cap_owner_get (mem_table_abs (types_kstate_mem_table kb)) p (w2n i)) as [c|].
   2: { subst r. apply wp_if_true; [reflexivity|]. sys_ret. }
   destruct (decide (w2n i <= w2n j /\ w2n j < w2n i + csize c)) as [Hd|Hd].
@@ -416,7 +435,7 @@ Proof.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
   unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
   rewrite kabs_kmon_tbl, kabs_kptable.
-  pose proof Hplt. ks_run.
+  sys_pid_words. ks_run.
   all: cbn; barocq_simpl "records" goal; cbn; abs_decide; cbv iota; sys_ret_finish.
 Qed.
 
@@ -432,21 +451,22 @@ Proof.
   unfold sys_op_spec, Syscall_mon_yield, Mon_yield, exec_syscall_mon_yield. change int64_to_nat with w2n. cbv zeta.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
   rewrite kabs_kmon_tbl, kabs_kptable.
-  ks_run.
-  all: cbn; barocq_simpl "records" goal; cbn; cbv iota.
+  pose proof sys_pid_nz. ks_run.
+  (* the helpers' specifications state the caller by its word *)
+  all: try rewrite sys_pid_idx in *.
+  all: repeat progress (cbn; barocq_simpl "records" goal; cbn; wp_post_rw; abs_decide).
   2-3: unfold Syscall_keep; split;
     [ rewrite (sys_finish_same _ false) by (barocq_simpl "records" goal; done);
       barocq_simpl "abs" goal; barocq_simpl "records" goal; reflexivity
     | repr_finish ].
   (* the caller is busy, so it is not the process yielded to *)
   assert (Hne : types_mon_t_pid x <> ob).
-  { intros E. rewrite E, Hob in *.
-    match goal with H : Some p = Some _ |- _ => injection H as Hm end. rewrite <- Hm in *.
+  { intros E. rewrite E, sys_pid_idx in *.
     proc_known Hpr. match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
   split; [|repr_finish].
   unfold sys_finish, exec_release. barocq_simpl "records" goal.
   rewrite Int64.eq_false by exact Hne.
-  barocq_simpl "abs" goal. barocq_simpl "records" goal. abs_rw. abs_ids.
+  barocq_simpl "abs" goal. barocq_simpl "records" goal. wp_post_rw. barocq_simpl "cond" erewrite.
   destruct (ptable_busy_upd p false _); reflexivity.
 Qed.
 

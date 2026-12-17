@@ -5,7 +5,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
-From S3K.Verif Require Import Bits CapAbs CapInv CapTactics CapSpec ProcAbs MemAbs KernelAbs KernelInv
+From S3K.Verif Require Import GenAbs Bits CapAbs CapInv CapTactics CapSpec ProcAbs MemAbs KernelAbs KernelInv
   KernelTactics ProcSpec.
 
 Import IntopNotations.
@@ -40,43 +40,42 @@ Proof.
     rewrite id_abs_nonzero by done. barocq_simpl "cond" erewrite. done.
 Qed.
 
-Lemma Mem_valid_access_spec ks ob o i :
+Lemma Mem_valid_access_spec ks ob i :
   mem_inv ks.(types_kstate_mem_table) ->
-  pid_abs ob = Some o ->
-  wp (Mem_valid_access ks ob i) (cap_read_post ks.(types_kstate_mem_table) o i).
+  ob <> Int64.zero ->
+  wp (Mem_valid_access ks ob i) (cap_read_post ks.(types_kstate_mem_table) ob i).
 Proof. intros Hi. unfold Mem_valid_access. apply (@cap_read_spec _ _ mem_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** [Mem_clear_slot] on the owner and slot of a capability [v] of a table with
-[mem_wf] and [mem_slots_wf], e.g. the memory table of a state with [kinv]. The
-owner word passed may be another word for the same process (the caller). *)
+[mem_wf] and [mem_slots_wf], e.g. the memory table of a state with [kinv]. *)
 Lemma Mem_clear_slot_cap_spec kb t i v owner :
   procs_wf kb.(types_kstate_procs) ->
   mem_wf t ->
   mem_slots_wf t ->
   t !! i = Some v ->
-  pid_abs owner = pid_abs v.(types_mem_t_owner) ->
+  v.(types_mem_t_owner) = owner ->
   wp (Mem_clear_slot kb owner v.(types_mem_t_slot)) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
     ptable_pmp_try_clear (pid_abs v.(types_mem_t_owner)) (pmp_slot_abs v.(types_mem_t_slot))
       (array_abs proc_abs kb.(types_kstate_procs)) = Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hw Hwf Ht Hv Ho. rewrite <- Ho.
+  intros Hw Hwf Ht Hv <-.
   apply Mem_clear_slot_spec; [done | exact (Ht i v Hv) |].
   (* the owner is none, or a process ([cap_wf_owner]) *)
-  destruct (decide (owner = Int64.zero)) as [->|Hnz]; [word_lia|].
-  pose proof (id_abs_nonzero _ Hnz) as E. rewrite Ho in E.
-  pose proof (cap_wf_owner _ _ Hwf _ _ _ Hv E). word_lia.
+  destruct (decide (v.(types_mem_t_owner) = Int64.zero)) as [->|Hnz]; [word_lia|].
+  pose proof (cap_wf_owner _ _ Hwf _ _ _ Hv (id_abs_nonzero _ Hnz)). word_lia.
 Qed.
 
 (** ** Introspection *)
 
-Lemma Mem_introspect_check_spec ks ob o i j :
+Lemma Mem_introspect_check_spec ks ob i j :
   mem_wf ks.(types_kstate_mem_table) ->
-  pid_abs ob = Some o ->
-  wp (Mem_introspect_check ks ob i j) (cap_introspect_post ks.(types_kstate_mem_table) o i j).
+  ob <> Int64.zero ->
+  wp (Mem_introspect_check ks ob i j)
+    (cap_introspect_post ks.(types_kstate_mem_table) (w2n ob - 1) i j).
 Proof.
-  intros Hwf Hob. unfold Mem_introspect_check.
+  intros Hwf Hnz. unfold Mem_introspect_check.
   apply (@cap_introspect_check_spec _ _ mem_repr Config_mem_table_size); [done|].
   unfold Mem_valid_access. by apply (@cap_read_spec _ _ mem_repr).
 Qed.
@@ -149,25 +148,26 @@ Local Ltac mem_facts Hinv :=
 
 (** ** Delete and transfer *)
 
-Theorem mem_delete_spec kb oa ob ia ib :
+Theorem mem_delete_spec kb ob ia ib :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  cap_op_spec kb (Mem_delete kb ob ib) (exec_mem_delete (kabs kb) oa ia).
+  cap_op_spec kb (Mem_delete kb ob ib) (exec_mem_delete (kabs kb) (w2n ob - 1) ia).
 Proof.
-  intros Hinv Hob <-. mem_facts Hinv.
+  intros Hinv Hnz <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_delete, exec_mem_delete.
   ks_run; ks_finish.
 Qed.
 
-Theorem mem_transfer_spec kb oa ob ia ib ta tb :
+Theorem mem_transfer_spec kb ob ia ib tb :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  pid_abs tb = Some ta ->
-  cap_op_spec kb (Mem_transfer kb ob ib tb) (exec_mem_transfer (kabs kb) oa ia ta).
+  tb <> Int64.zero ->
+  cap_op_spec kb (Mem_transfer kb ob ib tb)
+    (exec_mem_transfer (kabs kb) (w2n ob - 1) ia (w2n tb - 1)).
 Proof.
-  intros Hinv Hob <- Htb. mem_facts Hinv.
+  intros Hinv Hnz <- Htb. mem_facts Hinv.
   unfold cap_op_spec, Mem_transfer, exec_mem_transfer.
   ks_run; ks_finish.
 Qed.
@@ -177,18 +177,18 @@ Qed.
 The child takes the last [csize] free slots of its parent, and is owned by the
 owner of its parent, that is, the caller. The permissions are three bits, as
 the syscall checks ([Syscall_mem_derive]). *)
-Theorem mem_derive_spec kb oa ob ia ib csa csb ba bb sa sb pa pb :
+Theorem mem_derive_spec kb ob ia ib csa csb ba bb sa sb pa pb :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
   w2n csb = csa ->
   w2n bb = ba ->
   w2n sb = sa ->
   Int64.and pb (Int64.repr 7) = pb ->
   rwx_decode (int64_to_byte pb) = pa ->
-  cap_op_spec kb (Mem_derive kb ob ib csb bb sb pb) (exec_mem_derive (kabs kb) oa ia csa ba sa pa).
+  cap_op_spec kb (Mem_derive kb ob ib csb bb sb pb) (exec_mem_derive (kabs kb) (w2n ob - 1) ia csa ba sa pa).
 Proof.
-  intros Hinv Hob <- <- <- <- Hp <-. mem_facts Hinv.
+  intros Hinv Hnz <- <- <- <- Hp <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_derive, exec_mem_derive.
   ks_run; ks_finish.
 Qed.
@@ -198,15 +198,15 @@ Qed.
 Proved whole, as for monitors ([mon_revoke_spec]): one run, which also clears
 the PMP entry of the child ([Mem_clear_slot_spec]), then the facts of the child
 ([cap_child_facts]). *)
-Theorem mem_revoke_spec kb oa ob ia ib :
+Theorem mem_revoke_spec kb ob ia ib :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  cap_op_spec kb (Mem_revoke kb ob ib) (exec_mem_revoke (kabs kb) oa ia).
+  cap_op_spec kb (Mem_revoke kb ob ib) (exec_mem_revoke (kabs kb) (w2n ob - 1) ia).
 Proof.
-  intros Hinv Hob <-. mem_facts Hinv.
+  intros Hinv Hnz <-. mem_facts Hinv.
   unfold cap_op_spec, Mem_revoke, Mem_revoke_once, exec_mem_revoke.
-  ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  ks_run. all: idx_norm; lookup_sync; wp_merge; cap_child_facts.
   all: ks_finish.
 Qed.
 
@@ -215,15 +215,15 @@ Qed.
 The slot argument [reg] is at most the number of PMP entries, as the syscall
 checks ([Syscall_mem_set]), and decoded as the specification does
 ([word2pmpreg_opt_slot]). *)
-Theorem mem_pmp_set_spec kb oa ob ia ib reg raw :
+Theorem mem_pmp_set_spec kb ob ia ib reg raw :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
   w2n reg <= PMP_CNT ->
   cap_op_spec kb (Mem_pmp_set kb ob ib reg raw)
-    (exec_mem_pmp_set (kabs kb) oa ia (pmp_slot_abs (U32.of_u64 reg)) (pmpconf_unpack raw)).
+    (exec_mem_pmp_set (kabs kb) (w2n ob - 1) ia (pmp_slot_abs (U32.of_u64 reg)) (pmpconf_unpack raw)).
 Proof.
-  intros Hinv Hob <- Hreg. mem_facts Hinv.
+  intros Hinv Hnz <- Hreg. mem_facts Hinv.
   unfold cap_op_spec, Mem_pmp_set, exec_mem_pmp_set.
   ks_run; ks_finish.
 Qed.

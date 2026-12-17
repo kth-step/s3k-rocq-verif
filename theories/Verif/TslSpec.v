@@ -5,7 +5,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
-From S3K.Verif Require Import CapAbs CapInv CapTactics CapSpec KernelAbs KernelInv KernelTactics SchedAbs
+From S3K.Verif Require Import GenAbs CapAbs CapInv CapTactics CapSpec KernelAbs KernelInv KernelTactics SchedAbs
   SchedSpec.
 
 Import IntopNotations.
@@ -24,20 +24,21 @@ Qed.
 
 Elpi Barocq.rewrite "pure" Tsl_not_derivable_pure.
 
-Lemma Tsl_valid_access_spec ks ob o i :
+Lemma Tsl_valid_access_spec ks ob i :
   tsl_inv ks.(types_kstate_tsl_table) ->
-  pid_abs ob = Some o ->
-  wp (Tsl_valid_access ks ob i) (cap_read_post ks.(types_kstate_tsl_table) o i).
+  ob <> Int64.zero ->
+  wp (Tsl_valid_access ks ob i) (cap_read_post ks.(types_kstate_tsl_table) ob i).
 Proof. intros Hi. unfold Tsl_valid_access. apply (@cap_read_spec _ _ tsl_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
 (** ** Introspection *)
 
-Lemma Tsl_introspect_check_spec ks ob o i j :
+Lemma Tsl_introspect_check_spec ks ob i j :
   tsl_wf ks.(types_kstate_tsl_table) ->
-  pid_abs ob = Some o ->
-  wp (Tsl_introspect_check ks ob i j) (cap_introspect_post ks.(types_kstate_tsl_table) o i j).
+  ob <> Int64.zero ->
+  wp (Tsl_introspect_check ks ob i j)
+    (cap_introspect_post ks.(types_kstate_tsl_table) (w2n ob - 1) i j).
 Proof.
-  intros Hwf Hob. unfold Tsl_introspect_check.
+  intros Hwf Hnz. unfold Tsl_introspect_check.
   apply (@cap_introspect_check_spec _ _ tsl_repr Config_tsl_table_size); [done|].
   unfold Tsl_valid_access. by apply (@cap_read_spec _ _ tsl_repr).
 Qed.
@@ -103,25 +104,26 @@ Local Ltac tsl_facts Hinv :=
 
 (** ** Delete and transfer *)
 
-Theorem tsl_delete_spec kb oa ob ia ib :
+Theorem tsl_delete_spec kb ob ia ib :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  cap_op_spec kb (Tsl_delete kb ob ib) (Some (exec_tsl_delete (kabs kb) oa ia)).
+  cap_op_spec kb (Tsl_delete kb ob ib) (Some (exec_tsl_delete (kabs kb) (w2n ob - 1) ia)).
 Proof.
-  intros Hinv Hob <-. tsl_facts Hinv.
+  intros Hinv Hnz <-. tsl_facts Hinv.
   unfold cap_op_spec, Tsl_delete, exec_tsl_delete.
   ks_run; ks_finish.
 Qed.
 
-Theorem tsl_transfer_spec kb oa ob ia ib ta tb :
+Theorem tsl_transfer_spec kb ob ia ib tb :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  pid_abs tb = Some ta ->
-  cap_op_spec kb (Tsl_transfer kb ob ib tb) (Some (exec_tsl_transfer (kabs kb) oa ia ta)).
+  tb <> Int64.zero ->
+  cap_op_spec kb (Tsl_transfer kb ob ib tb)
+    (Some (exec_tsl_transfer (kabs kb) (w2n ob - 1) ia (w2n tb - 1))).
 Proof.
-  intros Hinv Hob <- Htb. tsl_facts Hinv.
+  intros Hinv Hnz <- Htb. tsl_facts Hinv.
   unfold cap_op_spec, Tsl_transfer, exec_tsl_transfer.
   ks_run; ks_finish.
 Qed.
@@ -130,15 +132,15 @@ Qed.
 
 The child takes the last [size] free slots of its parent, and is owned by the
 owner of its parent, that is, the caller. *)
-Theorem tsl_derive_spec kb oa ob ia ib csa csb tsa tsb :
+Theorem tsl_derive_spec kb ob ia ib csa csb tsa tsb :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
   w2n csb = csa ->
   w2n tsb = tsa ->
-  cap_op_spec kb (Tsl_derive kb ob ib csb tsb) (exec_tsl_derive (kabs kb) oa ia csa tsa).
+  cap_op_spec kb (Tsl_derive kb ob ib csb tsb) (exec_tsl_derive (kabs kb) (w2n ob - 1) ia csa tsa).
 Proof.
-  intros Hinv Hob <- <- <-. tsl_facts Hinv.
+  intros Hinv Hnz <- <- <-. tsl_facts Hinv.
   unfold cap_op_spec, Tsl_derive, exec_tsl_derive.
   ks_run; ks_finish.
 Qed.
@@ -147,14 +149,14 @@ Qed.
 
 Proved whole, as for monitors ([mon_revoke_spec]). The run stops at the
 updates of the schedule until the facts of the child are known. *)
-Theorem tsl_revoke_spec kb oa ob ia ib :
+Theorem tsl_revoke_spec kb ob ia ib :
   kinv kb ->
-  pid_abs ob = Some oa ->
+  ob <> Int64.zero ->
   w2n ib = ia ->
-  cap_op_spec kb (Tsl_revoke kb ob ib) (exec_tsl_revoke (kabs kb) oa ia).
+  cap_op_spec kb (Tsl_revoke kb ob ib) (exec_tsl_revoke (kabs kb) (w2n ob - 1) ia).
 Proof.
-  intros Hinv Hob <-. tsl_facts Hinv.
+  intros Hinv Hnz <-. tsl_facts Hinv.
   unfold cap_op_spec, Tsl_revoke, Tsl_revoke_once, exec_tsl_revoke.
-  ks_run. all: idx_norm; lookup_sync; abs_merge; cap_child_facts.
+  ks_run. all: idx_norm; lookup_sync; wp_merge; cap_child_facts.
   all: ks_run; ks_finish.
 Qed.

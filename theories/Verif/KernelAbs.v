@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs.
-From S3K.Verif Require Import AbsTactics CapAbs.
+From S3K.Verif Require Import GenAbs CapAbs.
 From S3K.Verif.Lib Require Export Gen.
 From S3K.Verif Require Export MonAbs TslAbs MemAbs ProcAbs SchedAbs Config.
 

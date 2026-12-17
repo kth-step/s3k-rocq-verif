@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs Gen.
-From S3K.Verif Require Import AbsTactics CapAbs CapInv ProcAbs KernelAbs.
+From S3K.Verif Require Import GenAbs CapAbs CapInv ProcAbs KernelAbs.
 
 Local Open Scope nat_scope.
 
@@ -248,7 +248,7 @@ Qed.
 controls a process, its identifier (one-based) is that of a process. *)
 Notation mon_slot_wf :=
   (fun b : Types_mon_t =>
-    pid_abs b.(types_mon_t_pid) = Some (w2n b.(types_mon_t_pid) - 1) /\
+    b.(types_mon_t_pid) <> Int64.zero /\
     w2n b.(types_mon_t_pid) - 1 < PROC_CNT) (only parsing).
 
 Notation mon_inv := (@ctable_inv Types_mon_t mon_t mon_repr Config_mon_table_size mon_slot_wf).
@@ -257,7 +257,7 @@ Lemma kinv_mon_inv kb : kinv kb -> mon_inv kb.(types_kstate_mon_table).
 Proof.
   intros Hinv. split; [exact (kinv_mon_wf _ Hinv) | exact (repr_wf_mon _ (proj1 Hinv)) |].
   intros i b Hb Hne. destruct (mon_target _ _ _ _ Hinv Hb (cap_abs_nonempty b Hne)) as (H1 & H2).
-  split; done.
+  split; [exact (id_abs_Some_nonzero _ _ H1) | done].
 Qed.
 
 (** ** The time slice table

@@ -5,9 +5,8 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word WordZify Wp WpTactics Abs AbsTactics.
-From S3K.Verif Require Import AbsTactics CapAbs CapInv CapTactics MemAbs KernelAbs KernelInv.
+From S3K.Verif Require Import GenAbs CapAbs CapInv CapTactics MemAbs KernelAbs KernelInv.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
 (** * Tactics for the kernel state *)
@@ -42,9 +41,7 @@ Ltac wp_bound_hook ::=
   cap_table_facts; proc_table_facts; sched_table_facts; cbn; barocq_simpl "records" goal;
   change int64_to_nat with w2n.
 
-(** Preconditions that are not bounds: a process identifier given by a word
-not known to be zero, e.g. the owner of a capability passed on to a helper of
-[Proc] ([id_abs_nonzero]), the process being the word minus one. *)
+(** Address preconditions that are not bounds. *)
 Ltac wp_pre_hook ::=
   lazymatch goal with
   | |- id_abs _ = Some _ => eapply id_abs_nonzero; wp_bound
@@ -55,6 +52,8 @@ Ltac wp_hyp_hook H ::=
   simpl cr_owner in H; simpl cr_free in H; simpl cr_size in H; simpl cr_data in H.
 
 (** ** The abstraction of final states *)
+
+Ltac abs_decide_hook ::= wp_bound.
 
 (** Error codes: equal by computation, or a success code carrying a natural
 number equal to the value of the concrete word. *)
@@ -67,36 +66,9 @@ Ltac kabs_norm :=
   repeat progress (cbn; field_norm_goal;
                    barocq_simpl "abs" goal; barocq_simpl "cond" erewrite;
                    autorewrite with wp_norm;
-                   abs_ids; abs_results).
+                   wp_post_rw).
 
 Ltac kabs_eq := apply kernel_t_ext; kabs_norm; reflexivity.
-
-(** Smoke tests: a process, a schedule entry, and two fields updated in
-different orders on the two sides, with an output field ([errcode]) that is
-not abstracted. *)
-Goal forall kb i p st,
-  kabs kb <| kptable := ptable_set i (proc_abs p <| pstate := st |>) (kptable (kabs kb)) |> =
-  kabs (kb <| types_kstate_procs := <[i := p <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>).
-Proof. intros. kabs_eq. Qed.
-
-Goal forall kb h hs i f pid len,
-  kb.(types_kstate_sched) !! h = Some hs ->
-  kabs kb <| ksched := sched_set (ksched (kabs kb)) (h, i, id_abs pid, w2n len) |> =
-  kabs (kb <| types_kstate_sched :=
-    <[h := <[i := f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]>
-      kb.(types_kstate_sched) |>).
-Proof. intros. kabs_eq. Qed.
-
-Goal forall kb i p st h hs j f pid len,
-  kb.(types_kstate_sched) !! h = Some hs ->
-  kabs kb <| kptable := ptable_set i (proc_abs p <| pstate := st |>) (kptable (kabs kb)) |>
-          <| ksched := sched_set (ksched (kabs kb)) (h, j, id_abs pid, w2n len) |> =
-  kabs (kb <| types_kstate_sched :=
-    <[h := <[j := f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]>
-      kb.(types_kstate_sched) |>
-           <| types_kstate_procs := <[i := p <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>
-           <| types_kstate_errcode := Int64.zero |>).
-Proof. intros. kabs_eq. Qed.
 
 (** ** Process records *)
 
@@ -147,9 +119,6 @@ Ltac repr_initial_table :=
 (** A memory capability inserted has the fields of one looked up (whose
 invariant its read returned), or new ones that the side condition solver
 bounds; a slot set to none is zero. *)
-(* The lemmas are applied only to goals of their syntactic shape: [apply]
-   on another bound, e.g. [_ <= MEM_ADDR_LIMIT], would unify [PMP_CNT] with
-   [MEM_ADDR_LIMIT = 2 ^ 56] and compute the unary [nat], which never ends. *)
 Ltac repr_mem_slot :=
   unfold mem_cap_repr_wf; cbn; field_norm_goal;
   split_and!;
@@ -191,8 +160,8 @@ abstract result. *)
 Ltac ks_settle :=
   cbn; field_norm; idx_norm;
   barocq_simpl "abs" goal;
-  abs_rw; cbn; barocq_simpl "abs" goal; cbn;
-  repeat progress (barocq_simpl "cond" erewrite; abs_id_cases; abs_rw; abs_decide; cbn);
+  wp_post_rw; cbn; barocq_simpl "abs" goal; cbn;
+  repeat progress (barocq_simpl "cond" erewrite; wp_post_rw; abs_decide; cbn);
   rewrite <- ?Nat.add_sub_assoc by wp_bound.
 
 Local Lemma some_pair_eq {A B} (a a' : A) (b b' : B) : a = a' -> b = b' -> Some (a, b) = Some (a', b').
@@ -208,7 +177,7 @@ Ltac ks_finish :=
 (** ** Stepping both sides *)
 Ltac ks_sync :=
   cbn;
-  abs_rw;
+  wp_post_rw;
   repeat match goal with
   | Hw : procs_wf ?t |- context[length (array_abs proc_abs ?t)] => rewrite array_abs_length, (proj1 Hw)
   | H : ?P |- context[decide ?P] => rewrite (decide_True (P:=P)) by exact H

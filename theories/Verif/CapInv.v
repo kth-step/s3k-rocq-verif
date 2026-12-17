@@ -1,7 +1,7 @@
 From stdpp Require Import prelude propset.
 From compcert Require Import Integers.
 From S3K.ExecSem Require Import util config cap exec.
-From S3K.Verif Require Import AbsTactics Config CapAbs.
+From S3K.Verif Require Import GenAbs Config CapAbs.
 From S3K.Verif.Lib Require Import Word Wp WordZify Abs Gen.
 
 Local Open Scope nat_scope.
@@ -147,9 +147,12 @@ Proof.
     | exact (cap_wf_len _ _ Hwf)].
 Qed.
 
-Lemma cap_lookup_owner sz t i b p :
-  t !! i = Some b -> cap_wf sz t -> id_abs (cr_owner b) = Some p -> p < PROC_CNT.
-Proof. intros Hb Hwf. exact (cap_wf_owner _ _ Hwf _ _ _ Hb). Qed.
+Lemma cap_lookup_owner sz t i b :
+  t !! i = Some b -> cap_wf sz t -> w2n (cr_owner b) <= PROC_CNT.
+Proof.
+  intros Hb Hwf. destruct (decide (cr_owner b = Int64.zero)) as [->|Hnz]; [word_lia|].
+  pose proof (cap_wf_owner _ _ Hwf _ _ _ Hb (id_abs_nonzero _ Hnz)). word_lia.
+Qed.
 
 Lemma cap_lookup_slot sz P t i b :
   t !! i = Some b -> ctable_inv sz P t -> cr_free b <> Int64.zero -> P b.

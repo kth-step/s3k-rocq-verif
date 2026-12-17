@@ -8,8 +8,8 @@ Lib/Gen.v
 Lib/Abs.v
 Lib/AbsTactics.v
 
-AbsTactics.v
 Bits.v
+GenAbs.v
 Config.v
 CapAbs.v
 CapInv.v
