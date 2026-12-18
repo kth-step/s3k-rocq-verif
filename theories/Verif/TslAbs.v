@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WpTactics Abs.
-From S3K.Verif Require Import GenAbs CapAbs CapInv.
+From S3K.Verif Require Import Common CapAbs CapInv.
 
 Local Open Scope nat_scope.
 

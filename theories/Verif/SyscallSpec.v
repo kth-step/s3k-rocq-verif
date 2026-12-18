@@ -5,7 +5,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config cap proc kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs AbsTactics.
-From S3K.Verif Require Import GenAbs Bits CapAbs CapInv CapTactics ProcAbs MemAbs KernelAbs KernelInv
+From S3K.Verif Require Import Common Bits CapAbs CapInv CapTactics ProcAbs MemAbs KernelAbs KernelInv
   KernelTactics CapSpec ProcSpec MonSpec TslSpec MemSpec.
 
 Local Open Scope option_monad_scope.

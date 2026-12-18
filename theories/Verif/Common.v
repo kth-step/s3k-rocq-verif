@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From S3K.ExecSem Require Import cap proc sched.
 From S3K.Verif.Lib Require Import Word Wp WordZify Rewrite.
 
-(** * General abstract side / abstraction definitions and tactics *)
+(** * Common S3K abstraction definitions and abstract side simplification *)
 
 Create HintDb s3k_defs.
 

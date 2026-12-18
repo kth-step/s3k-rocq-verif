@@ -4,7 +4,7 @@ From S3K.ExecSem Require Import util sched.
 From S3K.Barocq Require Import S3K_ShallowR.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.Verif.Lib Require Import Word Wp Abs Rewrite.
-From S3K.Verif Require Import GenAbs.
+From S3K.Verif Require Import Common.
 
 Local Open Scope nat_scope.
 

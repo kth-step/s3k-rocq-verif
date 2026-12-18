@@ -57,43 +57,26 @@ The shallow embedding depends on Barocq's Rocq library (opam package `rocq-baroc
 
 ### Verification (`theories/Verif`)
 
-The verification work is structured as follows:
-```txt
- Verif
- ├── Lib/                # Generic: for any Barocq program, no S3K
- │   ├── Word.v          # Machine words: values as naturals, comparisons, arithmetic
- │   ├── WordZify.v      # Zify instances for machine words, so that lia solves word goals (word_lia)
- │   ├── Wp.v            # Weakest preconditions for Barocq shallow embeddings
- │   ├── WpTactics.v     # Symbolic execution of Barocq code (wp_run)
- │   ├── Gen.v           # Elpi generators for Barocq boilerplate lemmas
- │   ├── Abs.v           # Data-refinement combinators
- │   └── AbsTactics.v    # Tactics for the abstract side of a refinement
- ├── Bits.v              # Bit fields of machine words (flags, bytes)
- ├── Config.v            # Link of the specification's configuration to the implementation's
- ├── CapAbs.v            # Abstraction of capability tables
- ├── CapTactics.v        # Tactics for capability tables, generic over kinds
- ├── MonAbs.v            # Abstraction of monitor capabilities
- ├── TslAbs.v            # Abstraction of time slice capabilities
- ├── MemAbs.v            # Abstraction of memory capabilities
- ├── ProcAbs.v           # Abstraction of process control blocks
- ├── SchedAbs.v          # Abstraction of the schedule
- ├── KernelAbs.v         # Abstraction of the kernel state (kabs)
- ├── KernelInv.v         # Invariant of the kernel state (kinv) and its consequences
- ├── KernelTactics.v     # S3K side conditions, final kernel states, ks_run (both sides)
- ├── CapSpec.v           # Specifications of capability helpers, for any kind; cap_op_spec
- ├── MonSpec.v           # Specifications of the monitor helpers and operations
- ├── ProcSpec.v          # Specifications of the process helpers
- ├── SchedSpec.v         # Specifications of the scheduler helpers
- ├── TslSpec.v           # Specifications of the time slice helpers and operations
- ├── MemSpec.v           # Specifications of the memory helpers and operations
- ├── SyscallSpec.v       # Specifications of the syscall wrappers (sys_op_spec)
- └── TopRefine.v         # Top-level refinement theorems (syscall handler, scheduler)
-```
+The verification work under `theories/Verif/` is structured as follows:
+- `Lib/`: Generic automation for reasoning about Barocq programs
+- `Common.v`: Common definitions and hints
+- `Bits.v`: Lemmas relating to bit fields of machine words
+- `Config.v`: Link of the specification's configuration to the implementation's
+- `CapInv.v`, `KernelInv.v`: Invariants on capability tables and the rest of the kernel state
+- `Cap{Abs,Tactics,Spec}`.v: General capability abstraction function definitions, tactics, and specifications
+- `Mon{Abs,Spec}.v`: Monitor capability abstraction definitions, and specifications about its operations
+- `Tsl{Abs,Spec}`.v: Time slice capability
+- `Mem{Abs,Spec}`.v: Memory capability
+- `Proc{Abs,Spec}`.v: Process table
+- `Sched{Abs,Spec}`.v: Scheduler table
+- `Kernel{Abs,Tactics}.v`: Abstraction of the S3K kernel state, core tactics for solving refinement of operations on kernel states (`ks_run`)
+- `SyscallSpec.v`: Specifications of the syscall wrappers (sys_op_spec)
+- `TopRefine.v`: Top-level refinement theorems (syscall handler, scheduler)
 
-The proof strategy is to show, with a weakest-precondition calculus for the
-shallow embedding, that each Barocq operation succeeds and that the abstraction
-of its result is the result of the corresponding operation of the executable
-semantics, under the invariant of the kernel state (`cap_op_spec`, in `CapSpec.v`).
+The proof strategy is to show that each Barocq operation succeeds and that the
+abstraction of its result is the result of the corresponding operation of the
+executable semantics, under the invariant of the kernel state.
+
 The top-level theorems in `TopRefine.v` state that the Barocq system call handler
 refines `exec_syscall_handler` (`syscall_refine`) and that the Barocq scheduler
 refines `exec_sched` (`sched_refine`), and that both preserve the invariant

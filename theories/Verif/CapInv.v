@@ -1,7 +1,7 @@
 From stdpp Require Import prelude propset.
 From compcert Require Import Integers.
 From S3K.ExecSem Require Import util config cap exec.
-From S3K.Verif Require Import GenAbs Config CapAbs.
+From S3K.Verif Require Import Common Config CapAbs.
 From S3K.Verif.Lib Require Import Word Wp WordZify Abs WpHooks.
 
 Local Open Scope nat_scope.

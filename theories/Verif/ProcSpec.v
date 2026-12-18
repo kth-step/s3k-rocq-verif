@@ -5,7 +5,7 @@ From BarocqComp Require Import Option Barray Intop.
 From S3K.ExecSem Require Import util config proc kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs.
-From S3K.Verif Require Import GenAbs Bits ProcAbs KernelAbs KernelInv KernelTactics.
+From S3K.Verif Require Import Common Bits ProcAbs KernelAbs KernelInv KernelTactics.
 
 Local Open Scope nat_scope.
 
