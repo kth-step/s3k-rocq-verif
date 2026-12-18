@@ -266,8 +266,9 @@ Ltac unfold_words :=
     which appear as implicit arguments of [lookup] and [insert] and block
     syntactic rewriting; unfold them. *)
 Ltac unfold_aliases :=
-  unfold ptable_t, pmp_t, regs_t, sched_t, mon_table_t, tsl_table_t, mem_table_t,
-    cap_table_t, s3k_proc.ptable_t, s3k_proc.pmp_t, s3k_proc.regs_t,
+  unfold cap_table_t, mon_table_t, tsl_table_t, mem_table_t, regs_t, pmp_t,
+    ptable_t, sched_t,
+    s3k_proc.ptable_t, s3k_proc.pmp_t, s3k_proc.regs_t,
     s3k_sched.sched_t, s3k_cap.mon_table_t, s3k_cap.tsl_table_t,
     s3k_cap.mem_table_t, s3k_cap.cap_table_t in *.
 

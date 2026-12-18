@@ -57,24 +57,32 @@ The shallow embedding depends on Barocq's Rocq library (opam package `rocq-baroc
 
 ### Verification (`theories/Verif`)
 
-The verification work is structured as follows:
-```txt
- Verif
- ├── axioms.v            # Axioms
- ├── barocq_aux.v        # Barocq helper lemmas
- ├── bridge.v            # Helper definitions bridging the concrete and abstract S3K semantics
- ├── gen_tactics.v       # General tactics
- ├── refine_map.v        # Refinement mappings for S3K datatypes
- ├── refine_tactics.v    # Domain-specific tactics for S3K refinement proofs
- ├── refine_util.v       # Refinement utility definitions
- └── refinements.v       # S3K refinement theorems
-```
+The verification work under `theories/Verif/` is structured as follows:
+- `Lib/`: Generic automation for reasoning about Barocq programs
+- `Common.v`: Common definitions and hints
+- `Bits.v`: Lemmas relating to bit fields of machine words
+- `Config.v`: Link of the specification's configuration to the implementation's
+- `CapInv.v`, `KernelInv.v`: Invariants on capability tables and the rest of the kernel state
+- `Cap{Abs,Tactics,Spec}`.v: General capability abstraction function definitions, tactics, and specifications
+- `Mon{Abs,Spec}.v`: Monitor capability abstraction definitions, and specifications about its operations
+- `Tsl{Abs,Spec}`.v: Time slice capability
+- `Mem{Abs,Spec}`.v: Memory capability
+- `Proc{Abs,Spec}`.v: Process table
+- `Sched{Abs,Spec}`.v: Scheduler table
+- `Kernel{Abs,Tactics}.v`: Abstraction of the S3K kernel state, core tactics for solving refinement of operations on kernel states (`ks_run`)
+- `SyscallSpec.v`: Specifications of the syscall wrappers (sys_op_spec)
+- `TopRefine.v`: Top-level refinement theorems (syscall handler, scheduler)
 
-The proof strategy is to show that the Barocq implementation is a safe forward
-simulation for the abstract specification. `refinements.v` contains such forward
-simulation theorems. Currently, the correctness of four monitor capability operations
-is proved. Extending the verification to cover more kernel operations is work
-in progress.
+The proof strategy is to show that each Barocq operation succeeds and that the
+abstraction of its result is the result of the corresponding operation of the
+executable semantics, under the invariant of the kernel state.
+
+The top-level theorems in `TopRefine.v` state that the Barocq system call handler
+refines `exec_syscall_handler` (`syscall_refine`) and that the Barocq scheduler
+refines `exec_sched` (`sched_refine`), and that both preserve the invariant
+(`syscall_step_kinv`, `sched_kinv`). The system call theorem excludes the
+virtual register extensions (system call numbers 24 to 27). The proof strategy and
+the automation are described in [`VERIFICATION.md`](VERIFICATION.md).
 
 ## Build
 
@@ -84,6 +92,7 @@ Requirements:
 - [Std++ library](https://gitlab.mpi-sws.org/iris/stdpp), version 1.13.0 or later
 - [Record Update](https://github.com/tchajed/coq-record-update), version 0.3.6
 - [compcert-brc](https://github.com/cchavano/CompCert-Brc/tree/barocq-v0.7), tag `barocq-v0.7` (and its dependencies)
+- [Rocq-Elpi](https://github.com/LPCIC/coq-elpi), version 3.5.1 or later
 - [VST Zlist](https://github.com/PrincetonUniversity/VST), version 2.13
 - [Barocq's Rocq Library](https://github.com/cchavano/barocq/tree/v0.7.1), tag `v0.7.1`, package `rocq-barocq-lib`
 
@@ -94,7 +103,7 @@ The project is split into four opam packages: `rocq-s3k-exec-sem` (`theories/Exe
 
 To build the project manually when all dependencies are installed:
 ```shell
-make
+dune build
 ```
 
 The [opam](https://opam.ocaml.org) package manager can also be used to install the project and all dependencies,
