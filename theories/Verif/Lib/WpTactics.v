@@ -18,7 +18,9 @@ in bounds ([wp_bound]) and 2. Preconditions of specifications ([wp_pre]). *)
 (** [wp_norm] is used to either normalize an arithmeic goal or a branching
 condition introduced as hypothesis to the context. *)
 (* FIXME separate bool_decide and arithmetic normalization *)
-Create Rewrite HintDb wp_norm.
+
+(* remove now as it breaks 9.1 build *)
+(* Create Rewrite HintDb wp_norm. *)
 
 Create HintDb wp_norm.
 
@@ -34,7 +36,6 @@ Create HintDb wp_norm.
 
 (** Boolean connectives into propositional ones, for branch conditions only
 ([wp_norm_cond]). *)
-Create Rewrite HintDb wp_bool.
 
 #[export] Hint Rewrite negb_true_iff negb_false_iff andb_true_iff andb_false_iff
   orb_true_iff orb_false_iff : wp_bool.

@@ -49,15 +49,14 @@ Proof. by vm_compute. Qed.
 
 (** The values of the implementation satisfy the axioms of [S3K.ExecSem.config]
 on the linked parameters. *)
-#[warnings="-abstract-large-number"]
 Lemma config_values_ok :
-  0 < w2n Platform_num_harts <= 65536 /\
-  0 < w2n Config_max_pid <= 65535 /\
-  0 < w2n Config_mon_table_size <= 65535 /\
-  0 < w2n Config_tsl_table_size <= 65535 /\
-  0 < w2n Config_mem_table_size <= 65535 /\
-  0 < w2n Config_max_time_slot <= 65535.
-Proof. vm_compute. lia. Qed.
+  0 < w2n Platform_num_harts <= Z.to_nat 65536 /\
+  0 < w2n Config_max_pid <= Z.to_nat 65535 /\
+  0 < w2n Config_mon_table_size <= Z.to_nat 65535 /\
+  0 < w2n Config_tsl_table_size <= Z.to_nat 65535 /\
+  0 < w2n Config_mem_table_size <= Z.to_nat 65535 /\
+  0 < w2n Config_max_time_slot <= Z.to_nat 65535.
+Proof. lia. Qed.
 
 Local Ltac word_value C := let v := eval vm_compute in (Int64.unsigned C) in exact v.
 
