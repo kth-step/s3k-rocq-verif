@@ -156,7 +156,7 @@ Ltac wp_hook := fail "wp: no rule for this computation".
 
 (** Set up facts that come with the elements looked up (e.g. what the
 nvariant of a table says about one of its slots), for the lookups declared
-after the hypothesis [M]. Set by [Gen], filled by recording lemmas with
+after the hypothesis [M]. Set by [WpHooks], filled by recording lemmas with
 [Barocq.lookup]. *)
 Ltac wp_lookup_hook M := idtac.
 
@@ -209,7 +209,7 @@ Its preconditions not given as arguments are solved by assumption
 The result is introduced as [r] and the postcondition is opened. A boolean
 result is cased on immediately, since postconditions typically distinguish its
 values; another result that the postcondition gives ([r = _]) is substituted.
-Used by the specification database ([wp_hook], in [Gen]). *)
+Used by the specification database ([wp_hook], in [WpHooks]). *)
 Ltac wp_use_spec spec :=
   let r := fresh "r" in
   let H := fresh "Hpost" in

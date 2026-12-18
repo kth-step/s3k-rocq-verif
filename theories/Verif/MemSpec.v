@@ -32,12 +32,12 @@ Proof.
   wp_run.
   - (* the entry of the slot of the owner *)
     eexists; split_and!; [reflexivity | | eassumption].
-    rewrite id_abs_nonzero by word_lia. barocq_simpl "cond" erewrite. cbn [ptable_pmp_try_clear].
+    rewrite id_abs_nonzero by word_lia. barocq_esimpl "cond". cbn [ptable_pmp_try_clear].
     eassumption.
   - (* no owner, or no slot *)
     exists kb.(types_kstate_procs); split_and!; [by destruct kb | | done].
     destruct (decide (owner = Int64.zero)) as [->|Ho]; [done|].
-    rewrite id_abs_nonzero by done. barocq_simpl "cond" erewrite. done.
+    rewrite id_abs_nonzero by done. barocq_esimpl "cond". done.
 Qed.
 
 Lemma Mem_valid_access_spec ks ob i :
@@ -98,7 +98,7 @@ Proof.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    barocq_simpl "pure" erewrite. f_equal. by rewrite perm_abs_encode.
+    barocq_esimpl "pure". f_equal. by rewrite perm_abs_encode.
 Qed.
 
 Lemma Mem_introspect_base_spec ks j v :

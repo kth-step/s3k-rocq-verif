@@ -61,7 +61,7 @@ Proof.
   destruct (decide (types_tsl_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    barocq_simpl "pure" erewrite. repeat f_equal. word_lia.
+    barocq_esimpl "pure". repeat f_equal. word_lia.
 Qed.
 
 Lemma Tsl_introspect_raw1_spec ks j v :

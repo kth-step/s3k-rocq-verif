@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util proc.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Abs Gen.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs Gen Rewrite WpHooks.
 From S3K.Verif Require Import GenAbs Bits Config.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -37,7 +37,7 @@ Lemma pmp_abs_set p j a b :
   <[j := {| wpmp_conf := int64_to_byte b; wpmp_addr := a |}]> (pmp_abs p).
 Proof.
   intros Hlen Hj. apply list_eq; intros i.
-  rewrite !pmp_abs_lookup. barocq_simpl "records" goal.
+  rewrite !pmp_abs_lookup. record_simpl.
   setoid_rewrite list_lookup_insert. rewrite pmp_abs_length, pmp_abs_lookup.
   case_decide as Hc.
   - destruct Hc as [-> ?]. cbn. rewrite byte_at_set, decide_True by lia. done.
@@ -53,7 +53,7 @@ Lemma pmp_abs_clear p j :
   <[j := pmpconf_zero]> (pmp_abs p).
 Proof.
   intros Hlen Hj. apply list_eq; intros i.
-  rewrite !pmp_abs_lookup. barocq_simpl "records" goal.
+  rewrite !pmp_abs_lookup. record_simpl.
   setoid_rewrite list_lookup_insert. rewrite pmp_abs_length, pmp_abs_lookup.
   case_decide as Hc.
   - destruct Hc as [-> ?]. cbn. rewrite byte_at_clear, decide_True by lia. done.

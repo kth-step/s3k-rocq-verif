@@ -4,6 +4,8 @@ Lib/Word.v
 Lib/Wp.v
 Lib/WordZify.v
 Lib/WpTactics.v
+Lib/Rewrite.v
+Lib/WpHooks.v
 Lib/Gen.v
 Lib/Abs.v
 Lib/AbsTactics.v

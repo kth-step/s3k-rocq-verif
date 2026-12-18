@@ -98,7 +98,7 @@ Lemma sys_keep_ok m a : sys_keep_spec m a -> sys_op_spec ob p (sys_keep ob m) a.
 Proof.
   intros H. unfold sys_keep, sys_op_spec. apply wp_bind.
   eapply wp_mono; [exact H|]. intros kb' [-> Hr]. apply wp_ret. unfold Syscall_keep. split.
-  - rewrite (sys_finish_same _ false) by (barocq_simpl "records" goal; done).
+  - rewrite (sys_finish_same _ false) by (record_simpl; done).
     by rewrite kabs_set_types_kstate_reload, kabs_set_types_kstate_active_pid.
   - by apply repr_wf_set_reload, repr_wf_set_active_pid.
 Qed.
@@ -130,7 +130,7 @@ Theorem syscall_sync_spec :
   sys_op_spec ob p (ret (Syscall_sync kb ob)) (exec_syscall_sync (kabs kb) p).
 Proof.
   apply wp_ret. unfold Syscall_sync. split.
-  - rewrite (sys_finish_same _ true) by (barocq_simpl "records" goal; done). reflexivity.
+  - rewrite (sys_finish_same _ true) by (record_simpl; done). reflexivity.
   - apply repr_wf_set_errcode, repr_wf_set_reload, repr_wf_set_active_pid, Hinv.
 Qed.
 
@@ -140,7 +140,7 @@ Proof.
   apply wp_ret. split.
   - unfold sys_finish. cbn [Syscall_yield].
     assert (Hz : ob <> Int64.zero) by (eapply id_abs_Some_nonzero; exact Hob).
-    unfold Syscall_yield. barocq_simpl "records" goal.
+    unfold Syscall_yield. record_simpl.
     rewrite Int64.eq_false by (intros E; apply Hz; symmetry; exact E).
     reflexivity.
   - apply repr_wf_set_errcode, repr_wf_set_reload, repr_wf_set_active_pid, Hinv.
@@ -348,7 +348,7 @@ epilogue ([retl_reg_upd]), in another order. *)
 Local Ltac sys_ret_finish :=
   split; [| repr_finish];
   unfold exec_syscall_ret1, exec_syscall_ret2, exec_syscall_ret3, exec_syscall_ret4;
-  barocq_simpl "abs" goal; barocq_simpl "records";
+  barocq_simpl "abs"; record_simpl in *;
   repeat match goal with
   | H : ptable_reg_upd _ _ _ _ = Some ?T' |- context[?ks <| kptable := ?T' |>] =>
     rewrite (retl_reg_upd ks _ _ _ _ _ _ _ _ H) by done
@@ -436,7 +436,7 @@ Proof.
   unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
   rewrite kabs_kmon_tbl, kabs_kptable.
   sys_pid_words. ks_run.
-  all: cbn; barocq_simpl "records" goal; cbn; abs_decide; cbv iota; sys_ret_finish.
+  all: cbn; record_simpl; cbn; abs_decide; cbv iota; sys_ret_finish.
 Qed.
 
 (** *** Yield to a monitored process
@@ -454,19 +454,19 @@ Proof.
   pose proof sys_pid_nz. ks_run.
   (* the helpers' specifications state the caller by its word *)
   all: try rewrite sys_pid_idx in *.
-  all: repeat progress (cbn; barocq_simpl "records" goal; cbn; wp_post_rw; abs_decide).
+  all: repeat progress (cbn; record_simpl; cbn; wp_post_rw; abs_decide).
   2-3: unfold Syscall_keep; split;
-    [ rewrite (sys_finish_same _ false) by (barocq_simpl "records" goal; done);
-      barocq_simpl "abs" goal; barocq_simpl "records" goal; reflexivity
+    [ rewrite (sys_finish_same _ false) by (record_simpl; done);
+      barocq_simpl "abs"; record_simpl; reflexivity
     | repr_finish ].
   (* the caller is busy, so it is not the process yielded to *)
   assert (Hne : types_mon_t_pid x <> ob).
   { intros E. rewrite E, sys_pid_idx in *.
     proc_known Hpr. match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
   split; [|repr_finish].
-  unfold sys_finish, exec_release. barocq_simpl "records" goal.
+  unfold sys_finish, exec_release. record_simpl.
   rewrite Int64.eq_false by exact Hne.
-  barocq_simpl "abs" goal. barocq_simpl "records" goal. wp_post_rw. barocq_simpl "cond" erewrite.
+  barocq_simpl "abs". record_simpl. wp_post_rw. barocq_esimpl "cond".
   destruct (ptable_busy_upd p false _); reflexivity.
 Qed.
 

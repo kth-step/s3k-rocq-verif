@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp Abs Gen.
+From S3K.Verif.Lib Require Import Word Wp Abs Rewrite WpHooks.
 From S3K.Verif Require Import GenAbs CapAbs CapInv ProcAbs KernelAbs.
 
 Local Open Scope nat_scope.
@@ -83,7 +83,7 @@ Lemma repr_wf_set_proc kb p pr pr' :
   repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
 Proof.
   intros Hpr Hplen Hlen [Ht Hm He Hmc Hme Hn Hr Hrp].
-  split; barocq_simpl "records" goal; try done.
+  split; record_simpl; try done.
   - by rewrite length_insert.
   - intros i q. rewrite list_lookup_insert. case_decide as Hi.
     + destruct Hi as [Hi _]. subst i. intros [= <-]. rewrite Hlen. by apply (Hr p pr).
@@ -132,7 +132,7 @@ Qed.
 Lemma repr_wf_set_procs kb procs :
   procs_wf procs -> repr_wf kb -> repr_wf (kb <| types_kstate_procs := procs |>).
 Proof.
-  intros [Hn Hp] [Ht Hm He Hmc Hme _ _ _]. split; barocq_simpl "records" goal; try done.
+  intros [Hn Hp] [Ht Hm He Hmc Hme _ _ _]. split; record_simpl; try done.
   all: intros i q Hq; apply (Hp i q Hq).
 Qed.
 
@@ -222,7 +222,7 @@ Lemma procs_wf_set_pmp procs p pr n c pmp' :
   procs_wf (<[p := pr <| types_proc_t_pmp := pmp' |>]> procs).
 Proof.
   intros Hpr Hpmp Hwf. apply (procs_wf_insert _ _ pr); [done | | done | done].
-  barocq_simpl "records" goal. rewrite <- !pmp_abs_length, Hpmp. apply length_insert.
+  record_simpl. rewrite <- !pmp_abs_length, Hpmp. apply length_insert.
 Qed.
 
 (** ** The monitor table

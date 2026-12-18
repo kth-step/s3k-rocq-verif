@@ -38,7 +38,7 @@ Ltac sched_table_facts :=
   end.
 
 Ltac wp_bound_hook ::=
-  cap_table_facts; proc_table_facts; sched_table_facts; cbn; barocq_simpl "records" goal;
+  cap_table_facts; proc_table_facts; sched_table_facts; cbn; record_simpl;
   change int64_to_nat with w2n.
 
 (** Address preconditions that are not bounds. *)
@@ -55,16 +55,21 @@ Ltac wp_hyp_hook H ::=
 
 Ltac abs_decide_hook ::= wp_bound.
 
+(** Fields of updated records, then the values of abstractions of words. *)
+Tactic Notation "field_norm" := record_simpl; barocq_simpl "values".
+
+Tactic Notation "field_norm" "in" "*" := record_simpl in *; barocq_simpl "values" in *.
+
 (** Error codes: equal by computation, or a success code carrying a natural
 number equal to the value of the concrete word. *)
 Ltac err_eq :=
-  rewrite ?I64_of_u64_id; cbn; field_norm_goal;
+  rewrite ?I64_of_u64_id; cbn; field_norm;
   first [ reflexivity
         | unfold err_success, nat_to_int64; apply repr_of_unsigned; wp_bound ].
 
 Ltac kabs_norm :=
-  repeat progress (cbn; field_norm_goal;
-                   barocq_simpl "abs" goal; barocq_simpl "cond" erewrite;
+  repeat progress (cbn; field_norm;
+                   barocq_simpl "abs"; barocq_esimpl "cond";
                    autorewrite with wp_norm;
                    wp_post_rw).
 
@@ -93,7 +98,7 @@ satisfies the kind-specific part of the invariant. *)
 (all fields set to zero), or it is not empty (its free extent is non-zero). *)
 Ltac repr_slot_zero :=
   let Hz := fresh "Hz" in
-  intros Hz; cap_bounds; cbn in *; field_norm;
+  intros Hz; cap_bounds; cbn in *; field_norm in *;
   first [ repeat match goal with |- context[?v <| _ := _ |>] => is_var v; destruct v end;
           reflexivity
         | exfalso; match type of Hz with
@@ -104,7 +109,7 @@ Ltac repr_slot_zero :=
 capability it was made from. *)
 Ltac repr_mon_slot :=
   let Hnz := fresh "Hnz" in
-  unfold mon_cap_repr_wf; intros Hnz; cap_bounds; cbn in *; field_norm;
+  unfold mon_cap_repr_wf; intros Hnz; cap_bounds; cbn in *; field_norm in *;
   first [ exfalso; apply Hnz; reflexivity
         | eapply repr_wf_mon_pid; eassumption ].
 
@@ -120,7 +125,7 @@ Ltac repr_initial_table :=
 invariant its read returned), or new ones that the side condition solver
 bounds; a slot set to none is zero. *)
 Ltac repr_mem_slot :=
-  unfold mem_cap_repr_wf; cbn; field_norm_goal;
+  unfold mem_cap_repr_wf; cbn; field_norm;
   split_and!;
   first [ assumption
         | lazymatch goal with
@@ -145,8 +150,8 @@ Ltac repr_finish :=
                | apply repr_wf_set_mem_table; [repr_table repr_slot_zero | repr_table repr_mem_slot |]
                | eapply repr_wf_set_proc_same_pmp;
                  [ eassumption
-                 | barocq_simpl "records" goal; reflexivity
-                 | barocq_simpl "records" goal; first [reflexivity | unfold_defs; apply length_insert]
+                 | record_simpl; reflexivity
+                 | record_simpl; first [reflexivity | unfold_defs; apply length_insert]
                  | ] ];
   (* the initial state, or one that a specification says keeps the invariant,
      from a state reached the same way *)
@@ -158,10 +163,10 @@ Ltac repr_finish :=
 [ks_settle] reduces the abstract side of the leaves of [ks_run] to the
 abstract result. *)
 Ltac ks_settle :=
-  cbn; field_norm; idx_norm;
-  barocq_simpl "abs" goal;
-  wp_post_rw; cbn; barocq_simpl "abs" goal; cbn;
-  repeat progress (barocq_simpl "cond" erewrite; wp_post_rw; abs_decide; cbn);
+  cbn; field_norm in *; idx_norm;
+  barocq_simpl "abs";
+  wp_post_rw; cbn; barocq_simpl "abs"; cbn;
+  repeat progress (barocq_esimpl "cond"; wp_post_rw; abs_decide; cbn);
   rewrite <- ?Nat.add_sub_assoc by wp_bound.
 
 Local Lemma some_pair_eq {A B} (a a' : A) (b b' : B) : a = a' -> b = b' -> Some (a, b) = Some (a', b').
@@ -185,7 +190,7 @@ Ltac ks_sync :=
   cbn [negb]; cbv iota.
 
 Ltac ks_run :=
-  wp_run_with ltac:(fun _ => barocq_simpl "abs" goal) ltac:(fun _ => ks_sync).
+  wp_run_with ltac:(fun _ => barocq_simpl "abs") ltac:(fun _ => ks_sync).
 
 (** ** Facts from the invariant *)
 Ltac kinv_facts Hinv :=

@@ -23,9 +23,9 @@ scheduler implements [exec_sched]. See VERIFICATION.md, § What is proved. *)
 
 Local Ltac sched_finish :=
   ks_settle; split; [repr_finish|]; eexists; split;
-  [ barocq_simpl "records" goal; apply (f_equal Some);
+  [ record_simpl; apply (f_equal Some);
     f_equal; try f_equal; first [kabs_eq | wp_post_rw; reflexivity]
-  | barocq_simpl "records" goal; apply int64_eq_unsigned; word_lia ].
+  | record_simpl; apply int64_eq_unsigned; word_lia ].
 
 Theorem sched_refine kb h t :
   kinv kb -> w2n h < HART_CNT ->
@@ -101,9 +101,9 @@ Proof.
   ks_run. all: split; [repr_finish|].
   (* the abstract side, and the writes and the release, as explicit updates of
      the process table *)
-  all: unfold sys_finish, exec_release; barocq_simpl "records";
+  all: unfold sys_finish, exec_release; record_simpl in *;
     first [rewrite Hcond, Int64.eq_true | rewrite Int64.eq_false by exact Hcond]; cbv iota.
-  all: barocq_simpl "abs" goal; rewrite ?kabs_kptable.
+  all: barocq_simpl "abs"; rewrite ?kabs_kptable.
   all: ptable_explicit.
   all: repeat match goal with H : array_abs proc_abs ?t = _ |- _ => rewrite H in *; clear H end.
   all: unfold exec_syscall_retl, ptable_busy_upd, ptable_upd, ptable_get, ptable_set in *; unfold_defs.
@@ -112,7 +112,7 @@ Proof.
          rewrite list_lookup_insert_eq in H by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia);
          injection H as <-
        end.
-  all: wp_merge; barocq_simpl "records" goal; rewrite ?kabs_kptable; wp_post_rw.
+  all: wp_merge; record_simpl; rewrite ?kabs_kptable; wp_post_rw.
   all: rewrite ?list_lookup_insert_eq by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia).
   all: wp_post_rw.
   (* the process: the same registers, written in another order *)
