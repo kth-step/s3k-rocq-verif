@@ -101,9 +101,11 @@ The project is split into four opam packages: `rocq-s3k-exec-sem` (`theories/Exe
 `rocq-s3k-barocq` (`theories/Barocq`), `rocq-s3k-verif` (`theories/Verif`), and
 `rocq-s3k-lem` (`theories/Lem`), which depends on `rocq-s3k-exec-sem`.
 
-To build the project manually when all dependencies are installed:
+To build the project manually when all dependencies are installed, either using
+`dune` or `make`:
 ```shell
-dune build
+dune build # using dune
+make -j8 # using GNU Make
 ```
 
 The [opam](https://opam.ocaml.org) package manager can also be used to install the project and all dependencies,

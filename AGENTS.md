@@ -49,7 +49,8 @@ Notes:
 
 - Use `dune build` for the edit-check loop unless the user prefers or has set up an interactive checker (e.g. a Rocq MCP server or coq-lsp).
 - Dune builds everything as a single theory `S3K`, so it does **not** enforce the dependency rules above. CI enforces them through the per-package builds, so there is no need to run `make -C theories/...` locally. Instead, do the static checks below before opening a pull request.
-- The per-package file lists are maintained by hand in each package's `Make` (`theories/<ExecSem|Barocq|Verif|Lem>/Make`). When adding, removing or renaming a `.v` file, update it.
+- Interactive checkers resolve `S3K` through the top-level `_RocqProject` (`-Q theories S3K`), so they need the `.vo` files next to the sources. Build them with `rocq makefile -f _RocqProject -o Makefile.rocq && make -f Makefile.rocq`, and run `make -f Makefile.rocq cleanall` before switching back to `dune build`.
+- File lists are maintained by hand in two places: `_RocqProject` and each package's `Make` (`theories/<ExecSem|Barocq|Verif|Lem>/Make`). When adding, removing or renaming a `.v` file, update both.
 - Dune builds every `.v` file under `theories/`. To leave a file out of the Dune build, add an explicit exclusion in `theories/dune`.
 - When adding a dependency, update the relevant `*.opam` file(s) and the `(theories ...)` field in `theories/dune`.
 
@@ -70,6 +71,7 @@ for d in ExecSem Barocq Verif; do
   diff <(cd theories/$d && find . -name '*.v' | sed 's|^\./||' | sort) <(grep '\.v$' theories/$d/Make | sort)
 done
 diff <(cd theories/Lem && ls */*.v | sort) <(grep '\.v$' theories/Lem/Make | sort)
+diff <(find theories -name '*.v' | sort) <(grep '\.v$' _RocqProject | sort)
 ```
 
 Also check that any new external library (a new `From <lib> Require`) is listed in the `depends` of the `*.opam` file for the package that uses it.
