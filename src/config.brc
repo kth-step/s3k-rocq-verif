@@ -2,8 +2,6 @@ module Config
 
 import Platform
 
-defn ticks_per_us : u64 = rtchz / 1000000UL
-
 defn uint64_max : u64 = 0xFFFFFFFFFFFFFFFFUL
 
 defn max_pid : u64 = 4ul
@@ -14,7 +12,15 @@ defn tsl_table_size : u64 = num_harts * max_time_fuel
 defn max_mon_fuel : u64 = 8ul
 defn mon_table_size :u64 = max_mon_fuel * max_pid
 
-defn max_ipc_fuel : u64 = 16ul
-defn ipc_table_size : u64 = max_ipc_fuel
+defn max_mem_fuel : u64 = 16ul
+defn mem_table_size : u64 = max_mem_fuel * num_mem_caps
 
 defn max_time_slot : u64 = 32ul
+
+(* Microseconds per time slot, and the corresponding number of RTC ticks *)
+defn time_slot_us : u64 = 1000ul
+defn time_slot_ticks : u64 = rtchz * time_slot_us / 1000000UL
+
+(* Number of PMP slots, and number of registers per process *)
+defn max_pmp_slot : u64 = 8ul
+defn num_regs : u64 = 32ul

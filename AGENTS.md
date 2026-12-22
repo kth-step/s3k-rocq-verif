@@ -18,7 +18,7 @@ The opam packages encode which project parts may depend on which. Keep it that w
 - `Verif` may depend on both `ExecSem` and `Barocq`.
 - `Lem` may depend on `ExecSem` only.
 
-`theories/Barocq/S3K_ShallowR.v` is generated from `src/` by the Barocq compiler. Do not edit it by hand.
+`theories/Barocq/S3K_ShallowR.v` is generated from `src/` by the Barocq compiler. Do not edit it by hand. Regenerate it with `make shallow` (platform `qemu_virt` by default). To check that the committed file matches `src/`, run `make shallow` and then `git diff theories/Barocq/S3K_ShallowR.v`, which should print nothing.
 
 ## Conventions
 
