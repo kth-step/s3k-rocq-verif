@@ -111,28 +111,16 @@ Proof.
     pose proof (Hdisj i k (conj Hne Hki')) as E. rewrite (Hget _ _ Hbk Hnk) in E. done.
 Qed.
 
-(** Invariants relating a capability and it's child *)
-(* FIXME: cut down *)
+(** Invariants relating a capability and its child. *)
 Lemma ctable_inv_child sz P t i b bj :
   ctable_inv sz P t -> t !! i = Some b -> cr_free b <> Int64.zero ->
   w2n (cr_free b) < w2n (cr_size b) -> t !! (i + w2n (cr_free b)) = Some bj ->
-  cap_abs bj = Some {| cowner := id_abs (cr_owner bj); cfree := w2n (cr_free bj);
-                       csize := w2n (cr_size bj); cdata := cr_data bj |} /\
   cr_free bj <> Int64.zero /\
-  w2n (cr_free b) + w2n (cr_free bj) <= w2n (cr_size b) /\
-  i + w2n (cr_free b) + w2n (cr_size bj) <= length t /\
-  w2n (cr_free bj) <= w2n (cr_size bj) /\
-  P bj.
+  w2n (cr_free b) + w2n (cr_free bj) <= w2n (cr_size b).
 Proof.
-  intros [Hwf _ Hslot] Hb Hne Hlt Hbj.
+  intros [Hwf _ _] Hb Hne Hlt Hbj.
   pose proof (cap_wf_child_nonempty _ _ Hwf _ _ _ Hb Hne Hlt Hbj) as Hnej.
-  split_and!.
-  - by apply cap_abs_nonempty.
-  - done.
-  - exact (cap_wf_child _ _ Hwf _ _ _ Hb Hne Hlt Hbj Hnej).
-  - exact (cap_wf_range _ _ Hwf _ _ Hbj).
-  - exact (cap_wf_free_le _ _ Hwf _ _ Hbj).
-  - exact (Hslot _ _ Hbj Hnej).
+  split; [done|]. exact (cap_wf_child _ _ Hwf _ _ _ Hb Hne Hlt Hbj Hnej).
 Qed.
 
 (** ** Invariants of a slot looked up *)

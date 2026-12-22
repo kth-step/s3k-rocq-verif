@@ -2,7 +2,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util cap.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Abs AbsTactics.
+From S3K.Verif.Lib Require Import Word Wp WpTactics WpHooks Abs AbsTactics.
 From S3K.Verif Require Import Common CapAbs CapInv.
 
 (** * Tactics for capability-table refinement
@@ -11,17 +11,19 @@ Only use the generic [CapRepr] interface and the lemmas of [CapAbs]. *)
 
 (** ** Children
 
-[cap_child_facts] records the facts of a child read by [ctable_inv_child ]. *)
-(* FIXME: remove facts that could be added by lookup. This should introduce facts relating the two elements only. *)
+[cap_child_facts] records how a child relates to its parent
+([ctable_inv_child]), then the lookup facts that need it to be non-empty. *)
 Ltac cap_child_facts :=
   repeat match goal with
-  | Hi : ctable_inv _ _ ?t, Hb : ?t !! ?i = Some ?b, Hj : ?t !! ?k = Some ?bj |- _ =>
-    assert_fails (constr_eq b bj);
-    lazymatch goal with _ : cap_abs bj = Some _ |- _ => fail | _ => idtac end;
-    let H := fresh "Hchild" in
-    pose proof (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_bound) Hj) as H;
-    cbn in *; destruct_and! H
-  end.
+  | Hi : ctable_inv _ _ ?t, Hb : ?t !! ?i = Some ?b, Hj : ?t !! (?i + w2n ?free) = Some ?bj |- _ =>
+    unify free (cr_free b);
+    lazymatch goal with
+    | _ : w2n (cr_free b) + w2n (cr_free bj) <= w2n (cr_size b) |- _ => fail
+    | _ => destruct (ctable_inv_child _ _ _ _ _ _ Hi Hb ltac:(assumption) ltac:(wp_bound) Hj)
+             as [?Hchild ?Hchild]
+    end
+  end;
+  wp_lookup_facts; cbn in *.
 
 (** ** Bounds *)
 

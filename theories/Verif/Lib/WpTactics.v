@@ -19,7 +19,7 @@ in bounds ([wp_bound]) and 2. Preconditions of specifications ([wp_pre]). *)
 condition introduced as hypothesis to the context. *)
 (* FIXME separate bool_decide and arithmetic normalization *)
 
-(* remove now as it breaks 9.1 build *)
+(* NOTE: remove now as it breaks 9.1 build *)
 (* Create Rewrite HintDb wp_norm. *)
 
 Create HintDb wp_norm.
