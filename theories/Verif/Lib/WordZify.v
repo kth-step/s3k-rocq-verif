@@ -78,15 +78,14 @@ Proof. apply Int64.unsigned_repr_eq. Qed.
     (fun x y => (x - y) mod 18446744073709551616) unsigned_sub_mod.
 Add Zify BinOp Op_int64_sub.
 
-#[global] Instance Op_w2n : UnOp w2n :=
-  mkuop _ _ _ _ w2n Inj_int64_Z Inj_nat_Z (fun z => z) w2n_unsigned.
+#[global] Instance Op_w2n : UnOp (w2n (W:=int64)) :=
+  mkuop _ _ _ _ (w2n (W:=int64)) Inj_int64_Z Inj_nat_Z (fun z => z) w2n_unsigned.
 Add Zify UnOp Op_w2n.
 
 (** ** 32-bit words
 
 Their ranges and CompCert's constants of their size, equality, [Int.repr],
-subtraction, and the conversions from and to 64-bit words. Their values as
-natural numbers are [Z.to_nat (Int.unsigned s)]. *)
+subtraction, [w2n], and the conversions from and to 64-bit words. *)
 
 Lemma int_unsigned_range (w : int) : 0 <= Int.unsigned w < 4294967296.
 Proof. apply Int.unsigned_range. Qed.
@@ -94,6 +93,9 @@ Proof. apply Int.unsigned_range. Qed.
 #[global] Instance Inj_int_Z : InjTyp int Z :=
   mkinj _ _ Int.unsigned (fun z => 0 <= z < 4294967296) int_unsigned_range.
 Add Zify InjTyp Inj_int_Z.
+#[global] Instance Op_w2n_int : UnOp (w2n (W:=int)) :=
+  mkuop _ _ _ _ (w2n (W:=int)) Inj_int_Z Inj_nat_Z (fun z => z) w2n_int_unsigned.
+Add Zify UnOp Op_w2n_int.
 #[global] Instance Op_int_unsigned : UnOp Int.unsigned :=
   mkuop _ _ _ _ Int.unsigned Inj_int_Z Inj_Z_Z (fun z => z) (fun _ => eq_refl).
 Add Zify UnOp Op_int_unsigned.
@@ -167,17 +169,17 @@ Lemma w2n_sub (a b : int64) :
   (w2n b <= w2n a)%nat -> w2n (Int64.sub a b) = (w2n a - w2n b)%nat.
 Proof. intros. word_lia. Qed.
 
-(** The same on 32-bit words, whose values are [Z.to_nat (Int.unsigned s)]; and
-a 64-bit word that fits keeps its value as a 32-bit word. The premise is stated
-in [Z]: in [nat], [Z.to_nat Int.max_unsigned] is a numeral of 2^32 successors,
-which tactics such as [done] would compute while trying the premise. *)
-Lemma int_unsigned_sub_nat (a b : int) :
-  (Z.to_nat (Int.unsigned b) <= Z.to_nat (Int.unsigned a))%nat ->
-  Z.to_nat (Int.unsigned (Int.sub a b)) = (Z.to_nat (Int.unsigned a) - Z.to_nat (Int.unsigned b))%nat.
+(** The same on 32-bit words; and a 64-bit word that fits keeps its value as a
+32-bit word. The premise is stated in [Z]: in [nat], [Z.to_nat Int.max_unsigned]
+is a numeral of 2^32 successors, which tactics such as [done] would compute
+while trying the premise. *)
+Lemma w2n_int_sub (a b : int) :
+  (w2n b <= w2n a)%nat ->
+  w2n (Int.sub a b) = (w2n a - w2n b)%nat.
 Proof. intros. word_lia. Qed.
 
-Lemma u32_of_u64_nat (w : int64) :
-  (Int64.unsigned w <= Int.max_unsigned)%Z -> Z.to_nat (Int.unsigned (U32.of_u64 w)) = w2n w.
+Lemma w2n_u32_of_u64 (w : int64) :
+  (Int64.unsigned w <= Int.max_unsigned)%Z -> w2n (U32.of_u64 w) = w2n w.
 Proof. intros. word_lia. Qed.
 
 (** ** Smoke tests *)
@@ -202,7 +204,7 @@ Goal forall (w : int64) (s : int), (w2n w <= 8)%nat ->
 Proof. intros. word_lia. Qed.
 Goal forall w : int64, w2n w <> 0%nat -> w2n (Int64.sub w (Int64.repr 1)) = (w2n w - 1)%nat.
 Proof. intros. word_lia. Qed.
-Goal forall s : int, s <> Int.repr 0 -> (Z.to_nat (Int.unsigned s) <= 8)%nat ->
+Goal forall s : int, s <> Int.repr 0 -> (w2n s <= 8)%nat ->
   (w2n (U64.of_u32 (Int.sub s (Int.repr 1))) < 8)%nat.
 Proof. intros. word_lia. Qed.
 Goal forall w : int64, w = Int64.repr 0 -> Int.unsigned (U32.of_u64 w) = 0.

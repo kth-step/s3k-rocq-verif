@@ -5,22 +5,25 @@ From BarocqComp Require Import Intop.
 
 (** * Machine words
 
-Lemmas about Barocq's machine integers: their values as natural numbers, and
-comparisons and arithmetic on words restated on those values. Generic: nothing
-here depends on a particular Barocq program. *)
+Lemmas about CompCert machine integers *)
 
 (** ** Words as natural numbers *)
 
 (** Barocq arrays are indexed by [usize]. *)
 Definition usize_to_nat (i : usize) : nat := Z.to_nat (Intsize.unsigned i).
 
-(** Unsigned 64-bit words as natural numbers. *)
-Definition w2n (w : int64) : nat := Z.to_nat (Int64.unsigned w).
+(** Unsigned words as natural numbers. *)
+Class WordToNat (W : Type) := w2n : W -> nat.
+#[global] Hint Mode WordToNat ! : typeclass_instances.
 
-(** The value of a word as an integer, linearly: arithmetic solvers can then
-treat [w2n w] as an atom, without the case split of [Z.to_nat]. *)
+#[export] Instance w2n_int64 : WordToNat int64 := fun w => Z.to_nat (Int64.unsigned w).
+#[export] Instance w2n_int : WordToNat int := fun w => Z.to_nat (Int.unsigned w).
+
 Lemma w2n_unsigned (w : int64) : Z.of_nat (w2n w) = Int64.unsigned w.
-Proof. unfold w2n. apply Z2Nat.id, Int64.unsigned_range. Qed.
+Proof. unfold w2n, w2n_int64. apply Z2Nat.id, Int64.unsigned_range. Qed.
+
+Lemma w2n_int_unsigned (w : int) : Z.of_nat (w2n w) = Int.unsigned w.
+Proof. unfold w2n, w2n_int. apply Z2Nat.id, Int.unsigned_range. Qed.
 
 Local Transparent Archi.ptr64 Wordsize_Ptrofs.wordsize.
 
@@ -28,7 +31,7 @@ Local Transparent Archi.ptr64 Wordsize_Ptrofs.wordsize.
 Lemma usize_to_nat_of_u64 (i : int64) :
   usize_to_nat (USIZE.of_u64 i) = w2n i.
 Proof.
-  unfold usize_to_nat, USIZE.of_u64, w2n.
+  unfold usize_to_nat, USIZE.of_u64, w2n, w2n_int64.
   f_equal.
   apply Ptrofs.unsigned_repr.
   replace Ptrofs.max_unsigned with Int64.max_unsigned by done.
@@ -37,9 +40,9 @@ Qed.
 
 (** And so does a 32-bit index. *)
 Lemma usize_to_nat_of_u32 (i : int) :
-  usize_to_nat (USIZE.of_u32 i) = Z.to_nat (Int.unsigned i).
+  usize_to_nat (USIZE.of_u32 i) = w2n i.
 Proof.
-  unfold usize_to_nat, USIZE.of_u32. f_equal.
+  unfold usize_to_nat, USIZE.of_u32, w2n, w2n_int. f_equal.
   apply Ptrofs.unsigned_repr. pose proof (Int.unsigned_range i).
   replace Ptrofs.max_unsigned with Int64.max_unsigned by done.
   change Int.modulus with 4294967296%Z in *. change Int64.max_unsigned with 18446744073709551615%Z. lia.
@@ -94,7 +97,7 @@ Proof. intros ->. apply Int64.repr_unsigned. Qed.
 
 Lemma w2n_modu a b : w2n b <> 0 -> w2n (Int64.modu a b) = w2n a `mod` w2n b.
 Proof.
-  intros Hb. unfold w2n in *. pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
+  intros Hb. unfold w2n, w2n_int64 in *. pose proof (Int64.unsigned_range a). pose proof (Int64.unsigned_range b).
   unfold Int64.modu. assert (Hb' : (0 < Int64.unsigned b)%Z) by lia.
   pose proof (Z.mod_pos_bound (Int64.unsigned a) (Int64.unsigned b) Hb').
   rewrite Int64.unsigned_repr by (unfold Int64.max_unsigned in *; lia).
@@ -106,8 +109,7 @@ Proof. apply Int64.repr_signed. Qed.
 
 (** ** 32-bit words
 
-Their values are [Z.to_nat (Int.unsigned s)]; a 32-bit word converted to 64
-bits keeps it. *)
+A 32-bit word converted to 64 bits keeps its value. *)
 
 #[export] Instance int_eq_dec : EqDecision int := Int.eq_dec.
 
@@ -117,9 +119,9 @@ Proof. split; [apply Int.same_if_eq | intros ->; apply Int.eq_true]. Qed.
 Lemma int_eq_false (a b : int) : Int.eq a b = false <-> a <> b.
 Proof. rewrite <- not_true_iff_false, int_eq_true. done. Qed.
 
-Lemma w2n_of_u32 (x : int) : w2n (U64.of_u32 x) = Z.to_nat (Int.unsigned x).
+Lemma w2n_of_u32 (x : int) : w2n (U64.of_u32 x) = w2n x.
 Proof.
-  unfold w2n, U64.of_u32. pose proof (Int.unsigned_range x).
+  unfold w2n, w2n_int64, U64.of_u32. pose proof (Int.unsigned_range x).
   rewrite Int64.unsigned_repr; [done|].
   change Int.modulus with 4294967296%Z in *. change Int64.max_unsigned with 18446744073709551615%Z. lia.
 Qed.
@@ -129,7 +131,7 @@ Lemma w2n_repr_0 : w2n (Int64.repr 0) = 0%nat.
 Proof. done. Qed.
 Lemma w2n_repr_1 : w2n (Int64.repr 1) = 1%nat.
 Proof. done. Qed.
-Lemma int_unsigned_repr_0 : Z.to_nat (Int.unsigned (Int.repr 0)) = 0%nat.
+Lemma w2n_int_repr_0 : w2n (Int.repr 0) = 0%nat.
 Proof. done. Qed.
-Lemma int_unsigned_repr_1 : Z.to_nat (Int.unsigned (Int.repr 1)) = 1%nat.
+Lemma w2n_int_repr_1 : w2n (Int.repr 1) = 1%nat.
 Proof. done. Qed.

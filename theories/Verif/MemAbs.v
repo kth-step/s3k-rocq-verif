@@ -14,7 +14,7 @@ Local Open Scope nat_scope.
 (** The PMP slot of a capability is stored one-based (as [wpmp_slot_abs]); zero
 means none. Larger values than [PMP_CNT] mean none as well. *)
 Definition pmp_slot_abs (s : int) : option pmpreg_t :=
-  let n := Z.to_nat (Int.unsigned s) in
+  let n := w2n s in
   if decide (n = 0 \/ PMP_CNT < n) then None else Some (num2pmpreg_t (n - 1)).
 
 (** Permissions are the low three bits of the low byte (read, write, execute). *)
@@ -57,10 +57,9 @@ Proof. by destruct r. Qed.
 Lemma word2pmpreg_opt_slot (reg : int64) :
   w2n reg <= PMP_CNT -> word2pmpreg_opt reg = Some (pmp_slot_abs (U32.of_u64 reg)).
 Proof.
-  intros Hreg. unfold word2pmpreg_opt, pmp_slot_abs, U32.of_u64, word2pmpreg.
-  pose proof (Int64.unsigned_range reg).
-  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; word_lia).
-  change int64_to_nat with w2n. fold (w2n reg).
+  intros Hreg. unfold word2pmpreg_opt, pmp_slot_abs, word2pmpreg.
+  rewrite w2n_u32_of_u64 by (unfold PMP_CNT in *; word_lia).
+  change int64_to_nat with (w2n (W:=int64)).
   destruct (decide (reg = Int64.zero)) as [->|Hnz].
   - done.
   - unfold PMP_CNT in *. rewrite w2n_sub by word_lia. change (w2n Int64.one) with 1.
@@ -70,19 +69,18 @@ Qed.
 (** The slot of a capability given by its value: none for zero, else the
 entry before it. *)
 Lemma pmp_slot_abs_zero (s : int) : Int.unsigned s = 0%Z -> pmp_slot_abs s = None.
-Proof. intros Hs. unfold pmp_slot_abs. rewrite Hs, decide_True by lia. done. Qed.
+Proof. intros Hs. unfold pmp_slot_abs. rewrite decide_True by word_lia. done. Qed.
 
 Lemma pmp_slot_abs_nonzero (s : int) :
-  0 < Z.to_nat (Int.unsigned s) <= PMP_CNT ->
-  pmp_slot_abs s = Some (num2pmpreg_t (Z.to_nat (Int.unsigned s) - 1)).
+  0 < w2n s <= PMP_CNT ->
+  pmp_slot_abs s = Some (num2pmpreg_t (w2n s - 1)).
 Proof. intros Hs. unfold pmp_slot_abs. rewrite decide_False by lia. done. Qed.
 
 (** The slot set by [Mem_pmp_set] is a PMP entry. *)
 Lemma slot_of_u64_bound (reg : int64) :
-  w2n reg <= PMP_CNT -> Z.to_nat (Int.unsigned (U32.of_u64 reg)) <= PMP_CNT.
+  w2n reg <= PMP_CNT -> w2n (U32.of_u64 reg) <= PMP_CNT.
 Proof.
-  intros Hreg. unfold U32.of_u64.
-  rewrite Int.unsigned_repr by (unfold w2n, PMP_CNT in *; word_lia). done.
+  intros Hreg. by rewrite w2n_u32_of_u64 by (unfold PMP_CNT in *; word_lia).
 Qed.
 
 (** The PMP entry of a slot, as [Mem_clear_slot] computes it. *)
@@ -91,14 +89,9 @@ Lemma pmp_slot_abs_index (s : int) r :
   s <> Int.zero /\ w2n (U64.of_u32 (Int.sub s (Int.repr 1))) = pmpreg_t2num r.
 Proof.
   unfold pmp_slot_abs. case_decide as Hn; [done|]. intros [= <-].
-  pose proof (Int.unsigned_range s).
   split.
-  - intros ->. apply Hn. left. done.
-  - unfold U64.of_u32, Int.sub, w2n.
-    rewrite (Int.unsigned_repr 1) by word_lia.
-    rewrite Int.unsigned_repr by (unfold PMP_CNT in Hn; word_lia).
-    rewrite Int64.unsigned_repr by word_lia.
-    rewrite pmpreg_t2num_num2pmpreg_t by lia. lia.
+  - intros ->. apply Hn. by left.
+  - unfold PMP_CNT in Hn. rewrite pmpreg_t2num_num2pmpreg_t by (unfold PMP_CNT; lia). word_lia.
 Qed.
 
 (** ** The PMP configuration word of the syscall ABI *)
@@ -149,7 +142,7 @@ Elpi Barocq.rewrite "values" perm_abs_of_u64.
 Elpi Barocq.rewrite "values" pmp_slot_abs_repr_0.
 Elpi Barocq.rewrite "cond" pmp_slot_abs_zero.
 Elpi Barocq.rewrite "cond" pmp_slot_abs_nonzero.
-Elpi Barocq.rewrite "cond" u32_of_u64_nat.
+Elpi Barocq.rewrite "cond" w2n_u32_of_u64.
 Elpi Barocq.rewrite "cond" pmpreg_t2num_num2pmpreg_t.
 
 Lemma perm_cases (z : Z) : (0 <= z < 8)%Z ->
@@ -215,7 +208,7 @@ Local Ltac mem_check Hlim :=
   let Hl := fresh "Hl" in
   assert (Hl : (Z.of_nat MEM_ADDR_LIMIT = 72057594037927936)%Z)
     by (unfold MEM_ADDR_LIMIT; rewrite Nat2Z.inj_pow; done);
-  unfold w2n in Hlim;
+  unfold w2n, w2n_int64 in Hlim;
   apply Nat2Z.inj_le in Hlim; rewrite Nat2Z.inj_add, !Z2Nat.id, Hl in Hlim by apply Int64.unsigned_range;
   clear Hl;
   lazymatch goal with
@@ -339,9 +332,6 @@ Lemma word2pmpreg_opt_large (reg : int64) :
 Proof.
   intros Hreg. unfold word2pmpreg_opt, word2pmpreg. unfold PMP_CNT in *.
   rewrite decide_False by word_lia.
-  change int64_to_nat with w2n. rewrite w2n_sub by word_lia. change (w2n Int64.one) with 1.
+  change int64_to_nat with (w2n (W:=int64)). rewrite w2n_sub by word_lia. change (w2n Int64.one) with 1.
   rewrite decide_False by word_lia. done.
 Qed.
-
-Lemma slot_unsigned_repr_0 : Z.to_nat (Int.unsigned (Int.repr 0)) = 0.
-Proof. done. Qed.

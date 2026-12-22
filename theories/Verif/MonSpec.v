@@ -9,7 +9,6 @@ From S3K.Verif Require Import Common CapAbs CapInv CapTactics CapSpec KernelAbs 
 
 Import IntopNotations.
 
-(* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
 (** * Specifications of the monitor helpers *)
@@ -81,18 +80,11 @@ Elpi Barocq.spec "Mon_get_pid_spec".
 Elpi Barocq.spec "Mon_introspect_check_spec".
 Elpi Barocq.spec "Mon_introspect_raw_spec".
 
-(** * Specifications of the monitor operations
+(** * Specifications of the monitor operations *)
 
-Each concrete operation refines its abstract counterpart, applied to the
-abstraction [kabs] of the concrete state, under the invariant [kinv]
-([cap_op_spec]). The helpers they call are specified above. *)
-
-(** The invariant of the monitor table, which its reads take. *)
 Local Ltac mon_facts Hinv :=
   kinv_facts Hinv; pose proof (kinv_mon_inv _ Hinv) as ?Hmon_inv;
   pose proof (ctable_inv_wf _ _ _ (kinv_mon_inv _ Hinv)) as ?Hmon_wf.
-
-(** ** Delete and transfer *)
 
 Theorem mon_delete_spec kb ob ia ib :
   kinv kb ->
@@ -118,9 +110,6 @@ Proof.
   ks_run; ks_finish.
 Qed.
 
-(** ** Derive *)
-
-(** The child is owned by the owner of its parent, that is, the caller. *)
 Theorem mon_derive_spec kb ob ia ib csa csb :
   kinv kb ->
   ob <> Int64.zero ->
@@ -133,11 +122,6 @@ Proof.
   ks_run; ks_finish.
 Qed.
 
-(** ** Revoke
-
-Proved whole: [ks_run] steps both sides together (see [KernelTactics]), and the child
-read at the end of the free extent of the capability is not empty and fits in
-it ([cap_child_facts]). *)
 Theorem mon_revoke_spec kb ob ia ib :
   kinv kb ->
   ob <> Int64.zero ->
@@ -150,8 +134,6 @@ Proof.
   all: ks_finish.
 Qed.
 
-(** ** Suspend *)
-
 Theorem mon_suspend_spec kb ob ia ib b :
   kinv kb ->
   ob <> Int64.zero ->
@@ -162,11 +144,6 @@ Proof.
   unfold cap_op_spec, Mon_suspend, exec_mon_suspend.
   ks_run; ks_finish.
 Qed.
-
-(** ** Registers
-
-The register [reg] is below the number of registers (checked by the callers,
-as the specification's syscall does). *)
 
 Theorem mon_reg_set_spec kb ob ia ib reg v :
   kinv kb ->
@@ -180,9 +157,8 @@ Proof.
   ks_run; ks_finish.
 Qed.
 
-(** ** Virtual registers (extension)
 
-Setting a virtual register of a controlled process leaves the abstraction of
+(* Setting a virtual register of a controlled process leaves the abstraction of
 the state unchanged. *)
 Lemma Mon_vreg_set_spec kb ob ib vreg v :
   kinv kb ->

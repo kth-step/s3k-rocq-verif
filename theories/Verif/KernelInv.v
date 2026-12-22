@@ -19,7 +19,7 @@ Definition mon_cap_repr_wf (b : Types_mon_t) : Prop :=
 (* Memory capability *)
 Definition mem_cap_repr_wf (b : Types_mem_t) : Prop :=
   w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT /\
-  Z.to_nat (Int.unsigned b.(types_mem_t_slot)) <= PMP_CNT /\
+  w2n b.(types_mem_t_slot) <= PMP_CNT /\
   Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx).
 
 Record repr_wf (kb : Types_kstate) : Prop := {
@@ -298,7 +298,7 @@ Qed.
 table [t], empty or not: it is a PMP entry or none. That its owner is a
 process is [cap_wf_owner]. *)
 Definition mem_slots_wf (t : list Types_mem_t) : Prop :=
-  forall i v, t !! i = Some v -> Z.to_nat (Int.unsigned v.(types_mem_t_slot)) <= PMP_CNT.
+  forall i v, t !! i = Some v -> w2n v.(types_mem_t_slot) <= PMP_CNT.
 
 Lemma kinv_mem_slots_wf kb : kinv kb -> mem_slots_wf kb.(types_kstate_mem_table).
 Proof.
@@ -312,7 +312,7 @@ bits. *)
 Notation mem_slot_wf :=
   (fun b : Types_mem_t =>
     w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT /\
-    Z.to_nat (Int.unsigned b.(types_mem_t_slot)) <= PMP_CNT /\
+    w2n b.(types_mem_t_slot) <= PMP_CNT /\
     Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx)) (only parsing).
 
 Notation mem_inv := (@ctable_inv Types_mem_t mem_t mem_repr Config_mem_table_size mem_slot_wf).

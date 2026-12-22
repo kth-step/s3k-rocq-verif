@@ -200,7 +200,7 @@ Proof. apply and_255_eq_zero. Qed.
 Lemma shl_3 (j : int64) :
   (w2n j < 8)%nat -> Int64.shl j (Int64.repr 3) = Int64.repr (8 * Z.of_nat (w2n j)).
 Proof.
-  intros Hj. unfold w2n in *.
+  intros Hj. unfold w2n, w2n_int64 in *.
   rewrite Int64.shl_mul_two_p, Int64.unsigned_repr by word_lia.
   change (two_p 3) with 8. unfold Int64.mul.
   rewrite (Int64.unsigned_repr 8) by word_lia.

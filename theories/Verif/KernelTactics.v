@@ -39,7 +39,7 @@ Ltac sched_table_facts :=
 
 Ltac wp_bound_hook ::=
   cap_table_facts; proc_table_facts; sched_table_facts; cbn; record_simpl;
-  change int64_to_nat with w2n.
+  change int64_to_nat with (w2n (W:=int64)).
 
 (** Address preconditions that are not bounds. *)
 Ltac wp_pre_hook ::=
@@ -129,8 +129,8 @@ Ltac repr_mem_slot :=
   split_and!;
   first [ assumption
         | lazymatch goal with
-          | |- Z.to_nat (Int.unsigned (Int.repr 0)) <= _ => rewrite slot_unsigned_repr_0; lia
-          | |- Z.to_nat (Int.unsigned (U32.of_u64 _)) <= _ => apply slot_of_u64_bound; assumption
+          | |- w2n (Int.repr 0) <= _ => rewrite w2n_int_repr_0; lia
+          | |- w2n (U32.of_u64 _) <= _ => apply slot_of_u64_bound; assumption
           | |- Int.and (U32.of_u64 _) _ = _ => apply int_and_7_of_u64; assumption
           end
         | wp_bound ].

@@ -27,7 +27,7 @@ Proof. done. Qed.
 Lemma id_abs_inj w w' p :
   id_abs w' = Some p -> id_abs w = Some p <-> w = w'.
 Proof.
-  unfold id_abs, w2n.
+  unfold id_abs, w2n, w2n_int64.
   destruct (Int64.eq w' Int64.zero) eqn:E'; [done|].
   intros [= <-]. split; [|by intros ->; rewrite E'].
   destruct (Int64.eq w Int64.zero) eqn:E; [done|].

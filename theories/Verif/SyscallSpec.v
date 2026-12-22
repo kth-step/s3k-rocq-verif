@@ -365,7 +365,7 @@ Theorem syscall_mon_introspect_spec i j :
   sys_op_spec ob p (sys_keep ob (Syscall_mon_introspect kb ob i j)) (exec_syscall_mon_introspect (kabs kb) p i j).
 Proof.
   apply sys_keep_ok. unfold sys_keep_spec, Syscall_mon_introspect, exec_syscall_mon_introspect, exec_mon_introspect.
-  change int64_to_nat with w2n. cbv zeta. rewrite kabs_kmon_tbl.
+  change int64_to_nat with (w2n (W:=int64)). cbv zeta. rewrite kabs_kmon_tbl.
   pose proof (kinv_mon_wf _ Hinv) as Hwf.
   wp_apply (Mon_introspect_check_spec _ _ i j Hwf sys_pid_nz). rewrite sys_pid_idx in *.
   destruct (cap_owner_get (mon_table_abs (types_kstate_mon_table kb)) p (w2n i)) as [c|].
@@ -385,7 +385,7 @@ Theorem syscall_tsl_introspect_spec i j :
   sys_op_spec ob p (sys_keep ob (Syscall_tsl_introspect kb ob i j)) (exec_syscall_tsl_introspect (kabs kb) p i j).
 Proof.
   apply sys_keep_ok. unfold sys_keep_spec, Syscall_tsl_introspect, exec_syscall_tsl_introspect, exec_tsl_introspect.
-  change int64_to_nat with w2n. cbv zeta. rewrite kabs_ktsl_tbl.
+  change int64_to_nat with (w2n (W:=int64)). cbv zeta. rewrite kabs_ktsl_tbl.
   pose proof (kinv_tsl_wf _ Hinv) as Hwf.
   wp_apply (Tsl_introspect_check_spec _ _ i j Hwf sys_pid_nz). rewrite sys_pid_idx in *.
   destruct (cap_owner_get (tsl_table_abs (types_kstate_tsl_table kb)) p (w2n i)) as [c|].
@@ -405,7 +405,7 @@ Theorem syscall_mem_introspect_spec i j :
   sys_op_spec ob p (sys_keep ob (Syscall_mem_introspect kb ob i j)) (exec_syscall_mem_introspect (kabs kb) p i j).
 Proof.
   apply sys_keep_ok. unfold sys_keep_spec, Syscall_mem_introspect, exec_syscall_mem_introspect, exec_mem_introspect.
-  change int64_to_nat with w2n. cbv zeta. rewrite kabs_kmem_tbl.
+  change int64_to_nat with (w2n (W:=int64)). cbv zeta. rewrite kabs_kmem_tbl.
   pose proof (kinv_mem_wf _ Hinv) as Hwf.
   wp_apply (Mem_introspect_check_spec _ _ i j Hwf sys_pid_nz). rewrite sys_pid_idx in *.
   destruct (cap_owner_get (mem_table_abs (types_kstate_mem_table kb)) p (w2n i)) as [c|].
@@ -433,7 +433,7 @@ Proof.
   { exact (sys_err _). }
   wp_norm_cond Hc. change (Int64.unsigned Config_num_regs) with 32%Z in Hc.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
-  unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with w2n.
+  unfold Mon_reg_get_check, exec_mon_reg_get. change int64_to_nat with (w2n (W:=int64)).
   rewrite kabs_kmon_tbl, kabs_kptable.
   sys_pid_words. ks_run.
   all: cbn; record_simpl; cbn; abs_decide; cbv iota; sys_ret_finish.
@@ -448,7 +448,7 @@ Hypothesis Hbusy : proc_busy_get (proc_abs pr) = true.
 Theorem syscall_mon_yield_spec i :
   sys_op_spec ob p (Syscall_mon_yield kb ob i) (exec_syscall_mon_yield (kabs kb) p i).
 Proof.
-  unfold sys_op_spec, Syscall_mon_yield, Mon_yield, exec_syscall_mon_yield. change int64_to_nat with w2n. cbv zeta.
+  unfold sys_op_spec, Syscall_mon_yield, Mon_yield, exec_syscall_mon_yield. change int64_to_nat with (w2n (W:=int64)). cbv zeta.
   kinv_facts Hinv. pose proof (kinv_mon_inv _ Hinv) as Hmon_inv.
   rewrite kabs_kmon_tbl, kabs_kptable.
   pose proof sys_pid_nz. ks_run.

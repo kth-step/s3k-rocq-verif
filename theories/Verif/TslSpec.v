@@ -87,22 +87,12 @@ Elpi Barocq.spec "Tsl_introspect_check_spec".
 Elpi Barocq.spec "Tsl_introspect_raw0_spec".
 Elpi Barocq.spec "Tsl_introspect_raw1_spec".
 
-(** * Specifications of the time slice operations
-
-Each concrete operation refines its abstract counterpart, applied to the
-abstraction [kabs] of the concrete state, under the invariant [kinv]
-([cap_op_spec]). The
-schedule is updated by [Sched_set], specified on the abstraction of the
-schedule ([Sched_set_spec]); the facts it needs about the slots of the
-capabilities are returned by their reads ([Tsl_valid_access_spec]), or, for the
-child read by revoke, given by the invariant of the table ([cap_child_facts]). *)
+(** * Specifications of the time slice operations *)
 
 Local Ltac tsl_facts Hinv :=
   kinv_facts Hinv; pose proof (kinv_sched_shape _ Hinv) as ?Hshape;
   pose proof (kinv_tsl_inv _ Hinv) as ?Htsl_inv;
   pose proof (ctable_inv_wf _ _ _ (kinv_tsl_inv _ Hinv)) as ?Htsl_wf.
-
-(** ** Delete and transfer *)
 
 Theorem tsl_delete_spec kb ob ia ib :
   kinv kb ->
@@ -128,10 +118,6 @@ Proof.
   ks_run; ks_finish.
 Qed.
 
-(** ** Derive
-
-The child takes the last [size] free slots of its parent, and is owned by the
-owner of its parent, that is, the caller. *)
 Theorem tsl_derive_spec kb ob ia ib csa csb tsa tsb :
   kinv kb ->
   ob <> Int64.zero ->
@@ -145,10 +131,6 @@ Proof.
   ks_run; ks_finish.
 Qed.
 
-(** ** Revoke
-
-Proved whole, as for monitors ([mon_revoke_spec]). The run stops at the
-updates of the schedule until the facts of the child are known. *)
 Theorem tsl_revoke_spec kb ob ia ib :
   kinv kb ->
   ob <> Int64.zero ->

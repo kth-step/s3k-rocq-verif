@@ -14,13 +14,9 @@ Local Open Scope nat_scope.
 
 (** * Specifications of the memory helpers *)
 
-(** [Mem_clear_slot] clears the PMP entry of a memory capability with owner
-[owner] and slot [slot], if both are present ([ptable_pmp_try_clear]). The
-owner is none or a process (the word is at most [PROC_CNT]), and the slot is a
-PMP entry or none. *)
 Lemma Mem_clear_slot_spec kb owner slot :
   procs_wf kb.(types_kstate_procs) ->
-  Z.to_nat (Int.unsigned slot) <= PMP_CNT ->
+  w2n slot <= PMP_CNT ->
   w2n owner <= PROC_CNT ->
   wp (Mem_clear_slot kb owner slot) (fun kb' => exists procs',
     kb' = kb <| types_kstate_procs := procs' |> /\
@@ -46,8 +42,6 @@ Lemma Mem_valid_access_spec ks ob i :
   wp (Mem_valid_access ks ob i) (cap_read_post ks.(types_kstate_mem_table) ob i).
 Proof. intros Hi. unfold Mem_valid_access. apply (@cap_read_spec _ _ mem_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
-(** [Mem_clear_slot] on the owner and slot of a capability [v] of a table with
-[mem_wf] and [mem_slots_wf], e.g. the memory table of a state with [kinv]. *)
 Lemma Mem_clear_slot_cap_spec kb t i v owner :
   procs_wf kb.(types_kstate_procs) ->
   mem_wf t ->
@@ -133,20 +127,12 @@ Elpi Barocq.spec "Mem_introspect_raw_spec".
 Elpi Barocq.spec "Mem_introspect_base_spec".
 Elpi Barocq.spec "Mem_introspect_size_spec".
 
-(** * Specifications of the memory operations
-
-Each concrete operation refines its abstract counterpart, applied to the
-abstraction [kabs] of the concrete state, under the invariant [kinv]
-([cap_op_spec]). Clearing
-the PMP entry of a capability ([Mem_clear_slot]) needs its owner to be a
-process with all its PMP entries ([mem_slots_wf], from the invariant). *)
+(** * Specifications of the memory operations *)
 
 Local Ltac mem_facts Hinv :=
   kinv_facts Hinv; pose proof (kinv_mem_slots_wf _ Hinv) as ?Hslots;
   pose proof (kinv_mem_inv _ Hinv) as ?Hmem_inv;
   pose proof (ctable_inv_wf _ _ _ (kinv_mem_inv _ Hinv)) as ?Hmem_wf.
-
-(** ** Delete and transfer *)
 
 Theorem mem_delete_spec kb ob ia ib :
   kinv kb ->
@@ -172,11 +158,6 @@ Proof.
   ks_run; ks_finish.
 Qed.
 
-(** ** Derive
-
-The child takes the last [csize] free slots of its parent, and is owned by the
-owner of its parent, that is, the caller. The permissions are three bits, as
-the syscall checks ([Syscall_mem_derive]). *)
 Theorem mem_derive_spec kb ob ia ib csa csb ba bb sa sb pa pb :
   kinv kb ->
   ob <> Int64.zero ->
@@ -193,11 +174,6 @@ Proof.
   ks_run; ks_finish.
 Qed.
 
-(** ** Revoke
-
-Proved whole, as for monitors ([mon_revoke_spec]): one run, which also clears
-the PMP entry of the child ([Mem_clear_slot_spec]), then the facts of the child
-([cap_child_facts]). *)
 Theorem mem_revoke_spec kb ob ia ib :
   kinv kb ->
   ob <> Int64.zero ->
@@ -210,11 +186,6 @@ Proof.
   all: ks_finish.
 Qed.
 
-(** ** PMP set
-
-The slot argument [reg] is at most the number of PMP entries, as the syscall
-checks ([Syscall_mem_set]), and decoded as the specification does
-([word2pmpreg_opt_slot]). *)
 Theorem mem_pmp_set_spec kb ob ia ib reg raw :
   kinv kb ->
   ob <> Int64.zero ->

@@ -146,13 +146,13 @@ Qed.
 Lemma decode_spec r c :
   w2n r = Z.to_nat (Syscall_syscall_to_Z c) -> exec_syscall_decode r = decode_of c.
 Proof.
-  intros H. unfold decode_of, exec_syscall_decode. change int64_to_nat with w2n.
+  intros H. unfold decode_of, exec_syscall_decode. change int64_to_nat with (w2n (W:=int64)).
   rewrite H. destruct c; reflexivity.
 Qed.
 
 Lemma decode_large r : 28 <= w2n r -> exec_syscall_decode r = SYSCALL_INVALID.
 Proof.
-  intros H. unfold exec_syscall_decode. change int64_to_nat with w2n.
+  intros H. unfold exec_syscall_decode. change int64_to_nat with (w2n (W:=int64)).
   destruct (w2n r) as [|n]; [lia|].
   repeat (destruct n as [|n]; [lia|]). reflexivity.
 Qed.
@@ -209,10 +209,10 @@ Proof.
   destruct (Int64.cmpu Integers.Cge r (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) eqn:Hc;
     wp_norm_cond Hc;
     change (Int64.unsigned (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) with 28%Z in Hc.
-  { rewrite decode_large by (unfold w2n; lia).
+  { rewrite decode_large by (unfold w2n, w2n_int64; lia).
     eapply syscall_invalid_spec; eassumption. }
   destruct (Syscall_syscall_of_Z_total (U64.to_Z r)) as (c & Hof & Hz).
-  { unfold U64.to_Z, w2n in *. pose proof (Int64.unsigned_range r). lia. }
+  { unfold U64.to_Z, w2n, w2n_int64 in *. pose proof (Int64.unsigned_range r). lia. }
   assert (Hw : w2n r = Z.to_nat (Syscall_syscall_to_Z c)) by (rewrite Hz; reflexivity).
   rewrite (decode_spec r c Hw), Hof.
   match goal with |- sys_op_spec ob p _ ?a => change (sys_op_spec ob p (Syscall_dispatch kb ob c) a) end.

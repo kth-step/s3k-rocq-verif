@@ -64,12 +64,12 @@ Proof.
     + rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz), cr_zero_owner in Hp. done.
     + by apply (Hown i p _ (conj (Hget _ _ Hb Hnz) Hp)).
   - intros i b Hb. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
-    + rewrite Hz. unfold w2n. rewrite Int64.unsigned_zero. cbn. lia.
+    + rewrite Hz. unfold w2n, w2n_int64. rewrite Int64.unsigned_zero. cbn. lia.
     + specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree. lia.
   - (* the last index of the range is in the table; an empty slot has none *)
     intros i b Hb. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
     + rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz), cr_zero_size.
-      apply lookup_lt_Some in Hb. unfold w2n. rewrite Int64.unsigned_zero. cbn. lia.
+      apply lookup_lt_Some in Hb. unfold w2n, w2n_int64. rewrite Int64.unsigned_zero. cbn. lia.
     + specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree.
       specialize (Hidx i (i + w2n (cr_size b) - 1)). rewrite (Hrange _ _ _ Hb Hnz) in Hidx. lia.
   - (* the range of the child [j] is within the range of its parent [i] *)
