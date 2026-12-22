@@ -66,13 +66,13 @@ Lemma cap_read_spec (sz : int64) (t : list B) ob i :
         let* b := t.[USIZE.of_u64 i] in ret (Int64.eq (cr_owner b) ob)
       else ret false) (cap_read_post t ob i).
 Proof.
-  intros Hwf Hnz. pose proof (id_abs_nonzero _ Hnz) as Hob.
+  intros Hwf Hnz.
   wp_run.
-  all: idx_norm; rewrite (cap_owner_get_abs _ _ _ _ Hob).
+  all: idx_norm; rewrite (cap_owner_get_abs _ _ _ Hnz).
   - (* in range *)
     rewrite Hv. destruct (Int64.eq (cr_owner v) ob) eqn:Ho; [apply int64_eq_true in Ho; subst ob | done].
     assert (Hne : cr_free v <> Int64.zero).
-    { intros Hz. by rewrite (cap_wf_empty _ _ Hwf _ _ Hv Hz), id_abs_zero in Hob. }
+    { intros Hz. by apply Hnz, (cap_wf_empty _ _ Hwf _ _ Hv). }
     exists v. by rewrite cap_abs_nonempty.
   - (* out of range *)
     by rewrite lookup_ge_None_2 by wp_bound.

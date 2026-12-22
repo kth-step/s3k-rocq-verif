@@ -63,13 +63,6 @@ Proof.
   rewrite (id_abs_nonzero _ Hz) in H. by injection H.
 Qed.
 
-(** The index of a present identifier is one less than the word *)
-Lemma id_abs_index w p : id_abs w = Some p -> w2n (Int64.sub w (Int64.repr 1)) = p.
-Proof.
-  unfold id_abs. destruct (Int64.eq w Int64.zero) eqn:E; [done|]. intros [= <-].
-  apply int64_eq_false in E. word_lia.
-Qed.
-
 (** An identifier is decoded where the context decides whether its word is zero. *)
 Elpi Barocq.rewrite "cond" id_abs_eq_zero.
 Elpi Barocq.rewrite "cond" id_abs_nonzero.

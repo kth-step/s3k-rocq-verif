@@ -232,12 +232,12 @@ stored in a non-empty monitor capability (one-based) is the abstract one
 ([mpid], zero-based), and it exists. *)
 Lemma mon_target kb i v c :
   kinv kb -> kb.(types_kstate_mon_table) !! i = Some v -> mon_abs v = Some c ->
-  pid_abs v.(types_mon_t_pid) = Some c.(cdata).(mpid) /\ c.(cdata).(mpid) < PROC_CNT.
+  v.(types_mon_t_pid) <> Int64.zero /\ w2n v.(types_mon_t_pid) - 1 = c.(cdata).(mpid) /\
+  c.(cdata).(mpid) < PROC_CNT.
 Proof.
   intros Hinv Hv Hc. destruct (cap_abs_Some _ _ Hc) as [Hne ->]. cbn [cdata mpid cr_data mon_repr].
   pose proof (repr_wf_mon_pid _ _ _ (proj1 Hinv) Hv Hne) as Hpid.
-  split.
-  - unfold id_abs. rewrite Int64.eq_false by done. done.
+  split_and!; [done | done |].
   - destruct Hinv as [_ (_ & _ & _ & _ & (_ & Hrange & _) & _)].
     apply (Hrange i).
     rewrite kabs_kmon_tbl. unfold mon_range. rewrite cap_get_abs, Hv. cbn.
@@ -256,8 +256,8 @@ Notation mon_inv := (@ctable_inv Types_mon_t mon_t mon_repr Config_mon_table_siz
 Lemma kinv_mon_inv kb : kinv kb -> mon_inv kb.(types_kstate_mon_table).
 Proof.
   intros Hinv. split; [exact (kinv_mon_wf _ Hinv) | exact (repr_wf_mon _ (proj1 Hinv)) |].
-  intros i b Hb Hne. destruct (mon_target _ _ _ _ Hinv Hb (cap_abs_nonempty b Hne)) as (H1 & H2).
-  split; [exact (id_abs_Some_nonzero _ _ H1) | done].
+  intros i b Hb Hne. destruct (mon_target _ _ _ _ Hinv Hb (cap_abs_nonempty b Hne)) as (H1 & H2 & H3).
+  split; [done | exact H3].
 Qed.
 
 (** ** The time slice table
@@ -363,37 +363,30 @@ Proof.
   rewrite Hhs in Hhs'. injection Hhs' as <-. by rewrite Hl, TSLOT_CNT_def.
 Qed.
 
-(** A process in the schedule exists: an entry of non-zero length is justified
-by a time slice capability, whose owner is a process. *)
-Lemma kinv_sched_proc kb h hs i f p :
-  kinv kb -> kb.(types_kstate_sched) !! h = Some hs -> hs !! i = Some f ->
-  pid_abs f.(types_frame_t_pid) = Some p -> p < PROC_CNT.
-Proof.
-  intros [_ (_ & _ & _ & [Hc _] & _ & _ & Hwf)] Hhs Hf Hp.
-  rewrite kabs_ksched, kabs_ktsl_tbl in Hwf. rewrite kabs_ktsl_tbl in Hc.
-  assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
-    by (unfold sched_abs; unfold_defs; rewrite array_abs_lookup; by rewrite Hhs).
-  destruct (Hwf _ _ Hq) as (_ & _ & Hzero & Hnz).
-  assert (Hg : hsched_get (hsched_abs hs) i = Some (Some p, w2n f.(types_frame_t_length))).
-  { unfold hsched_get, hsched_abs. rewrite array_abs_lookup. rewrite Hf. cbn.
-    unfold frame_abs. by rewrite Hp. }
-  destruct (decide (w2n f.(types_frame_t_length) = 0)) as [E|E].
-  - specialize (Hzero _ _ _ (conj Hg E)). done.
-  - destruct (Hnz _ _ _ (conj Hg E)) as (j & ci & Hci & Hown & _).
-    destruct Hc as (_ & Hrange & _). exact (Hrange j p ci (conj Hci Hown)).
-Qed.
-
 (** The processes of the schedule, as the scheduler reads them: the word of
 each entry is at most the number of processes (zero for none). *)
 Definition sched_procs (s : list (list Types_frame_t)) : Prop :=
   forall h hs i f, s !! h = Some hs -> hs !! i = Some f ->
   w2n f.(types_frame_t_pid) <= PROC_CNT.
 
+(** An entry of non-zero length is justified by a time slice capability, whose owner
+is a process. *)
 Lemma kinv_sched_procs kb : kinv kb -> sched_procs kb.(types_kstate_sched).
 Proof.
-  intros Hinv h hs i f Hhs Hf.
+  intros [_ (_ & _ & _ & [Hc _] & _ & _ & Hwf)] h hs i f Hhs Hf.
   destruct (decide (types_frame_t_pid f = Int64.zero)) as [->|Hnz]; [cbn; lia|].
-  pose proof (kinv_sched_proc _ _ _ _ _ _ Hinv Hhs Hf (id_abs_nonzero _ Hnz)). lia.
+  rewrite kabs_ksched, kabs_ktsl_tbl in Hwf. rewrite kabs_ktsl_tbl in Hc.
+  assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
+    by (unfold sched_abs; unfold_defs; rewrite array_abs_lookup; by rewrite Hhs).
+  destruct (Hwf _ _ Hq) as (_ & _ & Hzero & Hlen).
+  assert (Hg : hsched_get (hsched_abs hs) i =
+               Some (Some (w2n f.(types_frame_t_pid) - 1), w2n f.(types_frame_t_length))).
+  { unfold hsched_get, hsched_abs. rewrite array_abs_lookup. rewrite Hf. cbn.
+    unfold frame_abs. by rewrite id_abs_nonzero. }
+  destruct (decide (w2n f.(types_frame_t_length) = 0)) as [E|E].
+  - specialize (Hzero _ _ _ (conj Hg E)). done.
+  - destruct (Hlen _ _ _ (conj Hg E)) as (j & ci & Hci & Hown & _).
+    destruct Hc as (_ & Hrange & _). pose proof (Hrange j _ ci (conj Hci Hown)). lia.
 Qed.
 
 (** What a run learns about an entry of the schedule when it is looked up: the

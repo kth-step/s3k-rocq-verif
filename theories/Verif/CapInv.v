@@ -22,7 +22,7 @@ Record cap_wf (sz : int64) (t : list B) : Prop := {
   cap_wf_len : length t = w2n sz;
   cap_wf_empty : forall i b, t !! i = Some b ->
     cr_free b = Int64.zero -> cr_owner b = Int64.zero;
-  cap_wf_owner : forall i b p, t !! i = Some b -> id_abs (cr_owner b) = Some p -> p < PROC_CNT;
+  cap_wf_owner : forall i b, t !! i = Some b -> w2n (cr_owner b) <= PROC_CNT;
   cap_wf_free_le : forall i b, t !! i = Some b -> w2n (cr_free b) <= w2n (cr_size b);
   cap_wf_range : forall i b, t !! i = Some b -> i + w2n (cr_size b) <= length t;
   cap_wf_child : forall i b bj, t !! i = Some b -> cr_free b <> Int64.zero ->
@@ -60,9 +60,10 @@ Proof.
   - done.
   - intros i b Hb Hz. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz). apply cr_zero_owner.
   - (* an empty slot has no owner *)
-    intros i b p Hb Hp. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
-    + rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz), cr_zero_owner in Hp. done.
-    + by apply (Hown i p _ (conj (Hget _ _ Hb Hnz) Hp)).
+    intros i b Hb. destruct (decide (cr_owner b = Int64.zero)) as [->|Ho]; [word_lia|].
+    destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
+    + by rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hb Hz), cr_zero_owner in Ho.
+    + pose proof (Hown i _ _ (conj (Hget _ _ Hb Hnz) (id_abs_nonzero _ Ho))). lia.
   - intros i b Hb. destruct (decide (cr_free b = Int64.zero)) as [Hz|Hnz].
     + rewrite Hz. unfold w2n, w2n_int64. rewrite Int64.unsigned_zero. cbn. lia.
     + specialize (Hfree _ _ (Hget _ _ Hb Hnz)). cbn in Hfree. lia.
@@ -137,10 +138,7 @@ Qed.
 
 Lemma cap_lookup_owner sz t i b :
   t !! i = Some b -> cap_wf sz t -> w2n (cr_owner b) <= PROC_CNT.
-Proof.
-  intros Hb Hwf. destruct (decide (cr_owner b = Int64.zero)) as [->|Hnz]; [word_lia|].
-  pose proof (cap_wf_owner _ _ Hwf _ _ _ Hb (id_abs_nonzero _ Hnz)). word_lia.
-Qed.
+Proof. intros Hb Hwf. exact (cap_wf_owner _ _ Hwf _ _ Hb). Qed.
 
 Lemma cap_lookup_slot sz P t i b :
   t !! i = Some b -> ctable_inv sz P t -> cr_free b <> Int64.zero -> P b.

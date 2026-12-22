@@ -11,14 +11,6 @@ Local Open Scope nat_scope.
 
 (** * Specifications of the process helpers *)
 
-(** Turn the index [pid - 1] into a variable [q] with [w2n q = p], and
-substitute [p]: the concrete code then reads the table at [w2n q], where the
-hypotheses about [p] are. *)
-Local Ltac pid_index Hpid :=
-  let Hq := fresh "Hq" in
-  pose proof (id_abs_index _ _ Hpid) as Hq;
-  set (q := Int64.sub _ (Int64.repr 1)) in Hq |- *; clearbody q; subst.
-
 (** ** The state word
 
 [Proc_get_state] and [Proc_set_state] access the state word of the process,
@@ -27,19 +19,20 @@ which the specification only sees through the flags of [proc_busy_get] and
 
 Section State.
 
-Context (kb : Types_kstate) (pid : int64) (p : nat) (pr : Types_proc_t).
-Hypothesis Hpid : pid_abs pid = Some p.
+Context (kb : Types_kstate) (pid : int64) (pr : Types_proc_t).
+Local Notation p := (w2n pid - 1).
+Hypothesis Hpid : pid <> Int64.zero.
 Hypothesis Hpr : kb.(types_kstate_procs) !! p = Some pr.
 
 Lemma Proc_get_state_spec :
   wp (Proc_get_state kb pid) (fun st => st = pr.(types_proc_t_state)).
-Proof. unfold Proc_get_state. pid_index Hpid. wp_run. idx_norm. congruence. Qed.
+Proof. unfold Proc_get_state. wp_run. idx_norm. congruence. Qed.
 
 Lemma Proc_set_state_spec st :
   wp (Proc_set_state kb pid st)
      (fun kb' => kb' = kb <| types_kstate_procs :=
         <[p := pr <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>).
-Proof. unfold Proc_set_state. pid_index Hpid. wp_run. idx_norm. congruence. Qed.
+Proof. unfold Proc_set_state. wp_run. idx_norm. congruence. Qed.
 
 (** A new state word keeps the invariant. *)
 Lemma procs_wf_set_state st :
@@ -74,9 +67,10 @@ Qed.
 
 Section Specs.
 
-Context (kb : Types_kstate) (pid : int64) (p : nat).
+Context (kb : Types_kstate) (pid : int64).
+Local Notation p := (w2n pid - 1).
 Hypothesis Hw : procs_wf kb.(types_kstate_procs).
-Hypothesis Hpid : pid_abs pid = Some p.
+Hypothesis Hpid : pid <> Int64.zero.
 Hypothesis Hp : p < PROC_CNT.
 
 (** *** Registers *)
@@ -87,7 +81,7 @@ Lemma Proc_get_reg_spec r :
     length proc.(pregs) = REG_CNT /\
     v = proc_reg_get proc (reg_t2num (reg_abs r))).
 Proof.
-  unfold Proc_get_reg. pid_index Hpid.
+  unfold Proc_get_reg.
   assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
   rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm.
   eexists. split_and!; [eassumption | by rewrite proc_abs_pregs |].
@@ -101,7 +95,7 @@ Lemma Proc_set_reg_spec r v :
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  unfold Proc_set_reg. pid_index Hpid.
+  unfold Proc_set_reg.
   assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
   rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm. simplify_eq.
   eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | apply length_insert | done]].
@@ -118,7 +112,7 @@ Lemma Proc_get_reg_idx_spec reg :
     length proc.(pregs) = REG_CNT /\
     v = proc_reg_get proc (w2n reg)).
 Proof.
-  intros Hreg. unfold Proc_get_reg_idx. pid_index Hpid. wp_run. idx_norm.
+  intros Hreg. unfold Proc_get_reg_idx. wp_run. idx_norm.
   eexists. split_and!; [eassumption | by rewrite proc_abs_pregs |].
   unfold proc_reg_get. rewrite proc_abs_pregs. symmetry. by apply list_lookup_total_correct.
 Qed.
@@ -131,7 +125,7 @@ Lemma Proc_set_reg_idx_spec reg v :
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hreg. unfold Proc_set_reg_idx. pid_index Hpid. wp_run. idx_norm. simplify_eq.
+  intros Hreg. unfold Proc_set_reg_idx. wp_run. idx_norm. simplify_eq.
   eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | apply length_insert | done]].
   unfold ptable_reg_upd. erewrite ptable_get_abs by eassumption. cbn.
   rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
@@ -220,7 +214,7 @@ Lemma Proc_pmp_is_set_spec slot :
     if b then exists e, proc_pmp_get proc (num2pmpreg_t (w2n slot)) = Some e
     else proc_pmp_get proc (num2pmpreg_t (w2n slot)) = None).
 Proof.
-  intros Hs. unfold Proc_pmp_is_set, Proc_pmp_cfg_shift. pid_index Hpid.
+  intros Hs. unfold Proc_pmp_is_set, Proc_pmp_cfg_shift.
   rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm.
   rewrite pmp_abs_is_set by word_lia.
   eexists. split_and!; [eassumption | by rewrite proc_abs_ppmp, pmp_abs_length |].
@@ -240,7 +234,7 @@ Lemma Proc_pmp_set_spec slot conf addr :
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hs. unfold Proc_pmp_set, Proc_pmp_cfg_shift. pid_index Hpid.
+  intros Hs. unfold Proc_pmp_set, Proc_pmp_cfg_shift.
   rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm. simplify_eq.
   (* the entries of the process, as the specification sets them ([pmp_abs_set]) *)
   eexists; split_and!; [reflexivity | apply ptable_pmp_upd_set | eapply procs_wf_set_pmp];
@@ -255,7 +249,7 @@ Lemma Proc_pmp_clear_spec slot :
       Some (array_abs proc_abs procs') /\
     procs_wf procs').
 Proof.
-  intros Hs. unfold Proc_pmp_clear, Proc_pmp_cfg_shift. pid_index Hpid.
+  intros Hs. unfold Proc_pmp_clear, Proc_pmp_cfg_shift.
   rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm. simplify_eq.
   (* the entries of the process, as the specification clears them ([pmp_abs_clear]) *)
   eexists; split_and!; [reflexivity | apply ptable_pmp_upd_set | eapply procs_wf_set_pmp];
@@ -270,7 +264,7 @@ a virtual register leaves the abstraction unchanged. *)
 Lemma Proc_set_vreg_spec vreg v :
   wp (Proc_set_vreg kb pid vreg v) (fun kb' => kabs kb' = kabs kb /\ (repr_wf kb -> repr_wf kb')).
 Proof.
-  unfold Proc_set_vreg. pid_index Hpid. wp_run.
+  unfold Proc_set_vreg. wp_run.
   all: idx_norm; simplify_eq; split;
     [ eapply kabs_set_proc_same; [eassumption | by rewrite proc_abs_set_types_proc_t_trap]
     | intros Hr; by eapply repr_wf_set_proc_same_pmp ].
@@ -278,7 +272,7 @@ Qed.
 
 Lemma Proc_get_vreg_spec vreg : wp (Proc_get_vreg kb pid vreg) (fun _ => True).
 Proof.
-  unfold Proc_get_vreg. pid_index Hpid. wp_run. all: done.
+  unfold Proc_get_vreg. wp_run. all: done.
 Qed.
 
 End Specs.

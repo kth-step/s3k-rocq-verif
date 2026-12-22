@@ -41,12 +41,6 @@ Ltac wp_bound_hook ::=
   cap_table_facts; proc_table_facts; sched_table_facts; cbn; record_simpl;
   change int64_to_nat with (w2n (W:=int64)).
 
-(** Address preconditions that are not bounds. *)
-Ltac wp_pre_hook ::=
-  lazymatch goal with
-  | |- id_abs _ = Some _ => eapply id_abs_nonzero; wp_bound
-  end.
-
 (* Simplify the generic capability projection for hypothesis entering contex *)
 Ltac wp_hyp_hook H ::=
   simpl cr_owner in H; simpl cr_free in H; simpl cr_size in H; simpl cr_data in H.

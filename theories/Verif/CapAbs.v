@@ -69,15 +69,15 @@ Qed.
 
 (** Authorization on the abstract table follows the usual concrete check:
 the slot exists and its owner word matches. *)
-Lemma cap_owner_get_abs t o ob i :
-  id_abs ob = Some o ->
-  cap_owner_get (cap_table_abs t) o i =
+Lemma cap_owner_get_abs t ob i :
+  ob <> Int64.zero ->
+  cap_owner_get (cap_table_abs t) (w2n ob - 1) i =
   match t !! i with
   | Some b => if Int64.eq (cr_owner b) ob then cap_abs b else None
   | None => None
   end.
 Proof.
-  intros Hob.
+  intros Hnz. pose proof (id_abs_nonzero _ Hnz) as Hob.
   unfold cap_owner_get, cap_get, cap_table_abs.
   unfold_defs; rewrite array_abs_lookup.
   destruct (t !! i) as [b|]; [|done]; simpl.

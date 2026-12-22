@@ -56,9 +56,7 @@ Lemma Mem_clear_slot_cap_spec kb t i v owner :
 Proof.
   intros Hw Hwf Ht Hv <-.
   apply Mem_clear_slot_spec; [done | exact (Ht i v Hv) |].
-  (* the owner is none, or a process ([cap_wf_owner]) *)
-  destruct (decide (v.(types_mem_t_owner) = Int64.zero)) as [->|Hnz]; [word_lia|].
-  pose proof (cap_wf_owner _ _ Hwf _ _ _ Hv (id_abs_nonzero _ Hnz)). word_lia.
+  exact (cap_lookup_owner _ _ _ _ Hv Hwf).
 Qed.
 
 (** ** Introspection *)
