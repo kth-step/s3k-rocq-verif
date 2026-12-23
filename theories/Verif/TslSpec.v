@@ -22,7 +22,7 @@ Proof.
   unfold Tsl_not_derivable. case_bool_decide; wp_cond.
 Qed.
 
-#[export] Hint Rewrite Tsl_not_derivable_pure : wp_pure.
+Hint Rewrite Tsl_not_derivable_pure : wp_pure.
 
 Lemma Tsl_valid_access_spec ks ob i :
   tsl_inv ks.(types_kstate_tsl_table) ->

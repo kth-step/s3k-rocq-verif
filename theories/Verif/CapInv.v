@@ -17,6 +17,10 @@ is zeroed. *)
 Definition cap_repr_wf (t : list B) : Prop :=
   Forall (fun b => cr_free b = Int64.zero -> b = cr_zero) t.
 
+Lemma cap_repr_wf_insert t i b :
+  cap_repr_wf t -> (cr_free b = Int64.zero -> b = cr_zero) -> cap_repr_wf (<[i := b]> t).
+Proof. intros Ht Hb. by apply Forall_insert. Qed.
+
 (** Well-formedness present at the abstract level expressed concretely. *)
 Record cap_wf (sz : int64) (t : list B) : Prop := {
   cap_wf_len : length t = w2n sz;

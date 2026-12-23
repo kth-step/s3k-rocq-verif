@@ -116,11 +116,11 @@ Qed.
 Lemma nat_to_int64_w2n (w : int64) : nat_to_int64 (w2n w) = w.
 Proof. word_lia. Qed.
 
-#[export] Hint Rewrite id_abs_word : abs.
-#[export] Hint Rewrite nat_to_int64_w2n : wp_norm.
+Hint Rewrite id_abs_word : abs.
+Hint Rewrite nat_to_int64_w2n : wp_norm.
 
 Lemma cap_set_insert {A} (l : cap_table_t A) i v : cap_set l (i, v) = <[i := v]> l.
 Proof. done. Qed.
 
-#[export] Hint Rewrite @cap_get_abs @cap_table_abs_size @cap_table_abs_insert @cap_set_insert : abs.
-#[export] Hint Rewrite @cap_abs_empty @cap_abs_nonempty using wp_pre : abs.
+Hint Rewrite @cap_get_abs @cap_table_abs_size @cap_table_abs_insert @cap_set_insert : abs.
+Hint Rewrite @cap_abs_empty @cap_abs_nonempty using wp_pre : abs.

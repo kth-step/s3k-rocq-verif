@@ -10,7 +10,7 @@ Local Open Scope nat_scope.
 
 (** * Abstraction of time slice capabilities *)
 
-#[export] Instance tsl_repr : CapRepr Types_tsl_t tsl_t := {|
+Instance tsl_repr : CapRepr Types_tsl_t tsl_t := {|
   cr_owner := types_tsl_t_owner;
   cr_free := types_tsl_t_cfree;
   cr_size := types_tsl_t_csize;

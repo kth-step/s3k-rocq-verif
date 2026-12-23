@@ -88,69 +88,43 @@ that [repr_wf] does not read are dropped; an updated capability table must
 keep its slots valid: each slot inserted is the zero record if empty, and
 satisfies the kind-specific part of the invariant. *)
 
-(** An inserted slot is the zero record if it is empty: either it is one
-(all fields set to zero), or it is not empty (its free extent is non-zero). *)
 Ltac repr_slot_zero :=
   let Hz := fresh "Hz" in
-  intros Hz; cap_bounds; cbn in *; field_norm in *;
-  first [ repeat match goal with |- context[?v <| _ := _ |>] => is_var v; destruct v end;
-          reflexivity
-        | exfalso; match type of Hz with
-                   | ?e = Int64.zero => assert (e <> Int64.zero) by word_lia; contradiction
-                   end ].
+  intros Hz; cbn in Hz |- *; field_norm in *;
+  first [ reflexivity | exfalso; word_lia ].
 
-(** A non-empty monitor capability inserted controls a process: the one of the
-capability it was made from. *)
 Ltac repr_mon_slot :=
-  let Hnz := fresh "Hnz" in
-  unfold mon_cap_repr_wf; intros Hnz; cap_bounds; cbn in *; field_norm in *;
-  first [ exfalso; apply Hnz; reflexivity
-        | eapply repr_wf_mon_pid; eassumption ].
+  unfold mon_cap_repr_wf; cbn; first [ done | eauto using repr_wf_mon_pid ].
 
-(** The slots of the initial table are valid. *)
-Ltac repr_initial_table :=
-  match goal with
-  | H : repr_wf ?k |- _ =>
-    first [ exact (repr_wf_mon _ H) | exact (repr_wf_tsl _ H) | exact (repr_wf_mem _ H)
-          | exact (repr_wf_mon_cap _ H) | exact (repr_wf_mem_cap _ H) ]
-  end.
-
-(** A memory capability inserted has the fields of one looked up (whose
-invariant its read returned), or new ones that the side condition solver
-bounds; a slot set to none is zero. *)
 Ltac repr_mem_slot :=
   unfold mem_cap_repr_wf; cbn; field_norm;
-  split_and!;
-  first [ assumption
-        | lazymatch goal with
-          | |- w2n (Int.repr 0) <= _ => rewrite w2n_int_repr_0; lia
-          | |- w2n (U32.of_u64 _) <= _ => apply slot_of_u64_bound; assumption
-          | |- Int.and (U32.of_u64 _) _ = _ => apply int_and_7_of_u64; assumption
-          end
-        | wp_bound ].
+  split_and!; first [ assumption | apply int_and_7_of_u64; assumption | wp_bound ].
 
-Ltac repr_table slot :=
-  try unfold cap_repr_wf;
-  repeat (apply Forall_insert; [| slot]);
-  repr_initial_table.
+Create HintDb repr_wf.
 
-Ltac repr_finish :=
-  repeat first [ apply repr_wf_set_errcode | apply repr_wf_set_active_pid
-               | apply repr_wf_set_reload | apply repr_wf_set_sched_timeout
-               | apply repr_wf_set_sched
-               | apply repr_wf_set_procs; [assumption |]
-               | apply repr_wf_set_mon_table; [repr_table repr_slot_zero | repr_table repr_mon_slot |]
-               | apply repr_wf_set_tsl_table; [repr_table repr_slot_zero |]
-               | apply repr_wf_set_mem_table; [repr_table repr_slot_zero | repr_table repr_mem_slot |]
-               | eapply repr_wf_set_proc_same_pmp;
-                 [ eassumption
-                 | record_simpl; reflexivity
-                 | record_simpl; first [reflexivity | unfold_defs; apply length_insert]
-                 | ] ];
-  (* the initial state, or one that a specification says keeps the invariant,
-     from a state reached the same way *)
-  first [ assumption
-        | match goal with H : repr_wf _ -> repr_wf _ |- _ => apply H; clear H; repr_finish end ].
+(* The initial state and its tables. *)
+Hint Resolve repr_wf_mon repr_wf_tsl repr_wf_mem repr_wf_mon_cap repr_wf_mem_cap : repr_wf.
+
+(* Updates of the state. *)
+Hint Resolve repr_wf_set_errcode repr_wf_set_active_pid repr_wf_set_reload
+  repr_wf_set_sched_timeout repr_wf_set_sched repr_wf_set_procs repr_wf_set_mon_table
+  repr_wf_set_tsl_table repr_wf_set_mem_table repr_wf_set_proc_same_pmp : repr_wf.
+
+(* Slots inserted in a capability table. *)
+Hint Extern 1 (cap_repr_wf (<[_ := _]> _)) =>
+  apply cap_repr_wf_insert; [| solve [repr_slot_zero]] : repr_wf.
+Hint Extern 1 (Forall mon_cap_repr_wf (<[_ := _]> _)) =>
+  apply Forall_insert; [| solve [repr_mon_slot]] : repr_wf.
+Hint Extern 1 (Forall mem_cap_repr_wf (<[_ := _]> _)) =>
+  apply Forall_insert; [| solve [repr_mem_slot]] : repr_wf.
+
+(* Side conditions of [repr_wf_set_proc_same_pmp]. *)
+Hint Extern 1 (types_proc_t_pmp _ = types_proc_t_pmp _) =>
+  record_simpl; reflexivity : repr_wf.
+Hint Extern 1 (length (types_proc_t_regs _) = length (types_proc_t_regs _)) =>
+  record_simpl; first [reflexivity | unfold_defs; apply length_insert] : repr_wf.
+
+Ltac repr_finish := solve [eauto 20 with repr_wf nocore].
 
 (** ** Final states
 

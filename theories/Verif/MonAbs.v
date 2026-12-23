@@ -13,7 +13,7 @@ Local Open Scope nat_scope.
 (** Process identifiers are stored one-based; zero means none. *)
 Notation pid_abs := id_abs (only parsing).
 
-#[export] Instance mon_repr : CapRepr Types_mon_t mon_t := {|
+Instance mon_repr : CapRepr Types_mon_t mon_t := {|
   cr_owner := types_mon_t_owner;
   cr_free := types_mon_t_cfree;
   cr_size := types_mon_t_csize;

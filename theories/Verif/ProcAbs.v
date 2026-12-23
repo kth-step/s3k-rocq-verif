@@ -193,7 +193,7 @@ Proof.
     by (change Byte.modulus with 256%Z in *; change Int64.max_unsigned with 18446744073709551615%Z; lia).
   apply Byte.repr_unsigned.
 Qed.
-#[export] Hint Rewrite pmpconf_of_eta : values.
+Hint Rewrite pmpconf_of_eta : values.
 
 (** ** The process table
 

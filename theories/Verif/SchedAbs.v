@@ -37,5 +37,5 @@ Proof.
   unfold hsched_abs. by rewrite array_abs_insert.
 Qed.
 
-#[export] Hint Rewrite sched_get_abs : abs.
-#[export] Hint Rewrite sched_abs_set using wp_pre : abs.
+Hint Rewrite sched_get_abs : abs.
+Hint Rewrite sched_abs_set using wp_pre : abs.

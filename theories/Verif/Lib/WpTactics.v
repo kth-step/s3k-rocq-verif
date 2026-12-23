@@ -23,20 +23,20 @@ condition introduced as hypothesis to the context. *)
 
 Create HintDb wp_norm.
 
-#[export] Hint Rewrite usize_to_nat_of_u64 usize_to_nat_of_u32 w2n_of_u32
+Hint Rewrite usize_to_nat_of_u64 usize_to_nat_of_u32 w2n_of_u32
   @length_insert I64_of_u64_id w2n_repr_0 w2n_repr_1 w2n_int_repr_0 w2n_int_repr_1 : wp_norm.
 
-#[export] Hint Unfold Int64.cmpu Int64.cmp Int.cmpu : wp_norm.
+Hint Unfold Int64.cmpu Int64.cmp Int.cmpu : wp_norm.
 
-#[export] Hint Rewrite int64_ltu_true int64_ltu_false int64_eq_true int64_eq_false
+Hint Rewrite int64_ltu_true int64_ltu_false int64_eq_true int64_eq_false
   int_eq_true int_eq_false : wp_norm.
 
-#[export] Hint Rewrite bool_decide_eq_true bool_decide_eq_false : wp_norm.
+Hint Rewrite bool_decide_eq_true bool_decide_eq_false : wp_norm.
 
 (** Boolean connectives into propositional ones, for branch conditions only
 ([wp_norm_cond]). *)
 
-#[export] Hint Rewrite negb_true_iff negb_false_iff andb_true_iff andb_false_iff
+Hint Rewrite negb_true_iff negb_false_iff andb_true_iff andb_false_iff
   orb_true_iff orb_false_iff : wp_bool.
 
 (** Record the bound implied by every known lookup once. *)
@@ -133,7 +133,7 @@ Ltac wp_bound :=
   wp_bound_prep;
   first [ done | eassumption | congruence | word_lia ].
 
-#[export] Hint Rewrite w2n_add w2n_sub w2n_int_sub w2n_modu w2n_u32_of_u64 using wp_bound : wp_norm.
+Hint Rewrite w2n_add w2n_sub w2n_int_sub w2n_modu w2n_u32_of_u64 using wp_bound : wp_norm.
 
 (** Project-specific solver of preconditions that are not bounds. It
 must solve the goal or fail. *)

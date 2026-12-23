@@ -54,7 +54,7 @@ Local Opaque Archi.ptr64 Wordsize_Ptrofs.wordsize.
 
 Decidable equality on words, so that word equations can be decided with
 [decide]/[bool_decide]. *)
-#[export] Instance int64_eq_dec : EqDecision int64 := Int64.eq_dec.
+Instance int64_eq_dec : EqDecision int64 := Int64.eq_dec.
 
 (** ** Comparisons
 
@@ -111,7 +111,7 @@ Proof. apply Int64.repr_signed. Qed.
 
 A 32-bit word converted to 64 bits keeps its value. *)
 
-#[export] Instance int_eq_dec : EqDecision int := Int.eq_dec.
+Instance int_eq_dec : EqDecision int := Int.eq_dec.
 
 Lemma int_eq_true (a b : int) : Int.eq a b = true <-> a = b.
 Proof. split; [apply Int.same_if_eq | intros ->; apply Int.eq_true]. Qed.

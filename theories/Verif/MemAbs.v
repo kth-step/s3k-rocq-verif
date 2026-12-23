@@ -20,7 +20,7 @@ Definition pmp_slot_abs (s : int) : option pmpreg_t :=
 (** Permissions are the low three bits of the low byte (read, write, execute). *)
 Definition perm_abs (rwx : int) : gset perm_t := rwx_decode (Byte.repr (Int.unsigned rwx)).
 
-#[export] Instance mem_repr : CapRepr Types_mem_t mem_t := {|
+Instance mem_repr : CapRepr Types_mem_t mem_t := {|
   cr_owner := types_mem_t_owner;
   cr_free := types_mem_t_cfree;
   cr_size := types_mem_t_csize;
@@ -75,13 +75,6 @@ Lemma pmp_slot_abs_nonzero (s : int) :
   0 < w2n s <= PMP_CNT ->
   pmp_slot_abs s = Some (num2pmpreg_t (w2n s - 1)).
 Proof. intros Hs. unfold pmp_slot_abs. rewrite decide_False by lia. done. Qed.
-
-(** The slot set by [Mem_pmp_set] is a PMP entry. *)
-Lemma slot_of_u64_bound (reg : int64) :
-  w2n reg <= PMP_CNT -> w2n (U32.of_u64 reg) <= PMP_CNT.
-Proof.
-  intros Hreg. by rewrite w2n_u32_of_u64 by (unfold PMP_CNT in *; word_lia).
-Qed.
 
 (** The PMP entry of a slot, as [Mem_clear_slot] computes it. *)
 Lemma pmp_slot_abs_index (s : int) r :
@@ -138,8 +131,8 @@ Proof. unfold perm_abs. by rewrite byte_of_u32_of_u64. Qed.
 Lemma pmp_slot_abs_repr_0 : pmp_slot_abs (Int.repr 0) = None.
 Proof. done. Qed.
 
-#[export] Hint Rewrite perm_abs_of_u64 pmp_slot_abs_repr_0 : values.
-#[export] Hint Rewrite pmp_slot_abs_zero pmp_slot_abs_nonzero pmpreg_t2num_num2pmpreg_t
+Hint Rewrite perm_abs_of_u64 pmp_slot_abs_repr_0 : values.
+Hint Rewrite pmp_slot_abs_zero pmp_slot_abs_nonzero pmpreg_t2num_num2pmpreg_t
   using wp_pre : abs.
 
 Lemma perm_cases (z : Z) : (0 <= z < 8)%Z ->
@@ -235,7 +228,7 @@ Proof.
 Qed.
 
 (** Runs read the check as its condition, from the invariant of the parent. *)
-#[export] Hint Rewrite Mem_derivable_pure using wp_pre : wp_pure.
+Hint Rewrite Mem_derivable_pure using wp_pre : wp_pure.
 
 (** The permissions of a PMP configuration are its three low bits. *)
 Lemma rwx_decode_and_7 (c : byte) : rwx_decode (c &₈ Byte.repr 7) = rwx_decode c.
@@ -258,7 +251,7 @@ Proof. done. Qed.
 
 (* The decoding of the specification, as the check below states it once its
    words are unpacked ([Mem_pmpconf_addr_pure]). *)
-#[export] Hint Rewrite pmp_decode_unpack : abs.
+Hint Rewrite pmp_decode_unpack : abs.
 
 (** The check of [Mem_pmp_set], as the condition of [exec_mem_pmp_set] on the
 decoded configuration. *)
@@ -295,7 +288,7 @@ Proof.
   mem_check Hlim.
 Qed.
 
-#[export] Hint Rewrite Mem_valid_pmpconf_pure using wp_pre : wp_pure.
+Hint Rewrite Mem_valid_pmpconf_pure using wp_pre : wp_pure.
 
 (** The configuration byte of the syscall ABI: it fits in a byte. *)
 Lemma pmpconf_byte_bound raw : (Int64.unsigned (Mem_pmpconf_byte raw) < 256)%Z.
@@ -320,7 +313,7 @@ Proof.
   symmetry. apply Int64.repr_unsigned.
 Qed.
 
-#[export] Hint Rewrite Mem_pmpconf_byte_pure Mem_pmpconf_addr_pure : wp_pure.
+Hint Rewrite Mem_pmpconf_byte_pure Mem_pmpconf_addr_pure : wp_pure.
 
 (** A slot argument above the number of PMP entries is refused. *)
 Lemma word2pmpreg_opt_large (reg : int64) :

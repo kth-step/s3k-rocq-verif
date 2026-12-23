@@ -64,4 +64,4 @@ Proof.
 Qed.
 
 (** An identifier is decoded where the context decides whether its word is zero. *)
-#[export] Hint Rewrite id_abs_eq_zero id_abs_nonzero using wp_pre : abs.
+Hint Rewrite id_abs_eq_zero id_abs_nonzero using wp_pre : abs.
