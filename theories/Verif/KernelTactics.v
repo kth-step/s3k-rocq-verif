@@ -69,18 +69,6 @@ Ltac kabs_norm :=
 
 Ltac kabs_eq := apply kernel_t_ext; kabs_norm; reflexivity.
 
-(** ** Process records *)
-
-(** Where the concrete process [pr] is known ([Hpr : procs !! p = Some pr]),
-replace the abstract process that a specification returned, and the lookup
-in the goal, by [proc_abs pr]. *)
-Ltac proc_known Hpr :=
-  try rewrite (ptable_get_abs _ _ _ Hpr);
-  repeat match goal with
-  | H : ptable_get _ (array_abs proc_abs _) = Some ?y |- _ =>
-    is_var y; rewrite (ptable_get_abs _ _ _ Hpr) in H; injection H as <-
-  end.
-
 (** ** The representation invariant in final states
 
 The final state is the initial one updated at some fields. Updates of fields
@@ -148,13 +136,13 @@ Ltac ks_finish :=
   end.
 
 (** ** Stepping both sides *)
+
 Ltac ks_sync :=
   cbn;
+  rewrite ?ptable_get_abs;
   wp_post_rw;
-  repeat match goal with
-  | Hw : procs_wf ?t |- context[length (array_abs proc_abs ?t)] => rewrite array_abs_length, (proj1 Hw)
-  | H : ?P |- context[decide ?P] => rewrite (decide_True (P:=P)) by exact H
-  end;
+  cbn;
+  abs_decide;
   cbn [negb]; cbv iota.
 
 Ltac ks_run :=

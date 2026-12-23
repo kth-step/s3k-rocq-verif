@@ -61,7 +61,7 @@ Proof.
   unfold proc_release. wp_run.
   eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
   apply (ptable_upd_abs _ _ pr); [done|].
-  rewrite proc_busy_set_false_word, proc_abs_set_types_proc_t_state. done.
+  abs_simpl. unfold proc_busy_set. by rewrite Int64.or_zero.
 Qed.
 
 Elpi Barocq.spec "proc_release_spec".
@@ -102,10 +102,10 @@ Proof.
          rewrite list_lookup_insert_eq in H by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia);
          injection H as <-
        end.
+  all: rewrite ?kabs_kptable, ?array_abs_lookup in *; wp_post_rw; cbn in *; simplify_eq.
   all: wp_merge; record_simpl; rewrite ?kabs_kptable; wp_post_rw.
   all: rewrite ?list_lookup_insert_eq by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia).
   all: wp_post_rw.
-  all: match goal with H : array_abs proc_abs _ !! _ = Some ?x |- _ => destruct x as [regs pmp st] end.
   all: unfold proc_reg_set, proc_busy_set, proc_reg_get in *; cbn in *; unfold_defs.
   all: rewrite ?list_lookup_insert_eq by (rewrite ?length_insert, array_abs_length, (proj1 Hw); lia); cbn.
   all: try rewrite decide_False by (rewrite ?length_insert; lia).
@@ -190,7 +190,7 @@ Proof.
   { intros n w H. unfold proc_reg_get. rewrite proc_abs_pregs. by apply list_lookup_total_correct. }
   assert (Hrng : forall x, reg_t2num (reg_abs x) < length pr.(types_proc_t_regs))
     by (intros x; rewrite Hregs; destruct x; compute; lia).
-  unfold exec_syscall_handler. rewrite kabs_kptable, (ptable_get_abs _ _ _ Hpr). cbv iota.
+  unfold exec_syscall_handler. rewrite kabs_kptable, ptable_get_abs, Hpr. simpl fmap. cbv iota.
   unfold proc_get_args. rewrite decide_False by (rewrite proc_abs_pregs, Hregs; unfold REG_CNT; lia).
   cbv iota. cbn [args_a0 args_a1 args_a2 args_a3 args_a4 args_a7]. rewrite (Harg _ _ Ha7).
   destruct (Int64.cmpu Integers.Cge r (U64.of_Z (Syscall_syscall_to_Z Syscall_Syscall_max))) eqn:Hc;
@@ -207,7 +207,7 @@ Proof.
   pose proof (repr_wf_procs_wf _ (proj1 Hinv)) as Hprocs.
   assert (Hlt : w2n pid - 1 < PROC_CNT).
   { apply lookup_lt_Some in Hpr. by rewrite (repr_wf_nprocs _ (proj1 Hinv)) in Hpr. }
-  wp_run. proc_known Hpr.
+  wp_run. wp_merge.
   destruct c; decode_compute; cbv iota; first [exfalso; cbn in Hw; lia | sys_arm].
 Qed.
 
@@ -232,14 +232,14 @@ Proof.
   { rewrite kabs_kptable in Hget. unfold ptable_get in Hget. apply lookup_lt_Some in Hget.
     rewrite array_abs_length, (repr_wf_nprocs _ Hrepr) in Hget. exact Hget. }
   destruct (kinv_proc _ _ Hinv Hlt) as (pr & Hpr & Hregs & _).
-  rewrite kabs_kptable, (ptable_get_abs _ _ _ Hpr) in Hget. injection Hget as <-.
+  rewrite kabs_kptable, ptable_get_abs, Hpr in Hget. simpl fmap in Hget. injection Hget as <-.
   assert (Hext' := Hext (proc_abs pr) eq_refl).
   unfold syscall_step, Syscall_handler. cbv zeta.
   apply wp_bind.
   apply wp_bind. eapply wp_mono.
   { apply (Proc_get_reg_spec kb _ (repr_wf_procs_wf _ Hrepr) Hpid Hlt Types_Reg_a7). }
-  intros r (proc & Hget & _ & Ea7). cbv beta.
-  rewrite (ptable_get_abs _ _ _ Hpr) in Hget. injection Hget as <-.
+  intros r (pr' & Hget & Ea7). cbv beta.
+  rewrite Hpr in Hget. injection Hget as <-.
   change (reg_t2num (reg_abs Types_Reg_a7)) with reg_a7 in Ea7. rewrite <- Ea7 in Hext'.
   assert (Hr : pr.(types_proc_t_regs) !! reg_a7 = Some r).
   { rewrite Ea7. unfold proc_reg_get. rewrite proc_abs_pregs.

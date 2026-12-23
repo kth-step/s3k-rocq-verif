@@ -20,6 +20,7 @@ Definition pmp_abs (p : Types_pmp_t) : pmp_t :=
 
 Lemma pmp_abs_length p : length (pmp_abs p) = length p.(types_pmp_t_addr).
 Proof. apply length_imap. Qed.
+Hint Rewrite pmp_abs_length : abs.
 
 Lemma pmp_abs_lookup p i :
   pmp_abs p !! i =
@@ -79,50 +80,6 @@ Proof.
   - apply int64_eq_false in E. rewrite decide_False by (rewrite <- Hz; done).
     rewrite bool_decide_eq_true_2; [done|]. by eexists.
 Qed.
-
-(** ** State flags
-
-The specification's operations on the state word, as the word operations of
-the implementation: bit [1] is busy, bit [2] is suspended. *)
-
-Lemma proc_busy_get_word q :
-  proc_busy_get q = Int64.cmpu Cne (Int64.and q.(pstate) (Int64.repr 1)) (Int64.repr 0).
-Proof.
-  unfold proc_busy_get. symmetry. case_bool_decide; wp_cond.
-Qed.
-
-Lemma proc_suspend_get_word q :
-  proc_suspend_get q = Int64.cmpu Cne (Int64.and q.(pstate) (Int64.repr 2)) (Int64.repr 0).
-Proof.
-  unfold proc_suspend_get. symmetry. case_bool_decide; wp_cond.
-Qed.
-
-(** A process can be acquired iff neither flag is set. *)
-Lemma proc_can_acquire_word q :
-  Int64.eq (Int64.and q.(pstate) (Int64.or (Int64.repr 1) (Int64.repr 2))) (Int64.repr 0) =
-  negb (proc_busy_get q || proc_suspend_get q).
-Proof.
-  unfold proc_busy_get, proc_suspend_get, Int64.one.
-  pose proof (and_or_eq_zero q.(pstate) (Int64.repr 1) (Int64.repr 2)).
-  repeat case_bool_decide; wp_cond.
-Qed.
-
-(** Acquiring sets the busy flag. *)
-Lemma proc_busy_set_true_word q :
-  proc_busy_set true q = q <| pstate := Int64.or q.(pstate) (Int64.repr 1) |>.
-Proof. unfold proc_busy_set. by rewrite (or_clear_set q.(pstate)). Qed.
-
-(** Releasing clears it. *)
-Lemma proc_busy_set_false_word q :
-  proc_busy_set false q = q <| pstate := Int64.and q.(pstate) (Int64.not (Int64.repr 1)) |>.
-Proof. unfold proc_busy_set. by rewrite Int64.or_zero. Qed.
-
-(** Suspending and resuming clear the suspended flag, and set it again to suspend. *)
-Lemma proc_suspend_set_word b q :
-  proc_suspend_set b q =
-  q <| pstate := let st := Int64.and q.(pstate) (Int64.not (Int64.repr 2)) in
-                 if b then Int64.or st (Int64.repr 2) else st |>.
-Proof. unfold proc_suspend_set. destruct b; [done|]. by rewrite Int64.or_zero. Qed.
 
 (** ** Registers
 
@@ -199,19 +156,18 @@ Hint Rewrite pmpconf_of_eta : values.
 
 Lookups and updates of the abstract process table. *)
 
-Lemma ptable_get_abs (procs : list Types_proc_t) p pr :
-  procs !! p = Some pr -> ptable_get p (array_abs proc_abs procs) = Some (proc_abs pr).
-Proof. intros Hpr. unfold ptable_get. unfold_defs; rewrite array_abs_lookup. by rewrite Hpr. Qed.
+Lemma ptable_get_abs (procs : list Types_proc_t) p :
+  ptable_get p (array_abs proc_abs procs) = proc_abs <$> procs !! p.
+Proof. unfold ptable_get. unfold_defs. apply array_abs_lookup. Qed.
 
-(** A process looked up comes with its abstraction ([Barocq.lookup]). *)
-Elpi Barocq.lookup "ptable_get_abs".
+Hint Rewrite ptable_get_abs : abs.
 
 (** An update of a process, as the abstraction of the concrete update. *)
 Lemma ptable_upd_abs (procs : list Types_proc_t) p pr (f : proc_t -> proc_t) pr' :
   procs !! p = Some pr -> f (proc_abs pr) = proc_abs pr' ->
   ptable_upd p f (array_abs proc_abs procs) = Some (array_abs proc_abs (<[p := pr']> procs)).
 Proof.
-  intros Hpr Hf. unfold ptable_upd. rewrite (ptable_get_abs _ _ _ Hpr), Hf.
+  intros Hpr Hf. unfold ptable_upd. rewrite ptable_get_abs, Hpr. cbn. rewrite Hf.
   unfold ptable_set. by rewrite array_abs_insert.
 Qed.
 

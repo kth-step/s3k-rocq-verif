@@ -36,7 +36,7 @@ Proof. destruct k, k'; cbn. by intros -> -> -> -> ->. Qed.
 Lemma ptable_set_insert i x (t : ptable_t) : ptable_set i x t = <[i := x]> t.
 Proof. done. Qed.
 
-Hint Rewrite @array_abs_insert ptable_set_insert : abs.
+Hint Rewrite @array_abs_length @array_abs_insert ptable_set_insert : abs.
 
 (** ** Process updates *)
 

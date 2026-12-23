@@ -56,10 +56,10 @@ Lemma ptable_pmp_upd_set procs p pr j conf pmp' :
   ptable_pmp_upd p (num2pmpreg_t j) conf (array_abs proc_abs procs) =
     Some (array_abs proc_abs (<[p := pr <| types_proc_t_pmp := pmp' |>]> procs)).
 Proof.
-  intros Hpr Hj Hlen Hpmp. unfold ptable_pmp_upd. rewrite (ptable_get_abs _ _ _ Hpr). cbn.
+  intros Hpr Hj Hlen Hpmp. unfold ptable_pmp_upd. rewrite ptable_get_abs, Hpr. cbn.
   rewrite pmp_abs_length, pmpreg_t2num_num2pmpreg_t, decide_True by lia.
   unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
-  rewrite proc_abs_set_types_proc_t_pmp. unfold proc_pmp_set.
+  abs_simpl. unfold proc_pmp_set.
   rewrite pmpreg_t2num_num2pmpreg_t by done. cbn. rewrite Hpmp. by destruct conf.
 Qed.
 
@@ -76,15 +76,14 @@ Hypothesis Hp : p < PROC_CNT.
 (** *** Registers *)
 
 Lemma Proc_get_reg_spec r :
-  wp (Proc_get_reg kb pid r) (fun v => exists proc,
-    ptable_get p (array_abs proc_abs kb.(types_kstate_procs)) = Some proc /\
-    length proc.(pregs) = REG_CNT /\
-    v = proc_reg_get proc (reg_t2num (reg_abs r))).
+  wp (Proc_get_reg kb pid r) (fun v => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    v = proc_reg_get (proc_abs pr) (reg_t2num (reg_abs r))).
 Proof.
   unfold Proc_get_reg.
   assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
   rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm.
-  eexists. split_and!; [eassumption | by rewrite proc_abs_pregs |].
+  eexists. split; [eassumption|].
   unfold proc_reg_get. rewrite proc_abs_pregs. symmetry. by apply list_lookup_total_correct.
 Qed.
 
@@ -99,21 +98,20 @@ Proof.
   assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
   rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm. simplify_eq.
   eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | apply length_insert | done]].
-  unfold ptable_reg_upd. erewrite ptable_get_abs by eassumption. cbn.
+  unfold ptable_reg_upd. rewrite ptable_get_abs. wp_post_rw. cbn.
   rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
-  by rewrite proc_abs_set_types_proc_t_regs.
+  by abs_simpl.
 Qed.
 
 (** The register [reg], below the number of registers. *)
 Lemma Proc_get_reg_idx_spec reg :
   w2n reg < REG_CNT ->
-  wp (Proc_get_reg_idx kb pid reg) (fun v => exists proc,
-    ptable_get p (array_abs proc_abs kb.(types_kstate_procs)) = Some proc /\
-    length proc.(pregs) = REG_CNT /\
-    v = proc_reg_get proc (w2n reg)).
+  wp (Proc_get_reg_idx kb pid reg) (fun v => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    v = proc_reg_get (proc_abs pr) (w2n reg)).
 Proof.
   intros Hreg. unfold Proc_get_reg_idx. wp_run. idx_norm.
-  eexists. split_and!; [eassumption | by rewrite proc_abs_pregs |].
+  eexists. split; [eassumption|].
   unfold proc_reg_get. rewrite proc_abs_pregs. symmetry. by apply list_lookup_total_correct.
 Qed.
 
@@ -127,51 +125,48 @@ Lemma Proc_set_reg_idx_spec reg v :
 Proof.
   intros Hreg. unfold Proc_set_reg_idx. wp_run. idx_norm. simplify_eq.
   eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | apply length_insert | done]].
-  unfold ptable_reg_upd. erewrite ptable_get_abs by eassumption. cbn.
+  unfold ptable_reg_upd. rewrite ptable_get_abs. wp_post_rw. cbn.
   rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
-  by rewrite proc_abs_set_types_proc_t_regs.
+  by abs_simpl.
 Qed.
 
 (** *** State flags *)
 
-(** The specification reads the registers of the process after this test,
-which is why their number is returned. *)
 Lemma Proc_is_busy_spec :
-  wp (Proc_is_busy kb pid) (fun b => exists proc,
-    ptable_get p (array_abs proc_abs kb.(types_kstate_procs)) = Some proc /\
-    length proc.(pregs) = REG_CNT /\
-    proc_busy_get proc = b).
+  wp (Proc_is_busy kb pid) (fun b => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    proc_busy_get (proc_abs pr) = b).
 Proof.
-  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & Hregs & _).
+  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
   unfold Proc_is_busy. wp_run.
-  exists (proc_abs pr). split_and!; [exact (ptable_get_abs _ _ _ Hpr) | by rewrite proc_abs_pregs |].
-  by rewrite proc_busy_get_word.
+  exists pr. split; [exact Hpr|].
+  unfold proc_busy_get. symmetry. case_bool_decide; wp_cond.
 Qed.
 
 Lemma Proc_is_suspended_spec :
-  wp (Proc_is_suspended kb pid) (fun b => exists proc,
-    ptable_get p (array_abs proc_abs kb.(types_kstate_procs)) = Some proc /\
-    proc_suspend_get proc = b).
+  wp (Proc_is_suspended kb pid) (fun b => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    proc_suspend_get (proc_abs pr) = b).
 Proof.
   destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
   unfold Proc_is_suspended. wp_run.
-  exists (proc_abs pr). split; [exact (ptable_get_abs _ _ _ Hpr)|].
-  by rewrite proc_suspend_get_word.
+  exists pr. split; [exact Hpr|].
+  unfold proc_suspend_get. symmetry. case_bool_decide; wp_cond.
 Qed.
 
 (** The result is the negation of the test of the specification. *)
 Lemma Proc_can_acquire_spec :
-  wp (Proc_can_acquire kb pid) (fun b => exists proc,
-    ptable_get p (array_abs proc_abs kb.(types_kstate_procs)) = Some proc /\
-    if b then (proc_busy_get proc || proc_suspend_get proc)%bool = false
-    else (proc_busy_get proc || proc_suspend_get proc)%bool = true).
+  wp (Proc_can_acquire kb pid) (fun b => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    if b then (proc_busy_get (proc_abs pr) || proc_suspend_get (proc_abs pr))%bool = false
+    else (proc_busy_get (proc_abs pr) || proc_suspend_get (proc_abs pr))%bool = true).
 Proof.
   destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
   unfold Proc_can_acquire. wp_run.
-  exists (proc_abs pr). split; [exact (ptable_get_abs _ _ _ Hpr)|].
-  pose proof (proc_can_acquire_word (proc_abs pr)) as E. cbn [pstate proc_abs] in E.
-  change Proc_proc_STATE_ACQUIRED with (Int64.repr 1). change Proc_proc_STATE_SUSPENDED with (Int64.repr 2).
-  rewrite E. by destruct (_ || _)%bool.
+  exists pr. split; [exact Hpr|].
+  unfold proc_busy_get, proc_suspend_get.
+  pose proof (and_or_eq_zero pr.(types_proc_t_state) Int64.one (Int64.repr 2)).
+  destruct (Int64.eq _ _) eqn:E; wp_norm_cond E; repeat case_bool_decide; cbn; tauto.
 Qed.
 
 Lemma Proc_acquire_spec :
@@ -185,7 +180,7 @@ Proof.
   unfold Proc_acquire. wp_run.
   eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
   apply (ptable_upd_abs _ _ pr); [done|].
-  rewrite proc_busy_set_true_word, proc_abs_set_types_proc_t_state. done.
+  abs_simpl. unfold proc_busy_set. by rewrite <- or_clear_set.
 Qed.
 
 Lemma Proc_suspend_set_spec b :
@@ -199,7 +194,7 @@ Proof.
   unfold Proc_suspend_set. wp_run.
   all: eexists; split_and!; [reflexivity | | by apply procs_wf_set_state].
   all: apply (ptable_upd_abs _ _ pr); [done|].
-  all: rewrite proc_suspend_set_word, proc_abs_set_types_proc_t_state; done.
+  all: abs_simpl; unfold proc_suspend_set; by rewrite ?Int64.or_zero.
 Qed.
 
 (** *** PMP entries
@@ -208,16 +203,15 @@ The entry [slot] (zero-based, a 32-bit word), below the number of entries. *)
 
 Lemma Proc_pmp_is_set_spec slot :
   w2n slot < PMP_CNT ->
-  wp (Proc_pmp_is_set kb pid slot) (fun b => exists proc,
-    ptable_get p (array_abs proc_abs kb.(types_kstate_procs)) = Some proc /\
-    length proc.(ppmp) = PMP_CNT /\
-    if b then exists e, proc_pmp_get proc (num2pmpreg_t (w2n slot)) = Some e
-    else proc_pmp_get proc (num2pmpreg_t (w2n slot)) = None).
+  wp (Proc_pmp_is_set kb pid slot) (fun b => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    if b then exists e, proc_pmp_get (proc_abs pr) (num2pmpreg_t (w2n slot)) = Some e
+    else proc_pmp_get (proc_abs pr) (num2pmpreg_t (w2n slot)) = None).
 Proof.
   intros Hs. unfold Proc_pmp_is_set, Proc_pmp_cfg_shift.
   rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm.
   rewrite pmp_abs_is_set by word_lia.
-  eexists. split_and!; [eassumption | by rewrite proc_abs_ppmp, pmp_abs_length |].
+  eexists. split; [eassumption|].
   unfold proc_pmp_get. rewrite proc_abs_ppmp, pmpreg_t2num_num2pmpreg_t by done.
   destruct (pmp_abs _ !! w2n slot ≫= pmpconf_view) eqn:E; cbn; [by eexists | done].
 Qed.
@@ -266,7 +260,7 @@ Lemma Proc_set_vreg_spec vreg v :
 Proof.
   unfold Proc_set_vreg. wp_run.
   all: idx_norm; simplify_eq; split;
-    [ eapply kabs_set_proc_same; [eassumption | by rewrite proc_abs_set_types_proc_t_trap]
+    [ eapply kabs_set_proc_same; [eassumption | by abs_simpl]
     | intros Hr; by eapply repr_wf_set_proc_same_pmp ].
 Qed.
 

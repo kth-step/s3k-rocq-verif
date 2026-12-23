@@ -431,7 +431,7 @@ Proof.
     | repr_finish ].
   assert (Hne : types_mon_t_pid x <> pid).
   { intros E. rewrite E in *.
-    proc_known Hpr. match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
+    wp_merge. match goal with H : (_ || _)%bool = false |- _ => by rewrite Hbusy in H end. }
   split; [|repr_finish].
   unfold sys_finish, exec_release. record_simpl.
   rewrite Int64.eq_false by exact Hne.
