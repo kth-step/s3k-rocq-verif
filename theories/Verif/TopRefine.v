@@ -278,3 +278,43 @@ Proof.
   intros kb' (Hr & fin & He & Ht). split; [|by exists fin]. split; [done|].
   exact (exec_sched_wf_any _ _ _ _ _ _ (proj2 Hinv) He).
 Qed.
+
+(** ** Readable correctness corollaries *)
+
+Definition refines (kb : Types_kstate) (ka : kernel_t) : Prop := kinv kb /\ kabs kb = ka.
+
+(** The caller is busy, and its syscall number is not one of the Barocq-only
+syscalls 24 to 27. *)
+Definition syscall_pre (ka : kernel_t) (p : nat) : Prop :=
+  exists proc, ptable_get p ka.(kptable) = Some proc /\
+    proc_busy_get proc = true /\ ~ (24 <= w2n (proc_reg_get proc reg_a7) < 28).
+
+Corollary syscall_correct kb ka pid p :
+  refines kb ka -> pid_abs pid = Some p -> syscall_pre ka p ->
+  exists kb' ks' next reload,
+    syscall_step kb pid = Some kb' /\
+    exec_syscall_handler ka p = Some (ks', next, reload) /\
+    refines kb' ks' /\
+    pid_abs kb'.(types_kstate_active_pid) = next /\
+    kb'.(types_kstate_reload) = reload.
+Proof.
+  intros [Hinv <-] Hpid (proc & Hp & Hb & Hn).
+  destruct (syscall_step_kinv kb pid p Hinv Hpid) as (kb' & Hs & Hinv' & He).
+  - unfold ptable_busy_get. by rewrite Hp, Hb.
+  - intros proc' Hp'. by simplify_eq.
+  - by eexists kb', _, _, _.
+Qed.
+
+Corollary sched_correct kb ka h t :
+  refines kb ka -> w2n h < HART_CNT ->
+  exists kb' ks' next timeout,
+    Sched_sched kb h t = Some kb' /\
+    exec_sched ka (w2n h) (w2n t) = Some (ks', next, timeout) /\
+    refines kb' ks' /\
+    pid_abs kb'.(types_kstate_active_pid) = next /\
+    kb'.(types_kstate_sched_timeout) = nat_to_int64 timeout.
+Proof.
+  intros [Hinv <-] Hh.
+  destruct (sched_kinv kb h t Hinv Hh) as (kb' & Hs & Hinv' & fin & He & Ht).
+  by eexists kb', _, _, _.
+Qed.

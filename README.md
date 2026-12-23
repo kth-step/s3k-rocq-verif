@@ -77,12 +77,18 @@ The proof strategy is to show that each Barocq operation succeeds and that the
 abstraction of its result is the result of the corresponding operation of the
 executable semantics, under the invariant of the kernel state.
 
-The top-level theorems in `TopRefine.v` state that the Barocq system call handler
-refines `exec_syscall_handler` (`syscall_refine`) and that the Barocq scheduler
-refines `exec_sched` (`sched_refine`), and that both preserve the invariant
-(`syscall_step_kinv`, `sched_kinv`). The system call theorem excludes the
-virtual register extensions (system call numbers 24 to 27). The proof strategy and
-the automation are described in [`VERIFICATION.md`](VERIFICATION.md).
+The main results are two corollaries in `TopRefine.v`: `syscall_correct` for the
+system call handler (against `exec_syscall_handler`) and `sched_correct` for the
+scheduler (against `exec_sched`). From a Barocq state that `refines` a
+specification state, both the implementation and the specification succeed, the
+resulting states are again related by `refines`, and the outputs match (next
+process, and reload flag or timeout). `refines kb ka` says that `kb` satisfies the
+invariant `kinv` and abstracts to `ka`. `syscall_correct` requires the caller to be
+busy (`syscall_pre`), and excludes the virtual register extensions (system call
+numbers 24 to 27).
+
+The proof strategy and the automation are described in
+[`VERIFICATION.md`](VERIFICATION.md).
 
 ## Build
 
