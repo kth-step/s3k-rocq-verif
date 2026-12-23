@@ -12,19 +12,10 @@ Local Open Scope option_monad_scope.
 (* The specification is stated in [nat]. *)
 Local Open Scope nat_scope.
 
-(** * Specifications of capability helpers, for any kind of capability
+(** * Specifications of capability helpers, for any kind of capability *)
 
-The helpers of the [Mon], [Tsl] and [Mem] modules that only read the header
-of a capability have the same code; their specifications are instances of the
-ones below. *)
-
-(** Authorization, with what the check establishes about the slot read: the
-capability given by its fields is the one authorized, it is owned by [ob], and
-it is not empty. What the invariant of the table says about the slot (its
-bounds, its property, its abstraction) comes with its lookup ([cap_lookup_wf]
-etc., in [CapAbs]). A notation, so that [wp_open] splits it. *)
-(* Its arguments are used in positions of different scopes; they are terms of
-   known types, so the scopes do not matter. *)
+(** Post condition for capabiliy valid access check. A notation, so that
+[wp_open] splits it. *)
 #[warnings="-inconsistent-scopes"]
 Notation cap_read_post t ob i :=
   (fun b : bool =>
@@ -37,10 +28,7 @@ Notation cap_read_post t ob i :=
          cr_free v <> Int64.zero
      else cap_owner_get (cap_table_abs t) (w2n ob - 1) (w2n i) = None) (only parsing).
 
-(** The result of the check of introspection ([cap_introspect_check_spec]):
-capability [i] of table [t] is authorized for [o] and [j] is in its range, as
-[exec_*_introspect] tests. A [Notation], as [cap_read_post], so that its
-instances state the same term. *)
+(** Post condition for introspect check. *)
 #[warnings="-inconsistent-scopes"]
 Notation cap_introspect_post t o i j :=
   (fun e : int64 =>
@@ -56,9 +44,6 @@ Section CapSpec.
 
 Context {B A : Type} `{!CapRepr B A}.
 
-(** Authorization: capability [i] of table [t] (of size [sz]) is owned by
-[ob], with what is known of the slot read ([cap_read_post]). A slot owned by a
-process is not empty ([cap_wf_empty]). *)
 Lemma cap_read_spec (sz : int64) (t : list B) ob i :
   cap_wf sz t ->
   ob <> Int64.zero ->
@@ -78,10 +63,6 @@ Proof.
     by rewrite lookup_ge_None_2 by wp_bound.
 Qed.
 
-(** ** Introspection *)
-
-(** The check of introspection: [i] is an authorized capability and [j] is in
-its range. [va] is the authorization of [i] (the module's [valid_access]). *)
 Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) ob i j :
   cap_wf sz t ->
   wp va (cap_read_post t ob i) ->
@@ -103,11 +84,7 @@ Proof.
 Qed.
 End CapSpec.
 
-(** * Specification of a capability operation
-
-[cap_op_spec m a]: the concrete computation [m] succeeds, the abstract operation
-[a] succeeds as well, with the abstraction of the concrete result (state and
-error code), and the representation invariant is preserved. *)
+(** * Specification of a capability operation *)
 
 Definition cap_op_spec (kb : Types_kstate) (m : option Types_kstate)
   (a : option (kernel_t * int64)) : Prop :=

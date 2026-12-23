@@ -42,6 +42,7 @@ Lemma Mem_valid_access_spec ks ob i :
   wp (Mem_valid_access ks ob i) (cap_read_post ks.(types_kstate_mem_table) ob i).
 Proof. intros Hi. unfold Mem_valid_access. apply (@cap_read_spec _ _ mem_repr), (ctable_inv_wf _ _ _ Hi). Qed.
 
+(* uses [Mem_clear_slot_spec], for use by [wp_run] *)
 Lemma Mem_clear_slot_cap_spec kb t i v owner :
   procs_wf kb.(types_kstate_procs) ->
   mem_wf t ->
@@ -72,8 +73,6 @@ Proof.
   unfold Mem_valid_access. by apply (@cap_read_spec _ _ mem_repr).
 Qed.
 
-(** The packed entry [j], as [exec_mem_introspect] packs its abstraction (zero
-for an empty slot): the header and the permissions, the base and the size. *)
 Lemma Mem_introspect_raw_spec ks j v :
   ks.(types_kstate_mem_table) !! w2n j = Some v ->
   cap_repr_wf ks.(types_kstate_mem_table) -> mem_cap_repr_wf v ->
@@ -86,7 +85,7 @@ Lemma Mem_introspect_raw_spec ks j v :
               (byte_to_int64 (rwx_encode cj.(cdata).(mperm)) <<₆₄ Int64.repr 48)
           end).
 Proof.
-  intros Hv Hrepr (_ & _ & Hrwx). unfold Mem_introspect_raw. wp_run. idx_norm. simplify_eq.
+  intros Hv Hrepr (_ & _ & Hrwx). unfold Mem_introspect_raw. wp_run.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
@@ -99,7 +98,7 @@ Lemma Mem_introspect_base_spec ks j v :
   wp (Mem_introspect_base ks j) (fun w =>
     w = match mem_abs v with None => Int64.zero | Some cj => nat_to_int64 cj.(cdata).(mbase) end).
 Proof.
-  intros Hv Hrepr. unfold Mem_introspect_base. wp_run. idx_norm. simplify_eq.
+  intros Hv Hrepr. unfold Mem_introspect_base. wp_run.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - rewrite cap_abs_nonempty by done. cbn. word_lia.
@@ -111,7 +110,7 @@ Lemma Mem_introspect_size_spec ks j v :
   wp (Mem_introspect_size ks j) (fun w =>
     w = match mem_abs v with None => Int64.zero | Some cj => nat_to_int64 cj.(cdata).(msize) end).
 Proof.
-  intros Hv Hrepr. unfold Mem_introspect_size. wp_run. idx_norm. simplify_eq.
+  intros Hv Hrepr. unfold Mem_introspect_size. wp_run.
   destruct (decide (types_mem_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - rewrite cap_abs_nonempty by done. cbn. word_lia.
