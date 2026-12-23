@@ -37,7 +37,7 @@ Proof.
   wp_apply (@cap_read_spec _ _ mon_repr _ _ _ i Hwf Hnz).
   all: wp_run; wp_post_rw; try done.
   eexists; split_and!; [reflexivity | | reflexivity].
-  barocq_esimpl "cond". cbn. wp_post_rw. reflexivity.
+  autorewrite with abs. cbn. wp_post_rw. reflexivity.
 Qed.
 
 (** ** Introspection *)
@@ -71,7 +71,7 @@ Proof.
   destruct (decide (types_mon_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    barocq_esimpl "pure". f_equal. f_equal. specialize (Hpid Hnz). word_lia.
+    autorewrite with abs wp_norm. f_equal. f_equal. specialize (Hpid Hnz). word_lia.
 Qed.
 
 (** The specifications above are used by [wp_run] on calls of the helpers. *)
@@ -168,7 +168,7 @@ Proof.
   intros Hinv Hnz. mon_facts Hinv.
   unfold Mon_vreg_set.
   ks_run.
-  all: split; [barocq_simpl "abs"; first [reflexivity | assumption]
+  all: split; [abs_simpl; first [reflexivity | assumption]
               | apply repr_wf_set_errcode; auto].
 Qed.
 

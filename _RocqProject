@@ -34,7 +34,7 @@ theories/Verif/Lib/Word.v
 theories/Verif/Lib/Wp.v
 theories/Verif/Lib/WordZify.v
 theories/Verif/Lib/WpTactics.v
-theories/Verif/Lib/Rewrite.v
+theories/Verif/Lib/Simpl.v
 theories/Verif/Lib/WpHooks.v
 theories/Verif/Lib/Gen.v
 theories/Verif/Lib/Abs.v

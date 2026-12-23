@@ -316,7 +316,7 @@ them in the epilogue. *)
 Local Ltac sys_ret_finish :=
   split; [| repr_finish];
   unfold exec_syscall_ret1, exec_syscall_ret2, exec_syscall_ret3, exec_syscall_ret4;
-  barocq_simpl "abs"; record_simpl in *;
+  abs_simpl; record_simpl in *;
   repeat match goal with
   | H : ptable_reg_upd _ _ _ _ = Some ?T' |- context[?ks <| kptable := ?T' |>] =>
     rewrite (retl_reg_upd ks _ _ _ _ _ _ _ _ H) by done
@@ -427,7 +427,7 @@ Proof.
   all: repeat progress (cbn; record_simpl; cbn; wp_post_rw; abs_decide).
   2-3: unfold Syscall_keep; split;
     [ rewrite (sys_finish_same _ false) by (record_simpl; done);
-      barocq_simpl "abs"; record_simpl; reflexivity
+      abs_simpl; record_simpl; reflexivity
     | repr_finish ].
   assert (Hne : types_mon_t_pid x <> pid).
   { intros E. rewrite E in *.
@@ -435,7 +435,7 @@ Proof.
   split; [|repr_finish].
   unfold sys_finish, exec_release. record_simpl.
   rewrite Int64.eq_false by exact Hne.
-  barocq_simpl "abs". record_simpl. wp_post_rw. barocq_esimpl "cond".
+  abs_simpl. record_simpl. wp_post_rw. autorewrite with abs.
   destruct (ptable_busy_upd p false _); reflexivity.
 Qed.
 

@@ -138,12 +138,9 @@ Proof. unfold perm_abs. by rewrite byte_of_u32_of_u64. Qed.
 Lemma pmp_slot_abs_repr_0 : pmp_slot_abs (Int.repr 0) = None.
 Proof. done. Qed.
 
-Elpi Barocq.rewrite "values" perm_abs_of_u64.
-Elpi Barocq.rewrite "values" pmp_slot_abs_repr_0.
-Elpi Barocq.rewrite "cond" pmp_slot_abs_zero.
-Elpi Barocq.rewrite "cond" pmp_slot_abs_nonzero.
-Elpi Barocq.rewrite "cond" w2n_u32_of_u64.
-Elpi Barocq.rewrite "cond" pmpreg_t2num_num2pmpreg_t.
+#[export] Hint Rewrite perm_abs_of_u64 pmp_slot_abs_repr_0 : values.
+#[export] Hint Rewrite pmp_slot_abs_zero pmp_slot_abs_nonzero pmpreg_t2num_num2pmpreg_t
+  using wp_pre : abs.
 
 Lemma perm_cases (z : Z) : (0 <= z < 8)%Z ->
   z = 0%Z \/ z = 1%Z \/ z = 2%Z \/ z = 3%Z \/ z = 4%Z \/ z = 5%Z \/ z = 6%Z \/ z = 7%Z.
@@ -238,7 +235,7 @@ Proof.
 Qed.
 
 (** Runs read the check as its condition, from the invariant of the parent. *)
-Elpi Barocq.rewrite "pure" Mem_derivable_pure.
+#[export] Hint Rewrite Mem_derivable_pure using wp_pre : wp_pure.
 
 (** The permissions of a PMP configuration are its three low bits. *)
 Lemma rwx_decode_and_7 (c : byte) : rwx_decode (c &₈ Byte.repr 7) = rwx_decode c.
@@ -261,7 +258,7 @@ Proof. done. Qed.
 
 (* The decoding of the specification, as the check below states it once its
    words are unpacked ([Mem_pmpconf_addr_pure]). *)
-Elpi Barocq.rewrite "abs" pmp_decode_unpack.
+#[export] Hint Rewrite pmp_decode_unpack : abs.
 
 (** The check of [Mem_pmp_set], as the condition of [exec_mem_pmp_set] on the
 decoded configuration. *)
@@ -298,7 +295,7 @@ Proof.
   mem_check Hlim.
 Qed.
 
-Elpi Barocq.rewrite "pure" Mem_valid_pmpconf_pure.
+#[export] Hint Rewrite Mem_valid_pmpconf_pure using wp_pre : wp_pure.
 
 (** The configuration byte of the syscall ABI: it fits in a byte. *)
 Lemma pmpconf_byte_bound raw : (Int64.unsigned (Mem_pmpconf_byte raw) < 256)%Z.
@@ -323,8 +320,7 @@ Proof.
   symmetry. apply Int64.repr_unsigned.
 Qed.
 
-Elpi Barocq.rewrite "pure" Mem_pmpconf_byte_pure.
-Elpi Barocq.rewrite "pure" Mem_pmpconf_addr_pure.
+#[export] Hint Rewrite Mem_pmpconf_byte_pure Mem_pmpconf_addr_pure : wp_pure.
 
 (** A slot argument above the number of PMP entries is refused. *)
 Lemma word2pmpreg_opt_large (reg : int64) :

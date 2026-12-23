@@ -4,7 +4,7 @@ From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif Require Import Common Config.
-From S3K.Verif.Lib Require Import Word Wp WordZify Abs Rewrite.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs Simpl.
 
 Local Open Scope nat_scope.
 
@@ -113,23 +113,14 @@ Proof.
   - symmetry. by apply id_abs_None.
 Qed.
 
+Lemma nat_to_int64_w2n (w : int64) : nat_to_int64 (w2n w) = w.
+Proof. word_lia. Qed.
 
-(** The packed header of the fields of a capability, as the specification packs
-their abstraction (that of a non-empty capability, [cap_abs_nonempty]). *)
-Lemma Types_cap_header_pack_pure owner free size :
-  Types_cap_header_pack owner free size =
-  cap_header_pack (match id_abs owner with None => Int64.zero | Some v => nat_to_int64 (S v) end)
-                  (nat_to_int64 (w2n free)) (nat_to_int64 (w2n size)).
-Proof. rewrite id_abs_word. f_equal; word_lia. Qed.
-
-Elpi Barocq.rewrite "pure" Types_cap_header_pack_pure.
+#[export] Hint Rewrite id_abs_word : abs.
+#[export] Hint Rewrite nat_to_int64_w2n : wp_norm.
 
 Lemma cap_set_insert {A} (l : cap_table_t A) i v : cap_set l (i, v) = <[i := v]> l.
 Proof. done. Qed.
 
-Elpi Barocq.rewrite "abs" cap_get_abs.
-Elpi Barocq.rewrite "abs" cap_table_abs_size.
-Elpi Barocq.rewrite "abs" cap_table_abs_insert.
-Elpi Barocq.rewrite "abs" cap_set_insert.
-Elpi Barocq.rewrite "cond" cap_abs_empty.
-Elpi Barocq.rewrite "cond" cap_abs_nonempty.
+#[export] Hint Rewrite @cap_get_abs @cap_table_abs_size @cap_table_abs_insert @cap_set_insert : abs.
+#[export] Hint Rewrite @cap_abs_empty @cap_abs_nonempty using wp_pre : abs.

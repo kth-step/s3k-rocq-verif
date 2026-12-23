@@ -17,7 +17,6 @@ in bounds ([wp_bound]) and 2. Preconditions of specifications ([wp_pre]). *)
 
 (** [wp_norm] is used to either normalize an arithmeic goal or a branching
 condition introduced as hypothesis to the context. *)
-(* FIXME separate bool_decide and arithmetic normalization *)
 
 (* NOTE: remove now as it breaks 9.1 build *)
 (* Create Rewrite HintDb wp_norm. *)
@@ -63,8 +62,9 @@ postconditions ([wp_norm_post]) keep them, for [wp_post_rw]. *)
 (** Project-specific normalization of a hypothesis entering the context. *)
 Ltac wp_hyp_hook H := idtac.
 
-(** Hook to handle pure Barocq terms in a hypothesis. *)
-Ltac wp_pure_hyp_hook H := idtac.
+(** Rewrite the pure functions of the program to their meaning. The project
+fills the database [wp_pure]; [try] is for when it does not exist yet. *)
+Ltac wp_norm_pure H := try autorewrite with wp_pure in H.
 
 Ltac wp_norm_finish H :=
   autorewrite with wp_norm in H;
@@ -73,7 +73,7 @@ Ltac wp_norm_finish H :=
   wp_hyp_hook H.
 
 Ltac wp_norm_post H :=
-  wp_pure_hyp_hook H;
+  wp_norm_pure H;
   autounfold with wp_norm in H;
   wp_norm_finish H.
 
@@ -117,7 +117,7 @@ Ltac wp_post_rw :=
   cbv iota.
 
 Ltac wp_norm_cond H :=
-  wp_pure_hyp_hook H;
+  wp_norm_pure H;
   autounfold with wp_norm in H;
   autorewrite with wp_bool in H;
   wp_norm_finish H.

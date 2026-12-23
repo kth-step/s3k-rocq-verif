@@ -50,9 +50,9 @@ Ltac wp_hyp_hook H ::=
 Ltac abs_decide_hook ::= wp_bound.
 
 (** Fields of updated records, then the values of abstractions of words. *)
-Tactic Notation "field_norm" := record_simpl; barocq_simpl "values".
+Tactic Notation "field_norm" := record_simpl; autorewrite with values.
 
-Tactic Notation "field_norm" "in" "*" := record_simpl in *; barocq_simpl "values" in *.
+Tactic Notation "field_norm" "in" "*" := record_simpl in *; autorewrite with values in *.
 
 (** Error codes: equal by computation, or a success code carrying a natural
 number equal to the value of the concrete word. *)
@@ -63,7 +63,7 @@ Ltac err_eq :=
 
 Ltac kabs_norm :=
   repeat progress (cbn; field_norm;
-                   barocq_simpl "abs"; barocq_esimpl "cond";
+                   abs_simpl;
                    autorewrite with wp_norm;
                    wp_post_rw).
 
@@ -158,9 +158,9 @@ Ltac repr_finish :=
 abstract result. *)
 Ltac ks_settle :=
   cbn; field_norm in *; idx_norm;
-  barocq_simpl "abs";
-  wp_post_rw; cbn; barocq_simpl "abs"; cbn;
-  repeat progress (barocq_esimpl "cond"; wp_post_rw; abs_decide; cbn);
+  abs_simpl;
+  wp_post_rw; cbn; abs_simpl; cbn;
+  repeat progress (autorewrite with abs wp_norm; wp_post_rw; abs_decide; cbn);
   rewrite <- ?Nat.add_sub_assoc by wp_bound.
 
 Local Lemma some_pair_eq {A B} (a a' : A) (b b' : B) : a = a' -> b = b' -> Some (a, b) = Some (a', b').
@@ -184,7 +184,7 @@ Ltac ks_sync :=
   cbn [negb]; cbv iota.
 
 Ltac ks_run :=
-  wp_run_with ltac:(fun _ => barocq_simpl "abs") ltac:(fun _ => ks_sync).
+  wp_run_with ltac:(fun _ => abs_simpl) ltac:(fun _ => ks_sync).
 
 (** ** Facts from the invariant *)
 Ltac kinv_facts Hinv :=

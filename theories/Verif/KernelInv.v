@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util config cap proc sched kernel.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp Abs Rewrite WpHooks.
+From S3K.Verif.Lib Require Import Word Wp Abs Simpl WpHooks.
 From S3K.Verif Require Import Common CapAbs CapInv ProcAbs KernelAbs.
 
 Local Open Scope nat_scope.

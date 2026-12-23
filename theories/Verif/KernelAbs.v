@@ -5,7 +5,7 @@ From S3K.ExecSem Require Import util cap proc sched kernel exec.
 From S3K.Barocq Require Import S3K_ShallowR.
 From S3K.Verif.Lib Require Import Word Wp Abs Gen.
 From S3K.Verif Require Import Common CapAbs.
-From S3K.Verif.Lib Require Export Rewrite WpHooks.
+From S3K.Verif.Lib Require Export Simpl WpHooks.
 From S3K.Verif Require Export MonAbs TslAbs MemAbs ProcAbs SchedAbs Config.
 
 Local Open Scope nat_scope.
@@ -36,8 +36,7 @@ Proof. destruct k, k'; cbn. by intros -> -> -> -> ->. Qed.
 Lemma ptable_set_insert i x (t : ptable_t) : ptable_set i x t = <[i := x]> t.
 Proof. done. Qed.
 
-Elpi Barocq.rewrite "abs" array_abs_insert.
-Elpi Barocq.rewrite "abs" ptable_set_insert.
+#[export] Hint Rewrite @array_abs_insert ptable_set_insert : abs.
 
 (** ** Process updates *)
 

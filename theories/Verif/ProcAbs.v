@@ -4,7 +4,7 @@ From BarocqComp Require Import Intop.
 From RecordUpdate Require Import RecordUpdate.
 From S3K.ExecSem Require Import util proc.
 From S3K.Barocq Require Import S3K_ShallowR.
-From S3K.Verif.Lib Require Import Word Wp WpTactics Abs Gen Rewrite WpHooks.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs Gen Simpl WpHooks.
 From S3K.Verif Require Import Common Bits Config.
 
 (* [S3K_ShallowR] opens [Z_scope]; the specification is stated in [nat]. *)
@@ -193,7 +193,7 @@ Proof.
     by (change Byte.modulus with 256%Z in *; change Int64.max_unsigned with 18446744073709551615%Z; lia).
   apply Byte.repr_unsigned.
 Qed.
-Elpi Barocq.rewrite "values" pmpconf_of_eta.
+#[export] Hint Rewrite pmpconf_of_eta : values.
 
 (** ** The process table
 

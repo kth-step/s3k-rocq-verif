@@ -3,7 +3,7 @@ From compcert Require Import Integers.
 From S3K.ExecSem Require Import util sched.
 From S3K.Barocq Require Import S3K_ShallowR.
 From RecordUpdate Require Import RecordUpdate.
-From S3K.Verif.Lib Require Import Word Wp Abs Rewrite.
+From S3K.Verif.Lib Require Import Word Wp WpTactics Abs Simpl.
 From S3K.Verif Require Import Common.
 
 Local Open Scope nat_scope.
@@ -25,11 +25,6 @@ Proof.
   destruct (s !! h) as [l|]; [|done]. cbn. apply array_abs_lookup.
 Qed.
 
-Lemma sched_get_lookup s h hs i f :
-  s !! h = Some hs -> hs !! i = Some f ->
-  sched_get (sched_abs s) h i = Some (id_abs f.(types_frame_t_pid), w2n f.(types_frame_t_length)).
-Proof. intros Hh Hi. by rewrite sched_get_abs, Hh; cbn; rewrite Hi. Qed.
-
 Lemma sched_abs_set s h hs i f pid len :
   s !! h = Some hs ->
   sched_abs (<[h := <[i := f <| types_frame_t_pid := pid |> <| types_frame_t_length := len |>]> hs]> s) =
@@ -42,5 +37,5 @@ Proof.
   unfold hsched_abs. by rewrite array_abs_insert.
 Qed.
 
-Elpi Barocq.rewrite "cond" sched_abs_set.
-Elpi Barocq.rewrite "cond" sched_get_lookup.
+#[export] Hint Rewrite sched_get_abs : abs.
+#[export] Hint Rewrite sched_abs_set using wp_pre : abs.

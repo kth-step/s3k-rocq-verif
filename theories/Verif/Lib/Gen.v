@@ -3,7 +3,7 @@ From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From RecordUpdate Require Import RecordUpdate.
 From Stdlib Require ZifyClasses.
-From S3K.Verif.Lib Require Import Word WordZify Rewrite.
+From S3K.Verif.Lib Require Import Word WordZify Simpl.
 
 (** * Generators for boilerplate *)
 
@@ -73,11 +73,10 @@ each [Ai] reads [x] only through its fields, derives
   [g] are updated (with [g x] replaced by [v] in their definition), and none
   otherwise ([F (x <| g := v |>) = F x]).
 
-The lemmas are tagged "abs". *)
+[barocq_abs] rewrites with these lemmas. *)
 
 Elpi Command Barocq.abs.
 Elpi Accumulate Db barocq.db.
-Elpi Accumulate File barocq.register.
 Elpi Accumulate File barocq.gen.
 Elpi Accumulate lp:{{
 
@@ -96,13 +95,12 @@ Elpi Accumulate lp:{{
     set-rhs G X V Ps As R1 R.
   set-rhs G X V [none|Ps] [_|As] R0 R :- set-rhs G X V Ps As R0 R.
 
-  % [add-lemma Name Stmt Proof]: the proof is [Proof], by computation.
-  pred add-lemma i:string, i:term, i:term.
-  add-lemma Name Stmt Proof :-
+  % [add-lemma Name Stmt Proof L]: the proof is [Proof], by computation.
+  pred add-lemma i:string, i:term, i:term, o:constant.
+  add-lemma Name Stmt Proof L :-
     std.assert-ok! (coq.elaborate-skeleton Stmt _ Stmt1) "Barocq.abs: ill-typed statement",
     std.assert-ok! (coq.elaborate-skeleton Proof Stmt1 Bo) "Barocq.abs: not by computation",
-    coq.env.add-const Name Bo Stmt1 @opaque! L,
-    register "abs" L.
+    coq.env.add-const Name Bo Stmt1 @opaque! L.
 
   main [str FStr] :-
     coq.locate FStr (const F), FT = global (const F), FName = {coq.gref->id (const F)},
@@ -115,20 +113,22 @@ Elpi Accumulate lp:{{
     (pi x\ Body x = app [global (indc _) | Args x]),
     % field projections
     std.length TPs NT, std.iota NT Ns,
-    std.forall2 TPs Ns (po\ n\ sigma P PName Name A E\
+    std.forall2 TPs Ns (po\ n\ sigma P PName Name A E L\
       if (po = some P)
         ((pi x\ std.nth n (Args x) (A x)),
          (pi x\ proj-eq FT (global (const P)) A x (E x)),
          coq.gref->id (const P) PName,
          Name is FName ^ "_" ^ PName,
-         add-lemma Name (prod `x` S E) {{ fun _ => eq_refl }})
+         add-lemma Name (prod `x` S E) {{ fun _ => eq_refl }} L,
+         coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.abs-proj P F L)))
         true),
     % updates of the fields of [S]
-    std.forall SPs (g\ sigma TG Eq Name\
+    std.forall SPs (g\ sigma TG Eq Name L\
       coq.env.typeof (const g) (prod _ _ (_\ TG)),
       (pi x v\ sigma R\
         set-rhs g x v TPs (Args x) {{ lp:FT lp:x }} R,
         Eq x v = {{ lp:FT (RecordSet.set lp:{{ global (const g) }} (fun _ => lp:v) lp:x) = lp:R }}),
       Name is FName ^ "_set_" ^ {coq.gref->id (const g)},
-      add-lemma Name (prod `x` S x\ prod `v` TG v\ Eq x v) {{ fun _ _ => eq_refl }}).
+      add-lemma Name (prod `x` S x\ prod `v` TG v\ Eq x v) {{ fun _ _ => eq_refl }} L,
+      coq.elpi.accumulate _ "barocq.db" (clause _ _ (barocq.abs-set F g L))).
 }}.

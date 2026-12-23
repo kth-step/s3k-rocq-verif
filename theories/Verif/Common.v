@@ -1,7 +1,7 @@
 From stdpp Require Import prelude.
 From compcert Require Import Integers.
 From S3K.ExecSem Require Import cap proc sched.
-From S3K.Verif.Lib Require Import Word Wp WordZify Rewrite.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics.
 
 (** * Common S3K abstraction definitions and abstract side simplification *)
 
@@ -64,5 +64,4 @@ Proof.
 Qed.
 
 (** An identifier is decoded where the context decides whether its word is zero. *)
-Elpi Barocq.rewrite "cond" id_abs_eq_zero.
-Elpi Barocq.rewrite "cond" id_abs_nonzero.
+#[export] Hint Rewrite id_abs_eq_zero id_abs_nonzero using wp_pre : abs.

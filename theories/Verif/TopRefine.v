@@ -93,7 +93,7 @@ Proof.
   ks_run. all: split; [repr_finish|].
   all: unfold sys_finish, exec_release; record_simpl in *;
     first [rewrite Hcond, Int64.eq_true | rewrite Int64.eq_false by exact Hcond]; cbv iota.
-  all: barocq_simpl "abs"; rewrite ?kabs_kptable.
+  all: abs_simpl; rewrite ?kabs_kptable.
   all: ptable_explicit.
   all: repeat match goal with H : array_abs proc_abs ?t = _ |- _ => rewrite H in *; clear H end.
   all: unfold exec_syscall_retl, ptable_busy_upd, ptable_upd, ptable_get, ptable_set in *; unfold_defs.

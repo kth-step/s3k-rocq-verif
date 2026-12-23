@@ -22,7 +22,7 @@ Proof.
   unfold Tsl_not_derivable. case_bool_decide; wp_cond.
 Qed.
 
-Elpi Barocq.rewrite "pure" Tsl_not_derivable_pure.
+#[export] Hint Rewrite Tsl_not_derivable_pure : wp_pure.
 
 Lemma Tsl_valid_access_spec ks ob i :
   tsl_inv ks.(types_kstate_tsl_table) ->
@@ -61,7 +61,7 @@ Proof.
   destruct (decide (types_tsl_t_cfree v = Int64.zero)) as [Hz|Hnz].
   - rewrite cap_abs_empty by done. rewrite (Forall_lookup_1 _ _ _ _ Hrepr Hv Hz). reflexivity.
   - pose proof (cap_abs_nonempty v Hnz) as Hc. rewrite Hc. cbn.
-    barocq_esimpl "pure". repeat f_equal. word_lia.
+    autorewrite with abs wp_norm. repeat f_equal.
 Qed.
 
 Lemma Tsl_introspect_raw1_spec ks j v :
