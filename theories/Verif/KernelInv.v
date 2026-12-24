@@ -1,0 +1,404 @@
+From stdpp Require Import prelude.
+From compcert Require Import Integers.
+From RecordUpdate Require Import RecordUpdate.
+From S3K.ExecSem Require Import util config cap proc sched kernel.
+From S3K.Barocq Require Import S3K_ShallowR.
+From S3K.Verif.Lib Require Import Word Wp Abs Simpl WpHooks.
+From S3K.Verif Require Import Common CapAbs CapInv ProcAbs KernelAbs.
+
+Local Open Scope nat_scope.
+
+(** * Invariant of the kernel state *)
+
+(** ** Representation well-formedness *)
+
+(* Monitor capability: pid always valid. *)
+Definition mon_cap_repr_wf (b : Types_mon_t) : Prop :=
+  b.(types_mon_t_cfree) <> Int64.zero -> b.(types_mon_t_pid) <> Int64.zero.
+
+(* Memory capability *)
+Definition mem_cap_repr_wf (b : Types_mem_t) : Prop :=
+  w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT /\
+  w2n b.(types_mem_t_slot) <= PMP_CNT /\
+  Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx).
+
+Record repr_wf (kb : Types_kstate) : Prop := {
+  repr_wf_tsl : cap_repr_wf kb.(types_kstate_tsl_table);
+  repr_wf_mon : cap_repr_wf kb.(types_kstate_mon_table);
+  repr_wf_mem : cap_repr_wf kb.(types_kstate_mem_table);
+  repr_wf_mon_cap : Forall mon_cap_repr_wf kb.(types_kstate_mon_table);
+  repr_wf_mem_cap : Forall mem_cap_repr_wf kb.(types_kstate_mem_table);
+  repr_wf_nprocs : length kb.(types_kstate_procs) = PROC_CNT;
+  repr_wf_regs : forall i p, kb.(types_kstate_procs) !! i = Some p ->
+                 length p.(types_proc_t_regs) = REG_CNT;
+  repr_wf_pmp : forall i p, kb.(types_kstate_procs) !! i = Some p ->
+                length p.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT;
+}.
+
+(** ** The representation invariant under updates *)
+
+(** [repr_wf] reads only the process and capability tables. *)
+Lemma repr_wf_ext kb kb' :
+  kb'.(types_kstate_procs) = kb.(types_kstate_procs) ->
+  kb'.(types_kstate_tsl_table) = kb.(types_kstate_tsl_table) ->
+  kb'.(types_kstate_mon_table) = kb.(types_kstate_mon_table) ->
+  kb'.(types_kstate_mem_table) = kb.(types_kstate_mem_table) ->
+  repr_wf kb -> repr_wf kb'.
+Proof. intros Hp Ht Hm He []. split; rewrite ?Hp, ?Ht, ?Hm, ?He; done. Qed.
+
+(** The outputs of the Barocq functions and the schedule are not read. *)
+Lemma repr_wf_set_errcode kb e : repr_wf kb -> repr_wf (kb <| types_kstate_errcode := e |>).
+Proof. apply repr_wf_ext; done. Qed.
+Lemma repr_wf_set_active_pid kb p : repr_wf kb -> repr_wf (kb <| types_kstate_active_pid := p |>).
+Proof. apply repr_wf_ext; done. Qed.
+Lemma repr_wf_set_reload kb b : repr_wf kb -> repr_wf (kb <| types_kstate_reload := b |>).
+Proof. apply repr_wf_ext; done. Qed.
+Lemma repr_wf_set_sched_timeout kb t : repr_wf kb -> repr_wf (kb <| types_kstate_sched_timeout := t |>).
+Proof. apply repr_wf_ext; done. Qed.
+Lemma repr_wf_set_sched kb s : repr_wf kb -> repr_wf (kb <| types_kstate_sched := s |>).
+Proof. apply repr_wf_ext; done. Qed.
+
+(** A new capability table keeps the invariant if its slots do. *)
+Lemma repr_wf_set_mon_table kb t :
+  cap_repr_wf t -> Forall mon_cap_repr_wf t ->
+  repr_wf kb -> repr_wf (kb <| types_kstate_mon_table := t |>).
+Proof. intros Ht Hc []. by split. Qed.
+
+Lemma repr_wf_set_tsl_table kb t :
+  cap_repr_wf t -> repr_wf kb -> repr_wf (kb <| types_kstate_tsl_table := t |>).
+Proof. intros Ht []. by split. Qed.
+
+Lemma repr_wf_set_mem_table kb t :
+  cap_repr_wf t -> Forall mem_cap_repr_wf t ->
+  repr_wf kb -> repr_wf (kb <| types_kstate_mem_table := t |>).
+Proof. intros Ht Hc []. by split. Qed.
+
+(** Updating a process preserves it if it keeps as many PMP entries and
+registers. *)
+Lemma repr_wf_set_proc kb p pr pr' :
+  kb.(types_kstate_procs) !! p = Some pr ->
+  length pr'.(types_proc_t_pmp).(types_pmp_t_addr) = length pr.(types_proc_t_pmp).(types_pmp_t_addr) ->
+  length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
+  repr_wf kb ->
+  repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
+Proof.
+  intros Hpr Hplen Hlen [Ht Hm He Hmc Hme Hn Hr Hrp].
+  split; record_simpl; try done.
+  - by rewrite length_insert.
+  - intros i q. rewrite list_lookup_insert. case_decide as Hi.
+    + destruct Hi as [Hi _]. subst i. intros [= <-]. rewrite Hlen. by apply (Hr p pr).
+    + apply Hr.
+  - intros i q. rewrite list_lookup_insert. case_decide as Hi.
+    + destruct Hi as [Hi _]. subst i. intros [= <-]. rewrite Hplen. by apply (Hrp p pr).
+    + apply Hrp.
+Qed.
+
+(** The common case: the PMP entries are unchanged. *)
+Lemma repr_wf_set_proc_same_pmp kb p pr pr' :
+  kb.(types_kstate_procs) !! p = Some pr ->
+  pr'.(types_proc_t_pmp) = pr.(types_proc_t_pmp) ->
+  length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
+  repr_wf kb ->
+  repr_wf (kb <| types_kstate_procs := <[p := pr']> kb.(types_kstate_procs) |>).
+Proof.
+  intros Hpr Hpmp Hlen. apply (repr_wf_set_proc _ _ pr); [done | by rewrite Hpmp | done].
+Qed.
+
+(** ** The process table
+
+The part of [repr_wf] about the process table alone: what the helpers of the
+[Proc] module need, and preserve. *)
+Definition procs_wf (procs : list Types_proc_t) : Prop :=
+  length procs = PROC_CNT /\
+  forall i p, procs !! i = Some p ->
+    length p.(types_proc_t_regs) = REG_CNT /\
+    length p.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
+
+(** What a run learns about a process when it is looked up ([Barocq.lookup]
+below): the lengths of its registers and PMP entries, and the length of the
+table. *)
+Lemma proc_lookup_wf procs p pr :
+  procs !! p = Some pr -> procs_wf procs ->
+  length pr.(types_proc_t_regs) = REG_CNT /\
+  length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT /\ length procs = PROC_CNT.
+Proof. intros Hpr [Hn Hw]. destruct (Hw _ _ Hpr) as (? & ?). done. Qed.
+
+Lemma repr_wf_procs_wf kb : repr_wf kb -> procs_wf kb.(types_kstate_procs).
+Proof.
+  intros Hr. split; [apply Hr|]. intros i p Hp.
+  split; [exact (repr_wf_regs _ Hr _ _ Hp) | exact (repr_wf_pmp _ Hr _ _ Hp)].
+Qed.
+
+Lemma repr_wf_set_procs kb procs :
+  procs_wf procs -> repr_wf kb -> repr_wf (kb <| types_kstate_procs := procs |>).
+Proof.
+  intros [Hn Hp] [Ht Hm He Hmc Hme _ _ _]. split; record_simpl; try done.
+  all: intros i q Hq; apply (Hp i q Hq).
+Qed.
+
+(** An update of a process that keeps it well-represented. *)
+Lemma procs_wf_insert procs p pr pr' :
+  procs !! p = Some pr ->
+  length pr'.(types_proc_t_pmp).(types_pmp_t_addr) = length pr.(types_proc_t_pmp).(types_pmp_t_addr) ->
+  length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
+  procs_wf procs -> procs_wf (<[p := pr']> procs).
+Proof.
+  intros Hpr Hplen Hlen [Hn Hw]. split; [by rewrite length_insert|].
+  intros i q. rewrite list_lookup_insert. case_decide as Hi.
+  - destruct Hi as [Hi _]. subst i. intros [= <-].
+    destruct (Hw p pr Hpr) as (Hr & Hm). split; lia.
+  - apply Hw.
+Qed.
+
+Lemma procs_wf_insert_same_pmp procs p pr pr' :
+  procs !! p = Some pr ->
+  pr'.(types_proc_t_pmp) = pr.(types_proc_t_pmp) ->
+  length pr'.(types_proc_t_regs) = length pr.(types_proc_t_regs) ->
+  procs_wf procs -> procs_wf (<[p := pr']> procs).
+Proof.
+  intros Hpr Hpmp Hlen. apply (procs_wf_insert _ _ pr); [done | by rewrite Hpmp | done].
+Qed.
+
+(** What the invariant says about a non-empty monitor capability. *)
+Lemma repr_wf_mon_pid kb i v :
+  repr_wf kb -> kb.(types_kstate_mon_table) !! i = Some v ->
+  v.(types_mon_t_cfree) <> Int64.zero -> v.(types_mon_t_pid) <> Int64.zero.
+Proof. intros Hwf Hv. exact (Forall_lookup_1 _ _ _ _ (repr_wf_mon_cap _ Hwf) Hv). Qed.
+
+(** ** Invariant *)
+
+Definition kinv (kb : Types_kstate) : Prop := repr_wf kb /\ kernel_wf (kabs kb).
+
+(** The facts about the capability tables that the refinement proofs use. *)
+
+Lemma kinv_mon_wf kb : kinv kb -> mon_wf kb.(types_kstate_mon_table).
+Proof.
+  intros [Hrepr (_ & _ & _ & _ & [Hwf _] & _)].
+  rewrite kabs_kmon_tbl, MON_TBL_SZ_def in Hwf.
+  apply cap_wf_of_ctable_wf; [done | apply Hrepr].
+Qed.
+
+Lemma kinv_tsl_wf kb : kinv kb -> tsl_wf kb.(types_kstate_tsl_table).
+Proof.
+  intros [Hrepr (_ & _ & _ & [Hwf _] & _ & _)].
+  rewrite kabs_ktsl_tbl, TSL_TBL_SZ_def in Hwf.
+  apply cap_wf_of_ctable_wf; [done | apply Hrepr].
+Qed.
+
+Lemma kinv_mem_wf kb : kinv kb -> mem_wf kb.(types_kstate_mem_table).
+Proof.
+  intros [Hrepr (_ & _ & [Hwf _] & _ & _ & _)].
+  rewrite kabs_kmem_tbl, MEM_TBL_SZ_def in Hwf.
+  apply cap_wf_of_ctable_wf; [done | apply Hrepr].
+Qed.
+
+(** ** Processes of a well-represented state *)
+
+Lemma procs_wf_proc procs p :
+  procs_wf procs -> p < PROC_CNT ->
+  exists pr, procs !! p = Some pr /\
+             length pr.(types_proc_t_regs) = REG_CNT /\
+             length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
+Proof.
+  intros [Hn Hw] Hp.
+  destruct (lookup_lt_is_Some_2 procs p) as [pr Hpr]; [lia|].
+  exists pr. destruct (Hw p pr Hpr) as (Hr & Hm). done.
+Qed.
+
+Lemma kinv_proc kb p :
+  kinv kb -> p < PROC_CNT ->
+  exists pr, kb.(types_kstate_procs) !! p = Some pr /\
+             length pr.(types_proc_t_regs) = REG_CNT /\
+             length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT.
+Proof. intros Hinv. apply procs_wf_proc, repr_wf_procs_wf, Hinv. Qed.
+
+(** ** PMP entries under updates *)
+
+(** Setting a PMP entry of a process preserves the invariant. *)
+Lemma procs_wf_set_pmp procs p pr n c pmp' :
+  procs !! p = Some pr ->
+  pmp_abs pmp' = <[n := c]> (pmp_abs pr.(types_proc_t_pmp)) ->
+  procs_wf procs ->
+  procs_wf (<[p := pr <| types_proc_t_pmp := pmp' |>]> procs).
+Proof.
+  intros Hpr Hpmp Hwf. apply (procs_wf_insert _ _ pr); [done | | done | done].
+  record_simpl. rewrite <- !pmp_abs_length, Hpmp. apply length_insert.
+Qed.
+
+(** ** The monitor table
+
+The process controlled by a capability: under the invariant, the process
+stored in a non-empty monitor capability (one-based) is the abstract one
+([mpid], zero-based), and it exists. *)
+Lemma mon_target kb i v c :
+  kinv kb -> kb.(types_kstate_mon_table) !! i = Some v -> mon_abs v = Some c ->
+  v.(types_mon_t_pid) <> Int64.zero /\ w2n v.(types_mon_t_pid) - 1 = c.(cdata).(mpid) /\
+  c.(cdata).(mpid) < PROC_CNT.
+Proof.
+  intros Hinv Hv Hc. destruct (cap_abs_Some _ _ Hc) as [Hne ->]. cbn [cdata mpid cr_data mon_repr].
+  pose proof (repr_wf_mon_pid _ _ _ (proj1 Hinv) Hv Hne) as Hpid.
+  split_and!; [done | done |].
+  - destruct Hinv as [_ (_ & _ & _ & _ & (_ & Hrange & _) & _)].
+    apply (Hrange i).
+    rewrite kabs_kmon_tbl. unfold mon_range. rewrite cap_get_abs, Hv. cbn.
+    rewrite cap_abs_nonempty by done. by apply elem_of_singleton.
+Qed.
+
+(** The invariant of the monitor table: a non-empty monitor capability
+controls a process, its identifier (one-based) is that of a process. *)
+Notation mon_slot_wf :=
+  (fun b : Types_mon_t =>
+    b.(types_mon_t_pid) <> Int64.zero /\
+    w2n b.(types_mon_t_pid) - 1 < PROC_CNT) (only parsing).
+
+Notation mon_inv := (@ctable_inv Types_mon_t mon_t mon_repr Config_mon_table_size mon_slot_wf).
+
+Lemma kinv_mon_inv kb : kinv kb -> mon_inv kb.(types_kstate_mon_table).
+Proof.
+  intros Hinv. split; [exact (kinv_mon_wf _ Hinv) | exact (repr_wf_mon _ (proj1 Hinv)) |].
+  intros i b Hb Hne. destruct (mon_target _ _ _ _ Hinv Hb (cap_abs_nonempty b Hne)) as (H1 & H2 & H3).
+  split; [done | exact H3].
+Qed.
+
+(** ** The time slice table
+
+Time slices of an invariant state: a non-empty time slice capability is on a
+hart of the platform, and its slots are within the schedule. *)
+Lemma tsl_slot kb i v :
+  kinv kb -> kb.(types_kstate_tsl_table) !! i = Some v -> types_tsl_t_cfree v <> Int64.zero ->
+  0 < w2n v.(types_tsl_t_size) /\ w2n v.(types_tsl_t_free) <= w2n v.(types_tsl_t_size) /\
+  w2n v.(types_tsl_t_base) + w2n v.(types_tsl_t_size) <= w2n Config_max_time_slot /\
+  w2n v.(types_tsl_t_hart) < w2n Platform_num_harts.
+Proof.
+  intros [_ (_ & _ & _ & (_ & Hc & _) & _ & _)] Hv Hne.
+  rewrite <- TSLOT_CNT_def, <- HART_CNT_def.
+  rewrite kabs_ktsl_tbl in Hc. specialize (Hc i).
+  rewrite cap_get_abs, Hv in Hc. cbn in Hc. rewrite cap_abs_nonempty in Hc by done.
+  exact (Hc _ eq_refl).
+Qed.
+
+(** The invariant of the time slice table. *)
+Notation tsl_slot_wf :=
+  (fun b : Types_tsl_t =>
+    0 < w2n b.(types_tsl_t_size) /\ w2n b.(types_tsl_t_free) <= w2n b.(types_tsl_t_size) /\
+    w2n b.(types_tsl_t_base) + w2n b.(types_tsl_t_size) <= w2n Config_max_time_slot /\
+    w2n b.(types_tsl_t_hart) < w2n Platform_num_harts) (only parsing).
+
+Notation tsl_inv := (@ctable_inv Types_tsl_t tsl_t tsl_repr Config_tsl_table_size tsl_slot_wf).
+
+Lemma kinv_tsl_inv kb : kinv kb -> tsl_inv kb.(types_kstate_tsl_table).
+Proof.
+  intros Hinv. split; [exact (kinv_tsl_wf _ Hinv) | exact (repr_wf_tsl _ (proj1 Hinv)) |].
+  intros i b Hb Hne. exact (tsl_slot _ _ _ Hinv Hb Hne).
+Qed.
+
+(** ** The memory table *)
+
+(** The fact [Mem_clear_slot] needs about the slot of every capability of a
+table [t], empty or not: it is a PMP entry or none. That its owner is a
+process is [cap_wf_owner]. *)
+Definition mem_slots_wf (t : list Types_mem_t) : Prop :=
+  forall i v, t !! i = Some v -> w2n v.(types_mem_t_slot) <= PMP_CNT.
+
+Lemma kinv_mem_slots_wf kb : kinv kb -> mem_slots_wf kb.(types_kstate_mem_table).
+Proof.
+  intros [Hrepr _] i v Hv.
+  by destruct (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ Hrepr) Hv) as (_ & Hs & _).
+Qed.
+
+(** The invariant of the memory table: a memory capability is within the
+address space, its slot is a PMP entry or none, and its permissions are three
+bits. *)
+Notation mem_slot_wf :=
+  (fun b : Types_mem_t =>
+    w2n b.(types_mem_t_base) + w2n b.(types_mem_t_size) <= MEM_ADDR_LIMIT /\
+    w2n b.(types_mem_t_slot) <= PMP_CNT /\
+    Int.and b.(types_mem_t_rwx) (Int.repr 7) = b.(types_mem_t_rwx)) (only parsing).
+
+Notation mem_inv := (@ctable_inv Types_mem_t mem_t mem_repr Config_mem_table_size mem_slot_wf).
+
+Lemma kinv_mem_inv kb : kinv kb -> mem_inv kb.(types_kstate_mem_table).
+Proof.
+  intros Hinv. split; [exact (kinv_mem_wf _ Hinv) | exact (repr_wf_mem _ (proj1 Hinv)) |].
+  intros i b Hb _. exact (Forall_lookup_1 _ _ _ _ (repr_wf_mem_cap _ (proj1 Hinv)) Hb).
+Qed.
+
+(** ** The schedule *)
+
+(** The schedule of an invariant state has an entry for every hart and slot. *)
+Lemma kinv_hsched kb h :
+  kinv kb -> h < HART_CNT ->
+  exists hs, kb.(types_kstate_sched) !! h = Some hs /\ length hs = TSLOT_CNT.
+Proof.
+  intros [_ (_ & _ & _ & _ & _ & Hlen & Hwf)] Hh. rewrite kabs_ksched in Hlen, Hwf.
+  unfold sched_abs in Hlen. rewrite array_abs_length in Hlen.
+  destruct (lookup_lt_is_Some_2 kb.(types_kstate_sched) h) as [hs Hhs]; [lia|].
+  exists hs. split; [done|].
+  assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
+    by (unfold sched_abs; unfold_defs; rewrite array_abs_lookup; by rewrite Hhs).
+  destruct (Hwf _ _ Hq) as [Hsz _]. unfold hsched_abs, hsched_size in Hsz.
+  by rewrite array_abs_length in Hsz.
+Qed.
+
+(** The shape of a schedule: one row per hart, one entry per slot. *)
+Definition sched_shape (s : list (list Types_frame_t)) : Prop :=
+  length s = w2n Platform_num_harts /\
+  Forall (fun hs => length hs = w2n Config_max_time_slot) s.
+
+(** What a run learns about a row of the schedule when it is looked up: its
+length, and the length of the schedule. *)
+Lemma sched_lookup_shape s h hs :
+  s !! h = Some hs -> sched_shape s ->
+  length hs = w2n Config_max_time_slot /\ length s = w2n Platform_num_harts.
+Proof. intros Hhs [Hn Hrows]. split; [exact (Forall_lookup_1 _ _ _ _ Hrows Hhs) | done]. Qed.
+
+Lemma kinv_sched_shape kb : kinv kb -> sched_shape kb.(types_kstate_sched).
+Proof.
+  intros Hinv. pose proof Hinv as [_ (_ & _ & _ & _ & _ & Hlen & _)].
+  rewrite kabs_ksched in Hlen. unfold sched_abs in Hlen. rewrite array_abs_length in Hlen.
+  split; [by rewrite Hlen, HART_CNT_def|].
+  apply Forall_lookup_2. intros h hs Hhs.
+  destruct (kinv_hsched kb h Hinv) as (hs' & Hhs' & Hl).
+  { apply lookup_lt_Some in Hhs. lia. }
+  rewrite Hhs in Hhs'. injection Hhs' as <-. by rewrite Hl, TSLOT_CNT_def.
+Qed.
+
+(** The processes of the schedule, as the scheduler reads them: the word of
+each entry is at most the number of processes (zero for none). *)
+Definition sched_procs (s : list (list Types_frame_t)) : Prop :=
+  forall h hs i f, s !! h = Some hs -> hs !! i = Some f ->
+  w2n f.(types_frame_t_pid) <= PROC_CNT.
+
+(** An entry of non-zero length is justified by a time slice capability, whose owner
+is a process. *)
+Lemma kinv_sched_procs kb : kinv kb -> sched_procs kb.(types_kstate_sched).
+Proof.
+  intros [_ (_ & _ & _ & [Hc _] & _ & _ & Hwf)] h hs i f Hhs Hf.
+  destruct (decide (types_frame_t_pid f = Int64.zero)) as [->|Hnz]; [cbn; lia|].
+  rewrite kabs_ksched, kabs_ktsl_tbl in Hwf. rewrite kabs_ktsl_tbl in Hc.
+  assert (Hq : sched_abs kb.(types_kstate_sched) !! h = Some (hsched_abs hs))
+    by (unfold sched_abs; unfold_defs; rewrite array_abs_lookup; by rewrite Hhs).
+  destruct (Hwf _ _ Hq) as (_ & _ & Hzero & Hlen).
+  assert (Hg : hsched_get (hsched_abs hs) i =
+               Some (Some (w2n f.(types_frame_t_pid) - 1), w2n f.(types_frame_t_length))).
+  { unfold hsched_get, hsched_abs. rewrite array_abs_lookup. rewrite Hf. cbn.
+    unfold frame_abs. by rewrite id_abs_nonzero. }
+  destruct (decide (w2n f.(types_frame_t_length) = 0)) as [E|E].
+  - specialize (Hzero _ _ _ (conj Hg E)). done.
+  - destruct (Hlen _ _ _ (conj Hg E)) as (j & ci & Hci & Hown & _).
+    destruct Hc as (_ & Hrange & _). pose proof (Hrange j _ ci (conj Hci Hown)). lia.
+Qed.
+
+(** What a run learns about an entry of the schedule when it is looked up: the
+bound of its process. *)
+Lemma sched_lookup_proc hs i f s h :
+  hs !! i = Some f -> s !! h = Some hs -> sched_procs s ->
+  w2n f.(types_frame_t_pid) <= PROC_CNT.
+Proof. intros Hf Hhs Hs. exact (Hs _ _ _ _ Hhs Hf). Qed.
+
+(** The facts of the elements of the process table and of the schedule, with
+their lookups ([Barocq.lookup]): the lengths of the registers and PMP entries
+of a process, the length of a row, the process of an entry. *)
+Elpi Barocq.lookup "proc_lookup_wf".
+Elpi Barocq.lookup "sched_lookup_shape".
+Elpi Barocq.lookup "sched_lookup_proc".

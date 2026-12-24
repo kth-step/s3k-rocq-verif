@@ -1,0 +1,91 @@
+From stdpp Require Import prelude.
+From compcert Require Import Integers.
+From BarocqComp Require Import Option Barray Intop.
+From S3K.ExecSem Require Import util cap kernel exec.
+From S3K.Barocq Require Import S3K_ShallowR.
+From S3K.Verif.Lib Require Import Word Wp WpTactics WpHooks Abs AbsTactics.
+From S3K.Verif Require Import Common CapAbs CapInv CapTactics KernelAbs KernelInv KernelTactics.
+
+Import BarrayNotations.
+(* [S3K_ShallowR] opens [Z_scope]. *)
+Local Open Scope option_monad_scope.
+(* The specification is stated in [nat]. *)
+Local Open Scope nat_scope.
+
+(** * Specifications of capability helpers, for any kind of capability *)
+
+(** Post condition for capabiliy valid access check. A notation, so that
+[wp_open] splits it. *)
+#[warnings="-inconsistent-scopes"]
+Notation cap_read_post t ob i :=
+  (fun b : bool =>
+     if b then
+       exists v, t !! w2n i = Some v /\
+         cap_owner_get (cap_table_abs t) (w2n ob - 1) (w2n i) =
+           Some {| cowner := id_abs (cr_owner v); cfree := w2n (cr_free v);
+                   csize := w2n (cr_size v); cdata := cr_data v |} /\
+         cr_owner v = ob /\
+         cr_free v <> Int64.zero
+     else cap_owner_get (cap_table_abs t) (w2n ob - 1) (w2n i) = None) (only parsing).
+
+(** Post condition for introspect check. *)
+#[warnings="-inconsistent-scopes"]
+Notation cap_introspect_post t o i j :=
+  (fun e : int64 =>
+     match cap_owner_get (cap_table_abs t) o (w2n i) with
+     | None => e = err_invalid_access
+     | Some ci =>
+         if decide (w2n i <= w2n j /\ w2n j < w2n i + ci.(csize))
+         then e = err_success 0 /\ w2n j < length t
+         else e = err_invalid_access
+     end) (only parsing).
+
+Section CapSpec.
+
+Context {B A : Type} `{!CapRepr B A}.
+
+Lemma cap_read_spec (sz : int64) (t : list B) ob i :
+  cap_wf sz t ->
+  ob <> Int64.zero ->
+  wp (if Int64.ltu i sz then
+        let* b := t.[USIZE.of_u64 i] in ret (Int64.eq (cr_owner b) ob)
+      else ret false) (cap_read_post t ob i).
+Proof.
+  intros Hwf Hnz.
+  wp_run.
+  all: idx_norm; rewrite (cap_owner_get_abs _ _ _ Hnz).
+  - (* in range *)
+    rewrite Hv. destruct (Int64.eq (cr_owner v) ob) eqn:Ho; [apply int64_eq_true in Ho; subst ob | done].
+    assert (Hne : cr_free v <> Int64.zero).
+    { intros Hz. by apply Hnz, (cap_wf_empty _ _ Hwf _ _ Hv). }
+    exists v. by rewrite cap_abs_nonempty.
+  - (* out of range *)
+    by rewrite lookup_ge_None_2 by wp_bound.
+Qed.
+
+Lemma cap_introspect_check_spec (sz : int64) (t : list B) (va : option bool) ob i j :
+  cap_wf sz t ->
+  wp va (cap_read_post t ob i) ->
+  wp (let* b1 := va in
+      if negb b1 then ret Error_invalid_access
+      else
+        let* b2 := t.[USIZE.of_u64 i] in
+        if (Int64.ltu j i) || (Int64.cmpu Cge j (Int64.add i (cr_size b2)))
+        then ret Error_invalid_access
+        else ret Error_success)
+     (cap_introspect_post t (w2n ob - 1) i j).
+Proof.
+  intros Hwf Hva.
+  (* the authorization decides the abstract side *)
+  wp_apply Hva; match goal with H : cap_owner_get _ _ _ = _ |- _ => rewrite H end.
+  all: wp_run; idx_norm; simplify_eq; cbn [csize]; abs_decide; try done.
+  (* in range *)
+  split; [done | lia].
+Qed.
+End CapSpec.
+
+(** * Specification of a capability operation *)
+
+Definition cap_op_spec (kb : Types_kstate) (m : option Types_kstate)
+  (a : option (kernel_t * int64)) : Prop :=
+  wp m (fun kb' => a = Some (kabs kb', kb'.(types_kstate_errcode)) /\ repr_wf kb').

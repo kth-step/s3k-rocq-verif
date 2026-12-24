@@ -1,0 +1,288 @@
+From stdpp Require Import prelude.
+From compcert Require Import Integers.
+From RecordUpdate Require Import RecordUpdate.
+From BarocqComp Require Import Option Barray Intop.
+From S3K.ExecSem Require Import util config proc kernel.
+From S3K.Barocq Require Import S3K_ShallowR.
+From S3K.Verif.Lib Require Import Word Wp WordZify WpTactics Abs.
+From S3K.Verif Require Import Common Bits ProcAbs KernelAbs KernelInv KernelTactics.
+
+Local Open Scope nat_scope.
+
+(** * Specifications of the process helpers *)
+
+(** ** The state word
+
+[Proc_get_state] and [Proc_set_state] access the state word of the process,
+which the specification only sees through the flags of [proc_busy_get] and
+[proc_suspend_get]. Their specifications are concrete. *)
+
+Section State.
+
+Context (kb : Types_kstate) (pid : int64) (pr : Types_proc_t).
+Local Notation p := (w2n pid - 1).
+Hypothesis Hpid : pid <> Int64.zero.
+Hypothesis Hpr : kb.(types_kstate_procs) !! p = Some pr.
+
+Lemma Proc_get_state_spec :
+  wp (Proc_get_state kb pid) (fun st => st = pr.(types_proc_t_state)).
+Proof. unfold Proc_get_state. wp_run. idx_norm. congruence. Qed.
+
+Lemma Proc_set_state_spec st :
+  wp (Proc_set_state kb pid st)
+     (fun kb' => kb' = kb <| types_kstate_procs :=
+        <[p := pr <| types_proc_t_state := st |>]> kb.(types_kstate_procs) |>).
+Proof. unfold Proc_set_state. wp_run. idx_norm. congruence. Qed.
+
+(** A new state word keeps the invariant. *)
+Lemma procs_wf_set_state st :
+  procs_wf kb.(types_kstate_procs) ->
+  procs_wf (<[p := pr <| types_proc_t_state := st |>]> kb.(types_kstate_procs)).
+Proof. intros Hw. by apply (procs_wf_insert_same_pmp _ _ pr). Qed.
+
+End State.
+
+Elpi Barocq.spec "Proc_get_state_spec".
+Elpi Barocq.spec "Proc_set_state_spec".
+
+(** Setting the PMP entry [j] of process [p] to [conf] (none for cleared), as
+the specification does ([ptable_pmp_upd]), is replacing its PMP entries with
+[pmp'] in the process table, when they are seen as the old ones with entry [j]
+set. *)
+Lemma ptable_pmp_upd_set procs p pr j conf pmp' :
+  procs !! p = Some pr ->
+  j < PMP_CNT -> length pr.(types_proc_t_pmp).(types_pmp_t_addr) = PMP_CNT ->
+  pmp_abs pmp' = <[j := default pmpconf_zero conf]> (pmp_abs pr.(types_proc_t_pmp)) ->
+  ptable_pmp_upd p (num2pmpreg_t j) conf (array_abs proc_abs procs) =
+    Some (array_abs proc_abs (<[p := pr <| types_proc_t_pmp := pmp' |>]> procs)).
+Proof.
+  intros Hpr Hj Hlen Hpmp. unfold ptable_pmp_upd. rewrite ptable_get_abs, Hpr. cbn.
+  rewrite pmp_abs_length, pmpreg_t2num_num2pmpreg_t, decide_True by lia.
+  unfold ptable_set. rewrite array_abs_insert. do 2 f_equal.
+  abs_simpl. unfold proc_pmp_set.
+  rewrite pmpreg_t2num_num2pmpreg_t by done. cbn. rewrite Hpmp. by destruct conf.
+Qed.
+
+(** ** Specifications of the helpers *)
+
+Section Specs.
+
+Context (kb : Types_kstate) (pid : int64).
+Local Notation p := (w2n pid - 1).
+Hypothesis Hw : procs_wf kb.(types_kstate_procs).
+Hypothesis Hpid : pid <> Int64.zero.
+Hypothesis Hp : p < PROC_CNT.
+
+(** *** Registers *)
+
+Lemma Proc_get_reg_spec r :
+  wp (Proc_get_reg kb pid r) (fun v => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    v = proc_reg_get (proc_abs pr) (reg_t2num (reg_abs r))).
+Proof.
+  unfold Proc_get_reg.
+  assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
+  rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm.
+  eexists. split; [eassumption|].
+  unfold proc_reg_get. rewrite proc_abs_pregs. symmetry. by apply list_lookup_total_correct.
+Qed.
+
+Lemma Proc_set_reg_spec r v :
+  wp (Proc_set_reg kb pid r v) (fun kb' => exists procs',
+    kb' = kb <| types_kstate_procs := procs' |> /\
+    ptable_reg_upd p (reg_t2num (reg_abs r)) v (array_abs proc_abs kb.(types_kstate_procs)) =
+      Some (array_abs proc_abs procs') /\
+    procs_wf procs').
+Proof.
+  unfold Proc_set_reg.
+  assert (Hrng : reg_t2num (reg_abs r) < REG_CNT) by (destruct r; compute; lia).
+  rewrite <- reg_abs_index in Hrng |- *. wp_run. idx_norm. simplify_eq.
+  eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | apply length_insert | done]].
+  unfold ptable_reg_upd. rewrite ptable_get_abs. wp_post_rw. cbn.
+  rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
+  by abs_simpl.
+Qed.
+
+(** The register [reg], below the number of registers. *)
+Lemma Proc_get_reg_idx_spec reg :
+  w2n reg < REG_CNT ->
+  wp (Proc_get_reg_idx kb pid reg) (fun v => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    v = proc_reg_get (proc_abs pr) (w2n reg)).
+Proof.
+  intros Hreg. unfold Proc_get_reg_idx. wp_run. idx_norm.
+  eexists. split; [eassumption|].
+  unfold proc_reg_get. rewrite proc_abs_pregs. symmetry. by apply list_lookup_total_correct.
+Qed.
+
+Lemma Proc_set_reg_idx_spec reg v :
+  w2n reg < REG_CNT ->
+  wp (Proc_set_reg_idx kb pid reg v) (fun kb' => exists procs',
+    kb' = kb <| types_kstate_procs := procs' |> /\
+    ptable_reg_upd p (w2n reg) v (array_abs proc_abs kb.(types_kstate_procs)) =
+      Some (array_abs proc_abs procs') /\
+    procs_wf procs').
+Proof.
+  intros Hreg. unfold Proc_set_reg_idx. wp_run. idx_norm. simplify_eq.
+  eexists. split_and!; [reflexivity | | eapply procs_wf_insert_same_pmp; [eassumption | done | apply length_insert | done]].
+  unfold ptable_reg_upd. rewrite ptable_get_abs. wp_post_rw. cbn.
+  rewrite decide_True by lia. unfold ptable_set. rewrite array_abs_insert.
+  by abs_simpl.
+Qed.
+
+(** *** State flags *)
+
+Lemma Proc_is_busy_spec :
+  wp (Proc_is_busy kb pid) (fun b => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    proc_busy_get (proc_abs pr) = b).
+Proof.
+  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
+  unfold Proc_is_busy. wp_run.
+  exists pr. split; [exact Hpr|].
+  unfold proc_busy_get. symmetry. case_bool_decide; wp_cond.
+Qed.
+
+Lemma Proc_is_suspended_spec :
+  wp (Proc_is_suspended kb pid) (fun b => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    proc_suspend_get (proc_abs pr) = b).
+Proof.
+  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
+  unfold Proc_is_suspended. wp_run.
+  exists pr. split; [exact Hpr|].
+  unfold proc_suspend_get. symmetry. case_bool_decide; wp_cond.
+Qed.
+
+(** The result is the negation of the test of the specification. *)
+Lemma Proc_can_acquire_spec :
+  wp (Proc_can_acquire kb pid) (fun b => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    if b then (proc_busy_get (proc_abs pr) || proc_suspend_get (proc_abs pr))%bool = false
+    else (proc_busy_get (proc_abs pr) || proc_suspend_get (proc_abs pr))%bool = true).
+Proof.
+  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
+  unfold Proc_can_acquire. wp_run.
+  exists pr. split; [exact Hpr|].
+  unfold proc_busy_get, proc_suspend_get.
+  pose proof (and_or_eq_zero pr.(types_proc_t_state) Int64.one (Int64.repr 2)).
+  destruct (Int64.eq _ _) eqn:E; wp_norm_cond E; repeat case_bool_decide; cbn; tauto.
+Qed.
+
+Lemma Proc_acquire_spec :
+  wp (Proc_acquire kb pid) (fun kb' => exists procs',
+    kb' = kb <| types_kstate_procs := procs' |> /\
+    ptable_busy_upd p true (array_abs proc_abs kb.(types_kstate_procs)) =
+      Some (array_abs proc_abs procs') /\
+    procs_wf procs').
+Proof.
+  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
+  unfold Proc_acquire. wp_run.
+  eexists. split_and!; [reflexivity | | by apply procs_wf_set_state].
+  apply (ptable_upd_abs _ _ pr); [done|].
+  abs_simpl. unfold proc_busy_set. by rewrite <- or_clear_set.
+Qed.
+
+Lemma Proc_suspend_set_spec b :
+  wp (Proc_suspend_set kb pid b) (fun kb' => exists procs',
+    kb' = kb <| types_kstate_procs := procs' |> /\
+    ptable_suspend_upd p b (array_abs proc_abs kb.(types_kstate_procs)) =
+      Some (array_abs proc_abs procs') /\
+    procs_wf procs').
+Proof.
+  destruct (procs_wf_proc _ _ Hw Hp) as (pr & Hpr & _).
+  unfold Proc_suspend_set. wp_run.
+  all: eexists; split_and!; [reflexivity | | by apply procs_wf_set_state].
+  all: apply (ptable_upd_abs _ _ pr); [done|].
+  all: abs_simpl; unfold proc_suspend_set; by rewrite ?Int64.or_zero.
+Qed.
+
+(** *** PMP entries
+
+The entry [slot] (zero-based, a 32-bit word), below the number of entries. *)
+
+Lemma Proc_pmp_is_set_spec slot :
+  w2n slot < PMP_CNT ->
+  wp (Proc_pmp_is_set kb pid slot) (fun b => exists pr,
+    kb.(types_kstate_procs) !! p = Some pr /\
+    if b then exists e, proc_pmp_get (proc_abs pr) (num2pmpreg_t (w2n slot)) = Some e
+    else proc_pmp_get (proc_abs pr) (num2pmpreg_t (w2n slot)) = None).
+Proof.
+  intros Hs. unfold Proc_pmp_is_set, Proc_pmp_cfg_shift.
+  rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm.
+  rewrite pmp_abs_is_set by word_lia.
+  eexists. split; [eassumption|].
+  unfold proc_pmp_get. rewrite proc_abs_ppmp, pmpreg_t2num_num2pmpreg_t by done.
+  destruct (pmp_abs _ !! w2n slot ≫= pmpconf_view) eqn:E; cbn; [by eexists | done].
+Qed.
+
+(** Setting an entry to the configuration given by the configuration byte
+[conf] and the address [addr] ([pmpconf_of]). Stated on the arguments only, so
+that [wp_run] applies it to a call. *)
+Lemma Proc_pmp_set_spec slot conf addr :
+  w2n slot < PMP_CNT ->
+  wp (Proc_pmp_set kb pid slot conf addr) (fun kb' => exists procs',
+    kb' = kb <| types_kstate_procs := procs' |> /\
+    ptable_pmp_upd p (num2pmpreg_t (w2n slot)) (Some (pmpconf_of conf addr))
+      (array_abs proc_abs kb.(types_kstate_procs)) =
+      Some (array_abs proc_abs procs') /\
+    procs_wf procs').
+Proof.
+  intros Hs. unfold Proc_pmp_set, Proc_pmp_cfg_shift.
+  rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm. simplify_eq.
+  (* the entries of the process, as the specification sets them ([pmp_abs_set]) *)
+  eexists; split_and!; [reflexivity | apply ptable_pmp_upd_set | eapply procs_wf_set_pmp];
+    try done; apply pmp_abs_set; word_lia.
+Qed.
+
+Lemma Proc_pmp_clear_spec slot :
+  w2n slot < PMP_CNT ->
+  wp (Proc_pmp_clear kb pid slot) (fun kb' => exists procs',
+    kb' = kb <| types_kstate_procs := procs' |> /\
+    ptable_pmp_upd p (num2pmpreg_t (w2n slot)) None (array_abs proc_abs kb.(types_kstate_procs)) =
+      Some (array_abs proc_abs procs') /\
+    procs_wf procs').
+Proof.
+  intros Hs. unfold Proc_pmp_clear, Proc_pmp_cfg_shift.
+  rewrite shl_3, w2n_of_u32 by word_lia. wp_run. idx_norm. simplify_eq.
+  (* the entries of the process, as the specification clears them ([pmp_abs_clear]) *)
+  eexists; split_and!; [reflexivity | apply ptable_pmp_upd_set | eapply procs_wf_set_pmp];
+    try done; apply pmp_abs_clear; word_lia.
+Qed.
+
+(** *** Virtual registers (extension)
+
+The trap state of a process has no counterpart in the specification: setting
+a virtual register leaves the abstraction unchanged. *)
+
+Lemma Proc_set_vreg_spec vreg v :
+  wp (Proc_set_vreg kb pid vreg v) (fun kb' => kabs kb' = kabs kb /\ (repr_wf kb -> repr_wf kb')).
+Proof.
+  unfold Proc_set_vreg. wp_run.
+  all: idx_norm; simplify_eq; split;
+    [ eapply kabs_set_proc_same; [eassumption | by abs_simpl]
+    | intros Hr; by eapply repr_wf_set_proc_same_pmp ].
+Qed.
+
+Lemma Proc_get_vreg_spec vreg : wp (Proc_get_vreg kb pid vreg) (fun _ => True).
+Proof.
+  unfold Proc_get_vreg. wp_run. all: done.
+Qed.
+
+End Specs.
+
+(** The specifications above are used by [wp_run] on calls of the helpers. *)
+Elpi Barocq.spec "Proc_get_reg_spec".
+Elpi Barocq.spec "Proc_set_reg_spec".
+Elpi Barocq.spec "Proc_get_reg_idx_spec".
+Elpi Barocq.spec "Proc_set_reg_idx_spec".
+Elpi Barocq.spec "Proc_is_busy_spec".
+Elpi Barocq.spec "Proc_is_suspended_spec".
+Elpi Barocq.spec "Proc_can_acquire_spec".
+Elpi Barocq.spec "Proc_acquire_spec".
+Elpi Barocq.spec "Proc_suspend_set_spec".
+Elpi Barocq.spec "Proc_pmp_is_set_spec".
+Elpi Barocq.spec "Proc_pmp_set_spec".
+Elpi Barocq.spec "Proc_pmp_clear_spec".
+Elpi Barocq.spec "Proc_set_vreg_spec".
+Elpi Barocq.spec "Proc_get_vreg_spec".
